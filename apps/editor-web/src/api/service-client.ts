@@ -5,10 +5,12 @@ import {
   HistoryRequestV1Schema,
   ImportAssetsRequestV1Schema,
   ImportAssetsResponseV1Schema,
+  MediaUrlResponseV1Schema,
   RecoveryDecisionRequestV1Schema,
   SaveProjectRequestV1Schema,
   type CommandEnvelopeV1,
   type ImportAssetsResponseV1,
+  type MediaUrlResponseV1,
   type ProjectSnapshotV1,
 } from "@opencut/contracts";
 import type { z } from "zod";
@@ -71,6 +73,8 @@ export interface ServiceClient {
   loadProject(projectId: string): Promise<ProjectSnapshotV1>;
   /** Per-file results; rejected files do not fail the request. */
   importAssets(projectId: string, input: ImportAssetsInput): Promise<ImportAssetsResponseV1>;
+  /** A short-lived, same-origin link that media elements can load for one asset. */
+  getMediaUrl(projectId: string, assetId: string): Promise<MediaUrlResponseV1>;
   applyCommand(projectId: string, envelope: CommandEnvelopeV1): Promise<ProjectSnapshotV1>;
   undo(projectId: string, input: HistoryInput): Promise<ProjectSnapshotV1>;
   redo(projectId: string, input: HistoryInput): Promise<ProjectSnapshotV1>;
@@ -218,6 +222,14 @@ export function createServiceClient(options: ServiceClientOptions): ServiceClien
     async loadProject(projectId) {
       const result = await request("GET", projectPath(projectId), ProjectSnapshotResponseSchema);
       return result.snapshot;
+    },
+
+    async getMediaUrl(projectId, assetId) {
+      return request(
+        "GET",
+        projectPath(projectId, `/assets/${encodeURIComponent(assetId)}/media-url`),
+        MediaUrlResponseV1Schema,
+      );
     },
 
     async importAssets(projectId, input) {

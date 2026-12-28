@@ -3,6 +3,7 @@ import { z } from "zod";
 import {
   ContractSchemaVersionSchema,
   IdSchema,
+  IsoDateTimeSchema,
   JsonValueSchema,
   NonNegativeIntegerSchema,
   ProjectRevisionSchema,
@@ -67,6 +68,22 @@ export const ImportAssetsResponseV1Schema = z
     revision: ProjectRevisionSchema,
     accepted: z.array(ImportedAssetResultV1Schema),
     rejected: z.array(RejectedAssetResultV1Schema),
+  })
+  .strict();
+
+/**
+ * Response of `GET /api/projects/:projectId/assets/:assetId/media-url`. `url` is a
+ * same-origin path that a media element can load without the session token. It reads
+ * only this asset's file, supports byte ranges, and stops working at `expiresAt` or when
+ * the local service restarts.
+ */
+export const MediaUrlResponseV1Schema = z
+  .object({
+    url: z.string().startsWith("/api/media/"),
+    expiresAt: IsoDateTimeSchema,
+    /** Which file the link serves: the Proxy Media when ready, otherwise the source. */
+    source: z.enum(["proxy", "source"]),
+    mimeType: z.string().min(1),
   })
   .strict();
 
@@ -188,6 +205,7 @@ export type ImportedAssetResultV1 = z.infer<typeof ImportedAssetResultV1Schema>;
 export type RejectedAssetResultV1 = z.infer<typeof RejectedAssetResultV1Schema>;
 export type ImportAssetsResponseV1 = z.infer<typeof ImportAssetsResponseV1Schema>;
 export type ApplyCommandRequestV1 = z.infer<typeof ApplyCommandRequestV1Schema>;
+export type MediaUrlResponseV1 = z.infer<typeof MediaUrlResponseV1Schema>;
 export type RecoveryDecisionRequestV1 = z.infer<typeof RecoveryDecisionRequestV1Schema>;
 export type MediaJobActionRequestV1 = z.infer<typeof MediaJobActionRequestV1Schema>;
 export type MediaJobResponseV1 = z.infer<typeof MediaJobResponseV1Schema>;

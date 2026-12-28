@@ -1,5 +1,7 @@
 import { ProjectSnapshotStore, type AtomicWriteFileSystem } from "@opencut/project-store/snapshots";
 
+import { MediaAccess } from "../media/media-access.js";
+import { mediaRoutes } from "../media/media-routes.js";
 import { mediaJobRoutes } from "../media-jobs/media-job-routes.js";
 import { MediaJobService, type MediaJobServiceOptions } from "../media-jobs/media-job-service.js";
 
@@ -39,6 +41,8 @@ export interface ProjectApiOptions {
    * substitute failing implementations to simulate interrupted writes.
    */
   readonly snapshotFileSystem?: AtomicWriteFileSystem;
+  /** Media link signing; tests fix the key and clock. */
+  readonly mediaAccess?: { readonly key?: Buffer; readonly ttlMs?: number };
   /**
    * Enables the persistent media job queue (proxies, thumbnails, waveforms, audio
    * extraction) and its routes. Without it, no derived media is created.
@@ -88,6 +92,7 @@ export function createProjectApi(options: ProjectApiOptions = {}): ProjectApi {
         autosave: autosaveOptions,
         snapshotFileSystem,
         mediaJobs: mediaJobOptions,
+        mediaAccess: mediaAccessOptions,
         ...serviceOptions
       } = options;
       publisher = new OutboxPublisher(context.storage.database, {
@@ -163,8 +168,18 @@ export function createProjectApi(options: ProjectApiOptions = {}): ProjectApi {
         context.registerShutdownHook(() => mediaJobService.close());
       }
 
+      const projectService = service;
+      const media = new MediaAccess({
+        storagePaths: context.storage.paths,
+        mediaRoots: options.assetImport?.mediaRoots ?? [],
+        loadAsset: (projectId, assetId) => projectService.loadProject(projectId).assets[assetId],
+        ...(options.now === undefined ? {} : { now: options.now }),
+        ...mediaAccessOptions,
+      });
+
       return [
         ...projectRoutes(service),
+        ...mediaRoutes(media),
         ...recoveryRoutes(recoveryService),
         ...(mediaJobService === undefined ? [] : mediaJobRoutes(mediaJobService)),
       ];

@@ -1,5 +1,6 @@
 import type { CommandRegistry } from "../commands/command-registry.js";
 import type { CommandContext } from "../commands/core-commands.js";
+import type { PreviewEnvironment } from "../preview/preview-environment.js";
 import type { EditorStore } from "../store/editor-store.js";
 import { EditorProvider, useEditorState } from "./editor-context.js";
 import { EditorShell } from "./EditorShell.js";
@@ -12,9 +13,14 @@ export interface AppProps {
   registry: CommandRegistry<CommandContext>;
   isApple: boolean;
   keyboardTarget: Pick<Window, "addEventListener" | "removeEventListener">;
+  /** Browser services for Preview. Defaults to the real browser. */
+  previewEnvironment?: PreviewEnvironment | undefined;
 }
 
-function AppShell({ keyboardTarget }: Pick<AppProps, "keyboardTarget">) {
+function AppShell({
+  keyboardTarget,
+  previewEnvironment,
+}: Pick<AppProps, "keyboardTarget" | "previewEnvironment">) {
   useKeyboardShortcuts(keyboardTarget);
   const projectReady = useEditorState((state) => state.project.status === "ready");
 
@@ -24,15 +30,15 @@ function AppShell({ keyboardTarget }: Pick<AppProps, "keyboardTarget">) {
         <h1>OpenCut</h1>
       </header>
       <ErrorBanner />
-      {projectReady ? <EditorShell /> : <ProjectBrowser />}
+      {projectReady ? <EditorShell previewEnvironment={previewEnvironment} /> : <ProjectBrowser />}
     </div>
   );
 }
 
-export function App({ store, registry, isApple, keyboardTarget }: AppProps) {
+export function App({ store, registry, isApple, keyboardTarget, previewEnvironment }: AppProps) {
   return (
     <EditorProvider store={store} registry={registry} isApple={isApple}>
-      <AppShell keyboardTarget={keyboardTarget} />
+      <AppShell keyboardTarget={keyboardTarget} previewEnvironment={previewEnvironment} />
     </EditorProvider>
   );
 }

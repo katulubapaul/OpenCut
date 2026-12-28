@@ -16,11 +16,25 @@ import {
 import type { ConnectionStatus, EventClientHandlers, ResyncReason } from "../api/event-client.js";
 import type { ProjectSummary, RecoveryOffer } from "../api/responses.js";
 import type { ServiceClient } from "../api/service-client.js";
+import { MediaUrlCache } from "../preview/media-url-cache.js";
 import { clampZoomIndex, DEFAULT_ZOOM_INDEX } from "../timeline/timeline-geometry.js";
 
 export type LoadStatus = "idle" | "loading" | "ready" | "error";
 export type SaveStatus = "idle" | "saving" | "saved" | "failed";
 export type AutosaveStatus = "idle" | "pending" | "saving" | "saved" | "failed";
+export type PreviewPlaybackStatus = "paused" | "playing" | "ended";
+export type PreviewQualityLevel = "full" | "half" | "quarter";
+
+export interface PreviewState {
+  /** Requested and reported playback state. Commands set it; the Preview reports `ended`. */
+  readonly status: PreviewPlaybackStatus;
+  /** Preview resolution only. Render Job settings are separate. */
+  readonly quality: PreviewQualityLevel;
+  readonly presentedFrames: number;
+  readonly droppedFrames: number;
+  /** A lower quality the Preview suggests after sustained dropped frames. */
+  readonly suggestedQuality: PreviewQualityLevel | null;
+}
 
 export type PendingOperationKind =
   | "list_projects"
@@ -63,6 +77,7 @@ export interface EditorState {
   readonly playheadUs: number;
   /** Timeline zoom (an index into ZOOM_LEVELS_PX_PER_SECOND) and snapping. */
   readonly timelineView: { readonly zoomIndex: number; readonly snapping: boolean };
+  readonly preview: PreviewState;
   /** Media bin import state. */
   readonly media: {
     readonly importing: boolean;
@@ -124,9 +139,18 @@ export interface EditorStore {
   dispatchCommand(command: EditCommandV1): Promise<boolean>;
   /** Imports local files by absolute path or file: URI, then reloads the Project. */
   importAssets(sourceUris: readonly string[]): Promise<ImportAssetsResponseV1 | null>;
+  /** A same-origin URL media elements can load for an asset, or null when unavailable. */
+  mediaUrl(assetId: string): Promise<string | null>;
   /** A new unique ID, for Clips created by Timeline edits. */
   newId(): string;
   setZoom(zoomIndex: number): void;
+  setPreviewStatus(status: PreviewPlaybackStatus): void;
+  setPreviewQuality(quality: PreviewQualityLevel): void;
+  reportPreviewStats(stats: {
+    readonly presentedFrames: number;
+    readonly droppedFrames: number;
+    readonly suggestedQuality: PreviewQualityLevel | null;
+  }): void;
   setSnapping(enabled: boolean): void;
   undo(): Promise<boolean>;
   redo(): Promise<boolean>;
@@ -150,6 +174,13 @@ export const INITIAL_EDITOR_STATE: EditorState = {
   playheadUs: 0,
   timelineView: { zoomIndex: DEFAULT_ZOOM_INDEX, snapping: true },
   media: { importing: false, lastImport: null },
+  preview: {
+    status: "paused",
+    quality: "full",
+    presentedFrames: 0,
+    droppedFrames: 0,
+    suggestedQuality: null,
+  },
   pendingOperations: [],
   save: { status: "idle", lastSavedRevision: null, lastSavedAt: null, error: null },
   autosave: { status: "idle", snapshotId: null, failureCode: null },
@@ -215,6 +246,7 @@ export function createEditorStore(options: EditorStoreOptions): EditorStore {
     options.defaultAutosaveInactivityMs ?? DEFAULT_AUTOSAVE_INACTIVITY_MS;
 
   let state: EditorState = INITIAL_EDITOR_STATE;
+  const mediaUrls = new MediaUrlCache(client, () => now().getTime());
   const listeners = new Set<() => void>();
   let connection: EventConnection | null = null;
   /** Serializes mutations so each one is sent against the latest known revision. */
@@ -250,6 +282,14 @@ export function createEditorStore(options: EditorStoreOptions): EditorStore {
 
   function acceptSnapshot(snapshot: ProjectSnapshotV1): void {
     const frozen = deepFreeze(snapshot);
+    const latest = state.project.snapshot;
+    if (
+      latest === null ||
+      latest.projectId !== frozen.projectId ||
+      latest.revision <= frozen.revision
+    ) {
+      mediaUrls.setSnapshot(frozen);
+    }
     setState((current) => {
       const previous = current.project.snapshot;
       if (
@@ -369,6 +409,7 @@ export function createEditorStore(options: EditorStoreOptions): EditorStore {
       selection: { clips: [] },
       playheadUs: 0,
       media: INITIAL_EDITOR_STATE.media,
+      preview: INITIAL_EDITOR_STATE.preview,
       save: INITIAL_EDITOR_STATE.save,
       autosave: INITIAL_EDITOR_STATE.autosave,
       connection: "idle",
@@ -382,6 +423,7 @@ export function createEditorStore(options: EditorStoreOptions): EditorStore {
       setState((current) => ({
         ...current,
         save: { ...current.save, lastSavedRevision: snapshot.revision },
+        preview: { ...current.preview, quality: snapshot.settings.previewQuality },
       }));
       connect(snapshot.projectId);
     } catch (error) {
@@ -572,6 +614,9 @@ export function createEditorStore(options: EditorStoreOptions): EditorStore {
 
     newId: () => createId(),
 
+    mediaUrl: (assetId) =>
+      state.project.snapshot === null ? Promise.resolve(null) : mediaUrls.resolve(assetId),
+
     setZoom(zoomIndex) {
       const next = clampZoomIndex(zoomIndex);
       setState((current) =>
@@ -579,6 +624,36 @@ export function createEditorStore(options: EditorStoreOptions): EditorStore {
           ? current
           : { ...current, timelineView: { ...current.timelineView, zoomIndex: next } },
       );
+    },
+
+    setPreviewStatus(status) {
+      setState((current) =>
+        current.preview.status === status
+          ? current
+          : { ...current, preview: { ...current.preview, status } },
+      );
+    },
+
+    setPreviewQuality(quality) {
+      setState((current) =>
+        current.preview.quality === quality
+          ? current
+          : { ...current, preview: { ...current.preview, quality, suggestedQuality: null } },
+      );
+    },
+
+    reportPreviewStats(stats) {
+      setState((current) => {
+        const preview = current.preview;
+        if (
+          preview.presentedFrames === stats.presentedFrames &&
+          preview.droppedFrames === stats.droppedFrames &&
+          preview.suggestedQuality === stats.suggestedQuality
+        ) {
+          return current;
+        }
+        return { ...current, preview: { ...preview, ...stats } };
+      });
     },
 
     setSnapping(enabled) {

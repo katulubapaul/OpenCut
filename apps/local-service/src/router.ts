@@ -1,3 +1,4 @@
+import type { Readable } from "node:stream";
 import type { IncomingMessage } from "node:http";
 
 import { SERVICE_ERROR_CODES, ServiceError } from "./errors.js";
@@ -14,7 +15,8 @@ export function isMutatingMethod(method: HttpMethod): boolean {
 
 /**
  * `session` routes require the launch session token. `public` is allowed only for
- * non-mutating methods and exists for liveness checks that expose no project data.
+ * non-mutating methods: liveness checks that expose no project data, and media reads
+ * that authorize themselves with a signed, expiring capability in the path.
  */
 export type RouteAuth = "session" | "public";
 
@@ -22,6 +24,11 @@ export interface RouteResponse {
   readonly status: number;
   readonly body?: unknown;
   readonly headers?: Readonly<Record<string, string>>;
+  /**
+   * Raw response bytes, such as a media file range. When set, `body` is ignored and the
+   * route supplies Content-Type and Content-Length in `headers`.
+   */
+  readonly stream?: Readable;
 }
 
 export interface RouteRequestContext<TBody, TServices> {

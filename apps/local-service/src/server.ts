@@ -1,5 +1,6 @@
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import type { AddressInfo, Socket } from "node:net";
+import type { Readable } from "node:stream";
 
 import {
   openProjectStoreDatabase,
@@ -104,6 +105,7 @@ interface PendingResponse {
   readonly status: number;
   readonly body: unknown;
   readonly headers: Readonly<Record<string, string>>;
+  readonly stream?: Readable;
 }
 
 function healthRoute(): LocalServiceRoute {
@@ -388,7 +390,12 @@ export async function startLocalService(options: LocalServiceOptions): Promise<L
       send(
         request,
         response,
-        { status: result.status, body: result.body, headers: result.headers ?? {} },
+        {
+          status: result.status,
+          body: result.body,
+          headers: result.headers ?? {},
+          ...(result.stream === undefined ? {} : { stream: result.stream }),
+        },
         corsOrigin,
         headOnly,
       );
@@ -454,6 +461,7 @@ export async function startLocalService(options: LocalServiceOptions): Promise<L
     headOnly: boolean,
   ): void {
     if (response.headersSent || response.destroyed) {
+      pending.stream?.destroy();
       response.destroy();
       return;
     }
@@ -464,7 +472,10 @@ export async function startLocalService(options: LocalServiceOptions): Promise<L
       ...pending.headers,
     };
 
-    const payload = pending.body === undefined ? undefined : JSON.stringify(pending.body);
+    const payload =
+      pending.body === undefined || pending.stream !== undefined
+        ? undefined
+        : JSON.stringify(pending.body);
     if (payload !== undefined) {
       headers["Content-Type"] = "application/json; charset=utf-8";
       headers["Content-Length"] = String(Buffer.byteLength(payload));
@@ -481,6 +492,19 @@ export async function startLocalService(options: LocalServiceOptions): Promise<L
     }
 
     response.writeHead(pending.status, headers);
-    response.end(headOnly ? undefined : payload);
+    const stream = pending.stream;
+    if (stream === undefined) {
+      response.end(headOnly ? undefined : payload);
+      return;
+    }
+    if (headOnly) {
+      stream.destroy();
+      response.end();
+      return;
+    }
+    // A read error after headers were sent can only end the connection.
+    stream.once("error", () => response.destroy());
+    response.once("close", () => stream.destroy());
+    stream.pipe(response);
   }
 }

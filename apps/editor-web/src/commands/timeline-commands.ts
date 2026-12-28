@@ -34,6 +34,7 @@ export const TIMELINE_COMMAND_IDS = {
   nudgeRightLarge: "timeline.nudgeRightLarge",
   moveTrackUp: "timeline.moveToTrackAbove",
   moveTrackDown: "timeline.moveToTrackBelow",
+  togglePlay: "playback.togglePlay",
   stepBack: "playback.stepBack",
   stepForward: "playback.stepForward",
   stepBackLarge: "playback.stepBackLarge",
@@ -241,6 +242,19 @@ export const TIMELINE_COMMANDS: readonly CommandDefinition<TimelineCommandContex
         store.setSelection([{ trackId: targetTrackId, clipId }]);
       }
     },
+  },
+  {
+    id: TIMELINE_COMMAND_IDS.togglePlay,
+    label: "Play",
+    group: "playback",
+    shortcuts: ["K"],
+    pressed: ({ store }) => store.getState().preview.status === "playing",
+    isEnabled: ({ store }) => {
+      const snapshot = openSnapshot(store);
+      return snapshot !== null && (activeVariantOf(snapshot)?.durationUs ?? 0) > 0;
+    },
+    run: ({ store }) =>
+      store.setPreviewStatus(store.getState().preview.status === "playing" ? "paused" : "playing"),
   },
   {
     id: TIMELINE_COMMAND_IDS.stepBack,
