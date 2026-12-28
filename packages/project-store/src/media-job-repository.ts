@@ -74,8 +74,12 @@ const COLUMNS = `job_id, project_id, asset_id, operation, status, attempt, max_a
   error_code, error_message, error_details_json, cancel_requested, next_attempt_at,
   created_at, updated_at, started_at, finished_at`;
 
-/** Oldest first; ties break on the job ID so ordering is deterministic. */
-const QUEUE_ORDER = "ORDER BY created_at, job_id";
+/**
+ * Oldest first. Jobs queued in one transaction share `created_at`, so ties break on
+ * insertion order (`rowid`) and run in the order they were planned. Job IDs are random
+ * and must not decide the order.
+ */
+const QUEUE_ORDER = "ORDER BY created_at, rowid";
 
 function toRecord(row: MediaJobRow): MediaJobRecord {
   return {

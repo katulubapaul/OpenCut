@@ -25,6 +25,7 @@ export function CommandBar({ label, groups }: CommandBarProps) {
             type="button"
             data-command-id={command.id}
             disabled={!enabled}
+            aria-pressed={command.pressed?.(commandContext)}
             aria-keyshortcuts={
               command.shortcuts.length > 0
                 ? command.shortcuts

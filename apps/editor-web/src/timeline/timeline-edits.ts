@@ -1,0 +1,290 @@
+import type {
+  ClipV1,
+  EditCommandV1,
+  ProjectSnapshotV1,
+  SourceAssetV1,
+  TimelineVariantV1,
+  TrackV1,
+} from "@opencut/contracts";
+import { validateEditCommand } from "@opencut/timeline-core";
+
+import type { ClipRef } from "../store/editor-store.js";
+import { orderedTracks } from "./timeline-geometry.js";
+
+/*
+ * Builders that turn Timeline gestures into EditCommands for the active variant. Each
+ * builder checks its command with the same validator the local service uses, so the UI
+ * can disable an action before sending a command the service would reject.
+ */
+
+/** Shortest Clip a trim may leave: one frame at 30 fps. */
+export const MIN_CLIP_DURATION_US = 33_333;
+
+export type EditBuildResult =
+  | { readonly ok: true; readonly command: EditCommandV1 }
+  | { readonly ok: false; readonly reason: string };
+
+export interface LocatedClip {
+  readonly track: TrackV1;
+  readonly clip: ClipV1;
+}
+
+export function activeVariantOf(snapshot: ProjectSnapshotV1): TimelineVariantV1 | undefined {
+  return snapshot.variants[snapshot.activeVariantId];
+}
+
+export function locateClip(
+  variant: TimelineVariantV1 | undefined,
+  ref: ClipRef,
+): LocatedClip | undefined {
+  const track = variant?.tracks.find((candidate) => candidate.id === ref.trackId);
+  const clip = track?.clips.find((candidate) => candidate.id === ref.clipId);
+  return track === undefined || clip === undefined ? undefined : { track, clip };
+}
+
+export function clipEndUs(clip: ClipV1): number {
+  return clip.timelineStartUs + clip.timelineDurationUs;
+}
+
+function failure(reason: string): EditBuildResult {
+  return { ok: false, reason };
+}
+
+function checked(snapshot: ProjectSnapshotV1, command: EditCommandV1): EditBuildResult {
+  const result = validateEditCommand(snapshot, command);
+  return result.valid ? { ok: true, command } : failure(result.errors[0] ?? "Invalid edit.");
+}
+
+/** Source time per Timeline time for a Clip. Asset Clips without speed changes use 1. */
+function sourceRate(clip: ClipV1): number {
+  return clip.sourceDurationUs / clip.timelineDurationUs;
+}
+
+/** The length of an asset as a Clip, or null when it cannot be placed on a Timeline. */
+export function assetClipDurationUs(asset: SourceAssetV1): number | null {
+  if (asset.kind === "document") return null;
+  return asset.probe.durationUs > 0 ? asset.probe.durationUs : null;
+}
+
+/**
+ * Adds a Source Asset at `atUs` on the first compatible Track, in Track order. Video
+ * assets go to video Tracks and audio assets to audio Tracks before anything else.
+ */
+export function buildAddAsset(
+  snapshot: ProjectSnapshotV1,
+  assetId: string,
+  atUs: number,
+  clipId: string,
+): EditBuildResult {
+  const variant = activeVariantOf(snapshot);
+  const asset = snapshot.assets[assetId];
+  if (variant === undefined) return failure("The project has no active timeline.");
+  if (asset === undefined) return failure("The source asset no longer exists.");
+  if (asset.availability !== "available") {
+    return failure("The source file is missing or unsupported, so it cannot be added.");
+  }
+  const durationUs = assetClipDurationUs(asset);
+  if (durationUs === null) {
+    return failure(`A ${asset.kind} without a duration cannot be added to the timeline.`);
+  }
+  const preferredKind = asset.kind === "audio" ? "audio" : "video";
+  const tracks = orderedTracks(variant);
+  const candidates = [
+    ...tracks.filter((track) => track.kind === preferredKind),
+    ...tracks.filter((track) => track.kind !== preferredKind),
+  ];
+  const clip: ClipV1 = {
+    id: clipId,
+    assetId,
+    timelineStartUs: Math.max(0, Math.round(atUs)),
+    timelineDurationUs: durationUs,
+    sourceStartUs: 0,
+    sourceDurationUs: durationUs,
+    transform: null,
+    gain: asset.kind === "image" ? null : 1,
+    generatedContent: null,
+  };
+  for (const track of candidates) {
+    const result = checked(snapshot, {
+      type: "add_clip",
+      variantId: variant.id,
+      trackId: track.id,
+      clip,
+    });
+    if (result.ok) return result;
+  }
+  return failure(`The timeline has no track that accepts a ${asset.kind} clip.`);
+}
+
+/** The latest a Clip's end can extend to without running past its Source Asset. */
+function maxEndUs(snapshot: ProjectSnapshotV1, clip: ClipV1): number {
+  if (clip.assetId === null) return Number.MAX_SAFE_INTEGER;
+  const asset = snapshot.assets[clip.assetId];
+  if (asset === undefined) return clipEndUs(clip);
+  const remainingSourceUs = asset.probe.durationUs - clip.sourceStartUs;
+  return clip.timelineStartUs + Math.floor(remainingSourceUs / sourceRate(clip));
+}
+
+/** The earliest a Clip's start can move to without reading before its source start. */
+function minStartUs(clip: ClipV1): number {
+  if (clip.assetId === null) return 0;
+  return Math.max(0, clip.timelineStartUs - Math.floor(clip.sourceStartUs / sourceRate(clip)));
+}
+
+/**
+ * Moves one edge of a Clip to `targetUs`, clamped so the Clip keeps at least
+ * MIN_CLIP_DURATION_US and stays inside its Source Asset. The opposite edge stays put.
+ */
+export function buildTrim(
+  snapshot: ProjectSnapshotV1,
+  ref: ClipRef,
+  edge: "start" | "end",
+  targetUs: number,
+): EditBuildResult {
+  const variant = activeVariantOf(snapshot);
+  const located = locateClip(variant, ref);
+  if (variant === undefined || located === undefined) return failure("The clip no longer exists.");
+  const { clip } = located;
+  const rate = sourceRate(clip);
+  const endUs = clipEndUs(clip);
+  const target = Math.round(targetUs);
+
+  let timelineStartUs = clip.timelineStartUs;
+  let timelineDurationUs = clip.timelineDurationUs;
+  let sourceStartUs = clip.sourceStartUs;
+  let sourceDurationUs = clip.sourceDurationUs;
+
+  if (edge === "start") {
+    const latest = endUs - MIN_CLIP_DURATION_US;
+    const start = Math.min(Math.max(target, minStartUs(clip)), latest);
+    if (start === clip.timelineStartUs) return failure("The clip start is already there.");
+    const sourceEndUs = clip.sourceStartUs + clip.sourceDurationUs;
+    timelineStartUs = start;
+    timelineDurationUs = endUs - start;
+    sourceStartUs = Math.max(
+      0,
+      Math.round(clip.sourceStartUs + (start - clip.timelineStartUs) * rate),
+    );
+    sourceDurationUs = sourceEndUs - sourceStartUs;
+  } else {
+    const earliest = clip.timelineStartUs + MIN_CLIP_DURATION_US;
+    const end = Math.max(Math.min(target, maxEndUs(snapshot, clip)), earliest);
+    if (end === endUs) return failure("The clip end is already there.");
+    timelineDurationUs = end - clip.timelineStartUs;
+    sourceDurationUs = Math.max(1, Math.round(timelineDurationUs * rate));
+  }
+  if (timelineDurationUs < MIN_CLIP_DURATION_US || sourceDurationUs <= 0) {
+    return failure("The clip is too short to trim further.");
+  }
+  return checked(snapshot, {
+    type: "trim_clip",
+    variantId: variant.id,
+    trackId: ref.trackId,
+    clipId: ref.clipId,
+    timelineStartUs,
+    timelineDurationUs,
+    sourceStartUs,
+    sourceDurationUs,
+  });
+}
+
+export function buildSplit(
+  snapshot: ProjectSnapshotV1,
+  ref: ClipRef,
+  atUs: number,
+  rightClipId: string,
+): EditBuildResult {
+  const variant = activeVariantOf(snapshot);
+  const located = locateClip(variant, ref);
+  if (variant === undefined || located === undefined) return failure("The clip no longer exists.");
+  const { clip } = located;
+  if (atUs <= clip.timelineStartUs || atUs >= clipEndUs(clip)) {
+    return failure("The playhead is not inside the clip.");
+  }
+  return checked(snapshot, {
+    type: "split_clip",
+    variantId: variant.id,
+    trackId: ref.trackId,
+    clipId: ref.clipId,
+    splitAtUs: Math.round(atUs),
+    rightClipId,
+  });
+}
+
+export function buildMove(
+  snapshot: ProjectSnapshotV1,
+  ref: ClipRef,
+  targetTrackId: string,
+  startUs: number,
+): EditBuildResult {
+  const variant = activeVariantOf(snapshot);
+  const located = locateClip(variant, ref);
+  if (variant === undefined || located === undefined) return failure("The clip no longer exists.");
+  const timelineStartUs = Math.max(0, Math.round(startUs));
+  if (timelineStartUs === located.clip.timelineStartUs && targetTrackId === ref.trackId) {
+    return failure("The clip is already there.");
+  }
+  return checked(snapshot, {
+    type: "move_clip",
+    variantId: variant.id,
+    sourceTrackId: ref.trackId,
+    targetTrackId,
+    clipId: ref.clipId,
+    timelineStartUs,
+  });
+}
+
+/** Duplicates a Clip onto the same Track, directly after the original. */
+export function buildDuplicate(
+  snapshot: ProjectSnapshotV1,
+  ref: ClipRef,
+  duplicateClipId: string,
+): EditBuildResult {
+  const variant = activeVariantOf(snapshot);
+  const located = locateClip(variant, ref);
+  if (variant === undefined || located === undefined) return failure("The clip no longer exists.");
+  return checked(snapshot, {
+    type: "duplicate_clip",
+    variantId: variant.id,
+    sourceTrackId: ref.trackId,
+    targetTrackId: ref.trackId,
+    clipId: ref.clipId,
+    duplicateClipId,
+    timelineStartUs: clipEndUs(located.clip),
+  });
+}
+
+export function buildDelete(snapshot: ProjectSnapshotV1, ref: ClipRef): EditBuildResult {
+  const variant = activeVariantOf(snapshot);
+  if (variant === undefined || locateClip(variant, ref) === undefined) {
+    return failure("The clip no longer exists.");
+  }
+  return checked(snapshot, {
+    type: "delete_clip",
+    variantId: variant.id,
+    trackId: ref.trackId,
+    clipId: ref.clipId,
+  });
+}
+
+/**
+ * Clips a split at the playhead applies to: the selected Clips under the playhead, or
+ * every Clip under the playhead when no selected Clip is under it.
+ */
+export function splitTargets(
+  snapshot: ProjectSnapshotV1,
+  selection: readonly ClipRef[],
+  playheadUs: number,
+): ClipRef[] {
+  const variant = activeVariantOf(snapshot);
+  if (variant === undefined) return [];
+  const under = (clip: ClipV1) => playheadUs > clip.timelineStartUs && playheadUs < clipEndUs(clip);
+  const selectedUnder = selection.filter((ref) => {
+    const located = locateClip(variant, ref);
+    return located !== undefined && under(located.clip);
+  });
+  if (selectedUnder.length > 0) return selectedUnder;
+  return orderedTracks(variant).flatMap((track) =>
+    track.clips.filter(under).map((clip) => ({ trackId: track.id, clipId: clip.id })),
+  );
+}

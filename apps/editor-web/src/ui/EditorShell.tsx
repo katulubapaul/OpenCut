@@ -4,14 +4,11 @@ import type { ConnectionStatus } from "../api/event-client.js";
 import { activeVariant, hasUnsavedChanges, type EditorState } from "../store/editor-store.js";
 import { CommandBar } from "./CommandBar.js";
 import { useEditorState } from "./editor-context.js";
+import { MediaBin } from "./MediaBin.js";
+import { formatTimecode } from "./timecode.js";
+import { Timeline } from "./Timeline.js";
 
-export function formatTimecode(timeUs: number): string {
-  const totalMs = Math.floor(timeUs / 1000);
-  const minutes = Math.floor(totalMs / 60_000);
-  const seconds = Math.floor((totalMs % 60_000) / 1000);
-  const ms = totalMs % 1000;
-  return `${String(minutes).padStart(2, "0")}:${String(seconds).padStart(2, "0")}.${String(ms).padStart(3, "0")}`;
-}
+export { formatTimecode } from "./timecode.js";
 
 export function saveStatusText(state: EditorState): string {
   switch (state.save.status) {
@@ -69,7 +66,6 @@ export function EditorShell() {
 
   if (snapshot === null) return null;
   const variant = activeVariant(snapshot);
-  const tracks = variant?.tracks ?? [];
   const busyLabels = state.pendingOperations.map((operation) => operation.label);
 
   return (
@@ -98,10 +94,7 @@ export function EditorShell() {
       </div>
 
       <main className="editor-workspace">
-        <section aria-labelledby="media-bin-heading">
-          <h3 id="media-bin-heading">Media bin</h3>
-          <p>{Object.keys(snapshot.assets).length} source assets</p>
-        </section>
+        <MediaBin />
 
         <section aria-labelledby="preview-heading" data-preview-epoch={state.previewEpoch}>
           <h3 id="preview-heading">Preview</h3>
@@ -112,21 +105,7 @@ export function EditorShell() {
           <CommandBar label="Playback" groups={["playback"]} />
         </section>
 
-        <section aria-labelledby="timeline-heading">
-          <h3 id="timeline-heading">Timeline</h3>
-          {tracks.length === 0 ? (
-            <p>The timeline is empty. Add media to start editing.</p>
-          ) : (
-            <ul aria-label="Tracks">
-              {tracks.map((track) => (
-                <li key={track.id}>
-                  {track.kind} track, {track.clips.length} clips
-                </li>
-              ))}
-            </ul>
-          )}
-          <CommandBar label="Timeline" groups={["timeline"]} />
-        </section>
+        <Timeline />
 
         <section aria-labelledby="transcript-heading">
           <h3 id="transcript-heading">Transcript</h3>

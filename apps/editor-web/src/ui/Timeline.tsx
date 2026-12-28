@@ -1,0 +1,471 @@
+import type { ClipV1, ProjectSnapshotV1, TrackV1 } from "@opencut/contracts";
+import {
+  useEffect,
+  useRef,
+  useState,
+  type KeyboardEvent as ReactKeyboardEvent,
+  type PointerEvent as ReactPointerEvent,
+} from "react";
+
+import type { ClipRef } from "../store/editor-store.js";
+import {
+  activeVariantOf,
+  buildMove,
+  buildTrim,
+  clipEndUs,
+  type EditBuildResult,
+} from "../timeline/timeline-edits.js";
+import {
+  orderedTracks,
+  pxPerSecondAt,
+  pxToUs,
+  snapInterval,
+  snapPoints,
+  snapTime,
+  SNAP_THRESHOLD_PX,
+  timelineWidthPx,
+  US_PER_SECOND,
+  usToPx,
+} from "../timeline/timeline-geometry.js";
+import { CommandBar } from "./CommandBar.js";
+import { useEditor, useEditorState } from "./editor-context.js";
+import { assetDisplayName } from "./MediaBin.js";
+import { formatTimecode, spokenTime } from "./timecode.js";
+
+/** Pointer movement below this many pixels is a click, not a drag. */
+const DRAG_START_PX = 3;
+
+type DragMode = "move" | "trim-start" | "trim-end";
+
+interface DragState {
+  readonly mode: DragMode;
+  readonly ref: ClipRef;
+  readonly pointerId: number;
+  readonly originX: number;
+  readonly originY: number;
+  readonly clip: ClipV1;
+  readonly active: boolean;
+  /** Where the Clip would land if released now. */
+  readonly preview: {
+    readonly trackId: string;
+    readonly startUs: number;
+    readonly durationUs: number;
+  };
+  readonly snappedTo: number | null;
+}
+
+const KIND_LABELS: Readonly<Record<TrackV1["kind"], string>> = {
+  video: "Video",
+  audio: "Audio",
+  caption: "Captions",
+  graphic: "Graphics",
+};
+
+/** "Video 1", "Audio 1", "Video 2", ... numbered per kind in Track order. */
+export function trackLabels(tracks: readonly TrackV1[]): Map<string, string> {
+  const counts = new Map<string, number>();
+  const labels = new Map<string, string>();
+  for (const track of tracks) {
+    const count = (counts.get(track.kind) ?? 0) + 1;
+    counts.set(track.kind, count);
+    labels.set(track.id, `${KIND_LABELS[track.kind]} ${String(count)}`);
+  }
+  return labels;
+}
+
+export function clipName(snapshot: ProjectSnapshotV1, clip: ClipV1): string {
+  if (clip.assetId !== null) {
+    const asset = snapshot.assets[clip.assetId];
+    return asset === undefined ? "Missing asset" : assetDisplayName(asset);
+  }
+  switch (clip.generatedContent?.type) {
+    case "caption":
+    case "text":
+      return clip.generatedContent.text.length > 0 ? clip.generatedContent.text : "Empty text";
+    case "chapter_marker":
+      return `Chapter: ${clip.generatedContent.title}`;
+    case "emphasis":
+      return `Emphasis: ${clip.generatedContent.label}`;
+    case undefined:
+      return "Clip";
+  }
+}
+
+function isSelected(selection: readonly ClipRef[], ref: ClipRef): boolean {
+  return selection.some((item) => item.trackId === ref.trackId && item.clipId === ref.clipId);
+}
+
+/** Ruler tick spacing so labels stay at least ~80 px apart. */
+function tickStepUs(pxPerSecond: number): number {
+  const steps = [0.5, 1, 2, 5, 10, 15, 30, 60, 120, 300];
+  const seconds = steps.find((step) => step * pxPerSecond >= 80) ?? 600;
+  return seconds * US_PER_SECOND;
+}
+
+function Ruler({
+  widthPx,
+  pxPerSecond,
+  durationUs,
+  playheadUs,
+  onScrub,
+}: {
+  widthPx: number;
+  pxPerSecond: number;
+  durationUs: number;
+  playheadUs: number;
+  onScrub: (timeUs: number) => void;
+}) {
+  const stepUs = tickStepUs(pxPerSecond);
+  const totalUs = pxToUs(widthPx, pxPerSecond);
+  const ticks: number[] = [];
+  for (let at = 0; at <= totalUs; at += stepUs) ticks.push(at);
+
+  function scrubFrom(event: ReactPointerEvent<HTMLDivElement>): void {
+    const rect = event.currentTarget.getBoundingClientRect();
+    onScrub(pxToUs(event.clientX - rect.left, pxPerSecond));
+  }
+
+  return (
+    <div
+      className="timeline-ruler"
+      role="slider"
+      tabIndex={0}
+      aria-label="Playhead"
+      aria-valuemin={0}
+      aria-valuemax={durationUs}
+      aria-valuenow={playheadUs}
+      aria-valuetext={`${spokenTime(playheadUs)} of ${spokenTime(durationUs)}`}
+      style={{ width: widthPx }}
+      onPointerDown={(event) => {
+        event.currentTarget.setPointerCapture?.(event.pointerId);
+        scrubFrom(event);
+      }}
+      onPointerMove={(event) => {
+        if (event.currentTarget.hasPointerCapture?.(event.pointerId) === true) scrubFrom(event);
+      }}
+    >
+      {ticks.map((at) => (
+        <span
+          key={at}
+          className="timeline-tick"
+          aria-hidden="true"
+          style={{ left: usToPx(at, pxPerSecond) }}
+        >
+          {formatTimecode(at)}
+        </span>
+      ))}
+    </div>
+  );
+}
+
+export function Timeline() {
+  const { store } = useEditor();
+  const snapshot = useEditorState((state) => state.project.snapshot);
+  const selection = useEditorState((state) => state.selection.clips);
+  const playheadUs = useEditorState((state) => state.playheadUs);
+  const view = useEditorState((state) => state.timelineView);
+  const [drag, setDragState] = useState<DragState | null>(null);
+  // Pointer handlers read the ref so a second event in one frame sees the latest drag.
+  const dragRef = useRef<DragState | null>(null);
+  const setDrag = (next: DragState | null) => {
+    dragRef.current = next;
+    setDragState(next);
+  };
+  const suppressClick = useRef(false);
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const rowRefs = useRef(new Map<string, HTMLDivElement>());
+  const pxPerSecond = pxPerSecondAt(view.zoomIndex);
+
+  // Keep the playhead in view when the zoom level changes.
+  useEffect(() => {
+    const scroller = scrollRef.current;
+    if (scroller === null) return;
+    const x = usToPx(store.getState().playheadUs, pxPerSecond);
+    if (x < scroller.scrollLeft || x > scroller.scrollLeft + scroller.clientWidth) {
+      scroller.scrollLeft = Math.max(0, x - scroller.clientWidth / 2);
+    }
+  }, [pxPerSecond, store]);
+
+  const variant = snapshot === null ? undefined : activeVariantOf(snapshot);
+  if (snapshot === null || variant === undefined) return null;
+  const tracks = orderedTracks(variant);
+  const labels = trackLabels(tracks);
+  const widthPx = timelineWidthPx(variant.durationUs, pxPerSecond);
+  const hasClips = tracks.some((track) => track.clips.length > 0);
+
+  function trackAt(clientY: number, fallback: string): string {
+    for (const [trackId, row] of rowRefs.current) {
+      const rect = row.getBoundingClientRect();
+      if (rect.height > 0 && clientY >= rect.top && clientY < rect.bottom) return trackId;
+    }
+    return fallback;
+  }
+
+  /** Where a drag would put the Clip, with snapping applied. */
+  function previewFor(
+    current: DragState,
+    clientX: number,
+    clientY: number,
+  ): Pick<DragState, "preview" | "snappedTo"> {
+    const { clip, mode } = current;
+    const deltaUs = pxToUs(clientX - current.originX, pxPerSecond);
+    const points =
+      view.snapping && variant !== undefined
+        ? snapPoints(variant, store.getState().playheadUs, new Set([clip.id]))
+        : [];
+    const thresholdUs = pxToUs(SNAP_THRESHOLD_PX, pxPerSecond);
+    if (mode === "move") {
+      const snapped = snapInterval(
+        Math.max(0, clip.timelineStartUs + deltaUs),
+        clip.timelineDurationUs,
+        points,
+        thresholdUs,
+      );
+      return {
+        preview: {
+          trackId: trackAt(clientY, current.ref.trackId),
+          startUs: Math.max(0, snapped.timeUs),
+          durationUs: clip.timelineDurationUs,
+        },
+        snappedTo: snapped.snappedTo,
+      };
+    }
+    const edgeUs = mode === "trim-start" ? clip.timelineStartUs : clipEndUs(clip);
+    const snapped = snapTime(edgeUs + deltaUs, points, thresholdUs);
+    const latest = store.getState().project.snapshot;
+    const result =
+      latest === null
+        ? null
+        : buildTrim(latest, current.ref, mode === "trim-start" ? "start" : "end", snapped.timeUs);
+    if (result?.ok === true && result.command.type === "trim_clip") {
+      return {
+        preview: {
+          trackId: current.ref.trackId,
+          startUs: result.command.timelineStartUs,
+          durationUs: result.command.timelineDurationUs,
+        },
+        snappedTo: snapped.snappedTo,
+      };
+    }
+    return {
+      preview: {
+        trackId: current.ref.trackId,
+        startUs: clip.timelineStartUs,
+        durationUs: clip.timelineDurationUs,
+      },
+      snappedTo: null,
+    };
+  }
+
+  function beginDrag(
+    event: ReactPointerEvent<HTMLElement>,
+    mode: DragMode,
+    ref: ClipRef,
+    clip: ClipV1,
+  ): void {
+    if (event.button !== 0) return;
+    event.stopPropagation();
+    event.currentTarget.setPointerCapture?.(event.pointerId);
+    setDrag({
+      mode,
+      ref,
+      clip,
+      pointerId: event.pointerId,
+      originX: event.clientX,
+      originY: event.clientY,
+      active: false,
+      preview: {
+        trackId: ref.trackId,
+        startUs: clip.timelineStartUs,
+        durationUs: clip.timelineDurationUs,
+      },
+      snappedTo: null,
+    });
+  }
+
+  function moveDrag(event: ReactPointerEvent<HTMLElement>): void {
+    const drag = dragRef.current;
+    if (drag === null || event.pointerId !== drag.pointerId) return;
+    const distance = Math.hypot(event.clientX - drag.originX, event.clientY - drag.originY);
+    if (!drag.active && distance < DRAG_START_PX) return;
+    setDrag({ ...drag, active: true, ...previewFor(drag, event.clientX, event.clientY) });
+  }
+
+  async function endDrag(event: ReactPointerEvent<HTMLElement>): Promise<void> {
+    const finished = dragRef.current;
+    if (finished === null || event.pointerId !== finished.pointerId) return;
+    setDrag(null);
+    if (!finished.active) return;
+    suppressClick.current = true;
+    const latest = store.getState().project.snapshot;
+    if (latest === null) return;
+    const { preview, ref, mode } = finished;
+    let result: EditBuildResult;
+    if (mode === "move") {
+      result = buildMove(latest, ref, preview.trackId, preview.startUs);
+    } else if (mode === "trim-start") {
+      result = buildTrim(latest, ref, "start", preview.startUs);
+    } else {
+      result = buildTrim(latest, ref, "end", preview.startUs + preview.durationUs);
+    }
+    if (!result.ok) return;
+    if ((await store.dispatchCommand(result.command)) && mode === "move") {
+      store.setSelection([{ trackId: preview.trackId, clipId: ref.clipId }]);
+    }
+  }
+
+  function onClipClick(
+    event: { shiftKey: boolean; metaKey: boolean; ctrlKey: boolean },
+    ref: ClipRef,
+  ) {
+    if (suppressClick.current) {
+      suppressClick.current = false;
+      return;
+    }
+    const current = store.getState().selection.clips;
+    if (event.shiftKey || event.metaKey || event.ctrlKey) {
+      store.setSelection(
+        isSelected(current, ref)
+          ? current.filter((item) => item.trackId !== ref.trackId || item.clipId !== ref.clipId)
+          : [...current, ref],
+      );
+    } else {
+      store.setSelection(isSelected(current, ref) && current.length === 1 ? [] : [ref]);
+    }
+  }
+
+  function onClipKeyDown(event: ReactKeyboardEvent<HTMLButtonElement>): void {
+    if (event.key === "Escape") store.setSelection([]);
+  }
+
+  const playheadX = usToPx(playheadUs, pxPerSecond);
+  const snapX =
+    drag?.active === true && drag.snappedTo !== null ? usToPx(drag.snappedTo, pxPerSecond) : null;
+
+  return (
+    <section aria-labelledby="timeline-heading" className="timeline">
+      <h3 id="timeline-heading">Timeline</h3>
+      <CommandBar label="Timeline" groups={["timeline"]} />
+      <CommandBar label="Timeline view" groups={["view"]} />
+      <p className="hint" data-testid="timeline-summary">
+        Zoom {pxPerSecond} pixels per second. Snapping {view.snapping ? "on" : "off"}.{" "}
+        {hasClips
+          ? `${String(selection.length)} selected.`
+          : "The timeline is empty. Add media from the media bin to start editing."}
+      </p>
+      <div className="timeline-scroll" ref={scrollRef} style={{ overflowX: "auto" }}>
+        <div className="timeline-content" style={{ position: "relative", width: widthPx }}>
+          <Ruler
+            widthPx={widthPx}
+            pxPerSecond={pxPerSecond}
+            durationUs={variant.durationUs}
+            playheadUs={playheadUs}
+            onScrub={(timeUs) => store.setPlayhead(timeUs)}
+          />
+          {tracks.map((track) => {
+            const label = labels.get(track.id) ?? track.id;
+            const ghost = drag?.active === true && drag.preview.trackId === track.id ? drag : null;
+            return (
+              <div
+                key={track.id}
+                role="group"
+                aria-label={`${label} track`}
+                className="timeline-track"
+                data-track-id={track.id}
+                data-track-kind={track.kind}
+                style={{ position: "relative" }}
+                ref={(element) => {
+                  if (element === null) rowRefs.current.delete(track.id);
+                  else rowRefs.current.set(track.id, element);
+                }}
+              >
+                <span className="timeline-track-label" aria-hidden="true">
+                  {label}
+                </span>
+                {track.clips.map((clip) => {
+                  const ref = { trackId: track.id, clipId: clip.id };
+                  const selected = isSelected(selection, ref);
+                  const name = clipName(snapshot, clip);
+                  const dragging = drag?.active === true && drag.ref.clipId === clip.id;
+                  const missing =
+                    clip.assetId !== null &&
+                    snapshot.assets[clip.assetId]?.availability !== "available";
+                  return (
+                    <button
+                      key={clip.id}
+                      type="button"
+                      className="timeline-clip"
+                      data-clip-id={clip.id}
+                      data-selected={selected}
+                      data-dragging={dragging}
+                      data-missing={missing}
+                      aria-pressed={selected}
+                      aria-label={`${name}, ${track.kind} clip, ${spokenTime(clip.timelineStartUs)} to ${spokenTime(clipEndUs(clip))}`}
+                      style={{
+                        position: "absolute",
+                        left: usToPx(clip.timelineStartUs, pxPerSecond),
+                        width: Math.max(4, usToPx(clip.timelineDurationUs, pxPerSecond)),
+                        opacity: dragging ? 0.4 : 1,
+                      }}
+                      onPointerDown={(event) => beginDrag(event, "move", ref, clip)}
+                      onPointerMove={moveDrag}
+                      onPointerUp={(event) => void endDrag(event)}
+                      onPointerCancel={() => setDrag(null)}
+                      onClick={(event) => onClipClick(event, ref)}
+                      onKeyDown={onClipKeyDown}
+                    >
+                      <span
+                        className="timeline-trim-handle"
+                        data-edge="start"
+                        aria-hidden="true"
+                        onPointerDown={(event) => beginDrag(event, "trim-start", ref, clip)}
+                      />
+                      <span className="timeline-clip-name">{name}</span>
+                      <span
+                        className="timeline-trim-handle"
+                        data-edge="end"
+                        aria-hidden="true"
+                        onPointerDown={(event) => beginDrag(event, "trim-end", ref, clip)}
+                      />
+                    </button>
+                  );
+                })}
+                {ghost === null ? null : (
+                  <div
+                    className="timeline-clip-ghost"
+                    data-testid="drag-ghost"
+                    aria-hidden="true"
+                    style={{
+                      position: "absolute",
+                      left: usToPx(ghost.preview.startUs, pxPerSecond),
+                      width: Math.max(4, usToPx(ghost.preview.durationUs, pxPerSecond)),
+                    }}
+                  />
+                )}
+              </div>
+            );
+          })}
+          <div
+            className="timeline-playhead"
+            aria-hidden="true"
+            style={{ position: "absolute", top: 0, bottom: 0, left: playheadX }}
+          />
+          {snapX === null ? null : (
+            <div
+              className="timeline-snap-guide"
+              data-testid="snap-guide"
+              aria-hidden="true"
+              style={{ position: "absolute", top: 0, bottom: 0, left: snapX }}
+            />
+          )}
+        </div>
+      </div>
+      {drag?.active === true ? (
+        <p role="status" aria-live="polite" className="visually-hidden">
+          {drag.mode === "move" ? "Moving" : "Trimming"} to {formatTimecode(drag.preview.startUs)}
+          {drag.snappedTo === null ? "" : ", snapped"}
+        </p>
+      ) : null}
+    </section>
+  );
+}

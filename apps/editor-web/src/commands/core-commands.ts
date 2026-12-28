@@ -10,6 +10,7 @@ import {
   type CommandDefinition,
   type CommandRegistry,
 } from "./command-registry.js";
+import { TIMELINE_COMMANDS } from "./timeline-commands.js";
 
 export interface CommandContext {
   store: EditorStore;
@@ -105,5 +106,5 @@ export const CORE_COMMANDS: readonly CommandDefinition<CommandContext>[] = [
 ];
 
 export function createCoreCommandRegistry(): CommandRegistry<CommandContext> {
-  return createCommandRegistry(CORE_COMMANDS);
+  return createCommandRegistry([...CORE_COMMANDS, ...TIMELINE_COMMANDS]);
 }

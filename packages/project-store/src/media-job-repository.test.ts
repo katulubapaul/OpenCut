@@ -105,15 +105,34 @@ describe("migration 5", () => {
     expect(jobs.update({ ...failed, status: "cancelled" }, "queued")).toBe(false);
     jobs.insert(queued("job-2"));
     expect(jobs.findActive("project-1", "asset-1", "proxy")?.jobId).toBe("job-2");
+    // Same `created_at`, so insertion order decides.
     expect(jobs.listForProject("project-1").map((job) => job.jobId)).toEqual([
       "job-1",
-      "job-2",
       "job-3",
+      "job-2",
     ]);
     expect(jobs.listByStatus("failed").map((job) => job.jobId)).toEqual(["job-1"]);
 
     database.prepare("DELETE FROM projects WHERE id = 'project-1'").run();
     expect(jobs.listForProject("project-1")).toEqual([]);
+    database.close();
+  });
+
+  it("orders jobs by creation time, then insertion order, never by job ID", async () => {
+    const database = await openDatabase();
+    const jobs = new MediaJobRepository(database);
+    jobs.insert(queued("f-proxy", { operation: "proxy" }));
+    jobs.insert(queued("a-thumbnail", { operation: "thumbnail" }));
+    jobs.insert(queued("c-waveform", { operation: "waveform" }));
+    jobs.insert(queued("0-earlier", { assetId: "asset-2", createdAt: "2023-12-31T00:00:00.000Z" }));
+    // Updating a job keeps its place.
+    const thumbnail = jobs.get("a-thumbnail");
+    if (thumbnail === undefined) throw new Error("Expected the thumbnail job.");
+    expect(jobs.update({ ...thumbnail, progressPhase: "waiting_to_retry" }, "queued")).toBe(true);
+
+    const expected = ["0-earlier", "f-proxy", "a-thumbnail", "c-waveform"];
+    expect(jobs.listForProject("project-1").map((job) => job.jobId)).toEqual(expected);
+    expect(jobs.listByStatus("queued").map((job) => job.jobId)).toEqual(expected);
     database.close();
   });
 });

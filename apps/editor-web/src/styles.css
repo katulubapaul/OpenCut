@@ -1,0 +1,129 @@
+/* Layout needed for the Timeline to be usable. Visual design is out of scope for now. */
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+.timeline-scroll {
+  border: 1px solid #888;
+  overflow-x: auto;
+  overflow-y: hidden;
+}
+
+.timeline-ruler {
+  position: relative;
+  height: 24px;
+  border-bottom: 1px solid #888;
+  cursor: text;
+  touch-action: none;
+}
+
+.timeline-ruler:focus-visible {
+  outline: 2px solid #1a73e8;
+  outline-offset: -2px;
+}
+
+.timeline-tick {
+  position: absolute;
+  top: 0;
+  padding-left: 2px;
+  border-left: 1px solid #888;
+  font-size: 11px;
+  pointer-events: none;
+}
+
+.timeline-track {
+  height: 48px;
+  border-bottom: 1px solid #ccc;
+}
+
+.timeline-track-label {
+  position: sticky;
+  left: 0;
+  z-index: 2;
+  display: inline-block;
+  padding: 0 4px;
+  line-height: 14px;
+  font-size: 11px;
+  background: rgb(255 255 255 / 80%);
+}
+
+.timeline-clip {
+  top: 15px;
+  height: 30px;
+  padding: 0 6px;
+  overflow: hidden;
+  border: 1px solid #335;
+  border-radius: 3px;
+  background: #cfe0ff;
+  text-align: left;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  cursor: grab;
+  touch-action: none;
+}
+
+.timeline-track[data-track-kind="audio"] .timeline-clip {
+  background: #d4f2d4;
+}
+
+.timeline-clip[data-selected="true"] {
+  border: 2px solid #1a73e8;
+  background: #a9c8ff;
+}
+
+.timeline-clip[data-missing="true"] {
+  background: repeating-linear-gradient(45deg, #fdd, #fdd 6px, #fbb 6px, #fbb 12px);
+}
+
+.timeline-clip:focus-visible {
+  outline: 2px solid #1a73e8;
+  outline-offset: 1px;
+}
+
+.timeline-trim-handle {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 6px;
+  cursor: ew-resize;
+}
+
+.timeline-trim-handle[data-edge="start"] {
+  left: 0;
+}
+
+.timeline-trim-handle[data-edge="end"] {
+  right: 0;
+}
+
+.timeline-clip-ghost {
+  top: 15px;
+  height: 30px;
+  border: 2px dashed #1a73e8;
+  border-radius: 3px;
+  pointer-events: none;
+}
+
+.timeline-playhead {
+  width: 2px;
+  margin-left: -1px;
+  background: #d93025;
+  pointer-events: none;
+}
+
+.timeline-snap-guide {
+  width: 1px;
+  background: #f9ab00;
+  pointer-events: none;
+}
+
+.command-bar button[aria-pressed="true"] {
+  border: 2px solid #1a73e8;
+  background: #d2e3fc;
+}
