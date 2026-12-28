@@ -45,6 +45,20 @@
   --clip-caption-selected: #7a3fb8;
   --playhead: #ff5a52;
 
+  /* Theme-specific details. */
+  --border-hover: #46506a;
+  --danger-border: #6b2a2a;
+  --confirm-bg: #191d36;
+  --confirm-border: #3d4580;
+  --audio-thumb-bg: linear-gradient(135deg, #133d2d, #1a5a40);
+  --audio-thumb-fg: #9fe3c1;
+  --play-hover: #fff;
+  --track-label-bg: rgb(13 15 19 / 88%);
+  --highlight-current: #3d3210;
+  --highlight-selected: #26306f;
+  --highlight-proposed: #4a1b1b;
+  --focus-ring: rgb(143 153 255 / 25%);
+
   /* Shape and type. */
   --radius-sm: 4px;
   --radius: 6px;
@@ -54,6 +68,55 @@
     sans-serif;
   --font-mono: ui-monospace, "SF Mono", "Cascadia Mono", Menlo, Consolas, monospace;
   --shadow: 0 8px 24px rgb(0 0 0 / 45%);
+}
+
+/*
+ * Light theme: the same tokens with light surfaces. Chosen with the toggle in the top
+ * bar, or by the system setting when the Creator has not chosen. Text colours keep at
+ * least 4.5:1 contrast on every surface below.
+ */
+:root[data-theme="light"] {
+  color-scheme: light;
+
+  --bg: #f3f4f7;
+  --surface-1: #ffffff;
+  --surface-2: #f7f8fa;
+  --surface-3: #eceef3;
+  --surface-4: #e3e6ed;
+  --border: #e1e4ea;
+  --border-strong: #cdd2dc;
+  --border-hover: #aeb5c3;
+
+  --text: #171a21;
+  --text-muted: #4d5566;
+  --text-faint: #5e6677;
+
+  --accent: #4b57e6;
+  --accent-hover: #3d49d6;
+  --accent-soft: #e6e9ff;
+  --accent-text: #3a46c9;
+  --focus: #4b57e6;
+  --focus-ring: rgb(75 87 230 / 22%);
+  --danger: #b42318;
+  --danger-bg: #fdecea;
+  --danger-border: #f3b8b2;
+  --danger-strong: #c6332b;
+  --warning: #8a5a00;
+  --warning-bg: #fff3d6;
+  --success: #157043;
+  --success-bg: #e3f5eb;
+  --info: #2357c9;
+
+  --confirm-bg: #eef0ff;
+  --confirm-border: #b9c0f5;
+  --audio-thumb-bg: linear-gradient(135deg, #cdeedd, #a8dcc2);
+  --audio-thumb-fg: #135c38;
+  --play-hover: #000;
+  --track-label-bg: rgb(255 255 255 / 90%);
+  --highlight-current: #fff0c2;
+  --highlight-selected: #dfe3ff;
+  --highlight-proposed: #fbd9d5;
+  --shadow: 0 8px 24px rgb(20 24 33 / 14%);
 }
 
 *,
@@ -159,7 +222,7 @@ button {
 
 button:hover:not(:disabled) {
   background: var(--surface-4);
-  border-color: #46506a;
+  border-color: var(--border-hover);
 }
 
 button:active:not(:disabled) {
@@ -217,7 +280,7 @@ select:focus-visible,
 textarea:focus-visible {
   outline: none;
   border-color: var(--focus);
-  box-shadow: 0 0 0 3px rgb(143 153 255 / 25%);
+  box-shadow: 0 0 0 3px var(--focus-ring);
 }
 
 input:disabled,
@@ -397,7 +460,7 @@ dl {
 }
 
 .chip[data-tone="danger"] {
-  border-color: #6b2a2a;
+  border-color: var(--danger-border);
   color: var(--danger);
 }
 
@@ -492,7 +555,7 @@ dl {
   gap: 12px;
   max-width: min(460px, calc(100vw - 32px));
   padding: 12px 14px;
-  border: 1px solid #6b2a2a;
+  border: 1px solid var(--danger-border);
   border-left: 4px solid var(--danger);
   border-radius: var(--radius);
   background: var(--danger-bg);
@@ -975,9 +1038,9 @@ dl {
 .recovery-prompt {
   margin: 10px 0;
   padding: 12px;
-  border: 1px solid #3d4580;
+  border: 1px solid var(--confirm-border);
   border-radius: var(--radius);
-  background: #191d36;
+  background: var(--confirm-bg);
 }
 
 /* ---------- Project browser ---------- */
@@ -1035,7 +1098,7 @@ dl {
 .inline-alert {
   margin: 0 0 16px;
   padding: 12px 14px;
-  border: 1px solid #6b2a2a;
+  border: 1px solid var(--danger-border);
   border-left: 3px solid var(--danger);
   border-radius: var(--radius);
   background: var(--danger-bg);
@@ -1409,8 +1472,8 @@ dl {
 }
 
 .media-thumb[data-kind="audio"] {
-  background: linear-gradient(135deg, #133d2d, #1a5a40);
-  color: #9fe3c1;
+  background: var(--audio-thumb-bg);
+  color: var(--audio-thumb-fg);
 }
 
 .media-thumb img {
@@ -1609,7 +1672,7 @@ dl {
 
 .transport [data-command-id="playback.togglePlay"]:hover:not(:disabled) {
   border-color: transparent;
-  background: #fff;
+  background: var(--play-hover);
   color: var(--bg);
 }
 
@@ -1790,7 +1853,7 @@ dl {
   gap: 4px;
   padding: 1px 6px;
   border-radius: 0 0 var(--radius-sm) 0;
-  background: rgb(13 15 19 / 88%);
+  background: var(--track-label-bg);
   color: var(--text-muted);
   font-size: 10.5px;
   line-height: 14px;
@@ -1870,6 +1933,11 @@ dl {
 
 .timeline-track[data-track-kind="caption"] .timeline-clip:hover:not(:disabled) {
   background: var(--clip-caption-selected);
+}
+
+/* Clip text stays white on the clip colours in both themes, pressed (selected) or not. */
+.timeline-clip[aria-pressed="true"] {
+  color: #fff;
 }
 
 .timeline-clip[data-selected="true"] {
@@ -2043,12 +2111,12 @@ dl {
 }
 
 .transcript-word[data-current="true"] {
-  background: #3d3210;
+  background: var(--highlight-current);
   box-shadow: inset 0 -2px 0 var(--warning);
 }
 
 .transcript-word[aria-selected="true"] {
-  background: #26306f;
+  background: var(--highlight-selected);
 }
 
 .transcript-word[data-active="true"] {
@@ -2056,7 +2124,7 @@ dl {
 }
 
 .transcript-word[data-proposed="true"] {
-  background: #4a1b1b;
+  background: var(--highlight-proposed);
   text-decoration: line-through;
 }
 

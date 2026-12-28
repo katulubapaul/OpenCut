@@ -415,6 +415,15 @@ describe.skipIf(!available)("accessibility and keyboard-only workflows", () => {
       await page.keyboard.press("Enter");
       await page.getByTestId("keyboard-shortcuts").waitFor();
       await scan(page, "editor after every workflow");
+      // The headless browser prefers a light appearance, so the checks above covered the
+      // light theme. Switch to the dark theme by keyboard and check again.
+      expect(await page.evaluate(() => document.documentElement.dataset.theme)).toBe("light");
+      await tabTo(page, page.getByRole("button", { name: "Switch to the dark theme" }));
+      await page.keyboard.press("Enter");
+      expect(await page.evaluate(() => document.documentElement.dataset.theme)).toBe("dark");
+      // Buttons fade their colours for 120 ms; check the settled colours.
+      await page.waitForTimeout(400);
+      await scan(page, "editor in the dark theme");
       await page.close();
     },
     TEST_TIMEOUT_MS,
