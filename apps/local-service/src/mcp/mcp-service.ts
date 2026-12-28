@@ -15,6 +15,9 @@ import {
   McpConnectionError,
   McpConnectionManager,
   newSecretRef,
+  redactText,
+  redactValue,
+  type McpConnectionManagerOptions,
   validateTransport,
   type SecretStore,
 } from "@opencut/mcp-host";
@@ -59,6 +62,8 @@ export interface McpServiceOptions {
   readonly secrets: SecretStore;
   readonly connections?: McpConnectionManager;
   readonly connectTimeoutMs?: number;
+  /** Replaces the SDK transports, for tests. */
+  readonly createTransport?: McpConnectionManagerOptions["createTransport"];
   readonly now?: () => Date;
   readonly logger?: LocalServiceLogger;
 }
@@ -93,6 +98,9 @@ export class McpService {
         ...(options.connectTimeoutMs === undefined
           ? {}
           : { connectTimeoutMs: options.connectTimeoutMs }),
+        ...(options.createTransport === undefined
+          ? {}
+          : { createTransport: options.createTransport }),
       });
     this.#now = options.now ?? (() => new Date());
     this.#logger = options.logger;
@@ -294,8 +302,18 @@ export class McpService {
         await this.#connections.disconnect(key);
         this.#requireConsent(projectId, serverId);
       }
+      // A server could put a Credential it received into its tool list. Tools whose name
+      // holds one are left out; purposes and input descriptions are redacted.
+      const secrets = await this.knownSecrets();
+      const tools = result.tools
+        .filter((tool) => redactText(tool.name, secrets) === tool.name)
+        .map((tool) => ({
+          ...tool,
+          purpose: redactText(tool.purpose, secrets),
+          inputSchema: redactValue(tool.inputSchema, secrets) as typeof tool.inputSchema,
+        }));
       this.#update(serverId, {
-        tools: result.tools,
+        tools,
         toolsDiscoveredAt: this.#now().toISOString(),
         lastError: null,
       });

@@ -129,19 +129,19 @@ Implement the focused OpenCut MVP as a local-first TypeScript workspace. Build t
 - [x] 8.3 Implement Tool Call risk classification, state transitions, Sensitive Tool Call Approval Gates, exact-input execution, timeout handling, cancellation, revocation, dependency blocking, and recursive redaction.
   - _Requirements: 5.3, 5.4, 5.5, 5.6, 5.7, 5.8, 10.3_
 
-- [ ] 8.4 Write and run the PBT for Design Property 7, MCP Invocation Matches Authorization.
+- [x] 8.4 Write and run the PBT for Design Property 7, MCP Invocation Matches Authorization.
   - _Requirements: 5.3, 5.4, 5.5, 5.6_
 
-- [ ] 8.5 Write and run the PBT for Design Property 8, MCP Failure Is Atomic.
+- [x] 8.5 Write and run the PBT for Design Property 8, MCP Failure Is Atomic.
   - _Requirements: 5.7_
 
-- [ ] 8.6 Write and run the PBT for Design Property 9, Credentials Never Enter Disclosable Records.
+- [x] 8.6 Write and run the PBT for Design Property 9, Credentials Never Enter Disclosable Records.
   - _Requirements: 5.8_
 
-- [ ] 8.7 Write and run the PBT for Design Property 11, External Transfer Requires Current Authorization.
+- [x] 8.7 Write and run the PBT for Design Property 11, External Transfer Requires Current Authorization.
   - _Requirements: 10.1, 10.3_
 
-- [ ] 8.8 Checkpoint: run AI and MCP unit, property, integration, redaction, timeout, denial, revocation, and stale-plan tests with fake providers and fake MCP Servers.
+- [x] 8.8 Checkpoint: run AI and MCP unit, property, integration, redaction, timeout, denial, revocation, and stale-plan tests with fake providers and fake MCP Servers.
   - _Requirements: 4.1, 4.3, 4.4, 4.5, 5.1, 5.4, 5.5, 5.6, 5.7, 5.8, 10.1, 10.2, 10.3_
 
 ### 9. Add YouTube and TikTok Layout Variants

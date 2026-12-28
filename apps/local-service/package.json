@@ -26,6 +26,7 @@
     "zod": "^3.24.1"
   },
   "devDependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.3",
     "@opencut/test-fixtures": "0.0.0",
     "@types/node": "^22.10.0",
     "@types/ws": "^8.18.2",

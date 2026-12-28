@@ -4,7 +4,7 @@ import { AiPlanService, type AiPlanServiceOptions } from "../ai/ai-plan-service.
 import { aiRoutes } from "../ai/ai-routes.js";
 import { MemorySecretStore, type SecretStore } from "@opencut/mcp-host";
 
-import { McpService } from "../mcp/mcp-service.js";
+import { McpService, type McpServiceOptions } from "../mcp/mcp-service.js";
 import { mcpRoutes } from "../mcp/mcp-routes.js";
 import { ToolCallService } from "../mcp/tool-call-service.js";
 import { MediaAccess } from "../media/media-access.js";
@@ -71,6 +71,8 @@ export interface ProjectApiOptions {
     readonly secrets?: SecretStore;
     readonly connectTimeoutMs?: number;
     readonly toolCallTimeoutMs?: number;
+    /** Replaces the SDK transports, for tests. */
+    readonly createTransport?: McpServiceOptions["createTransport"];
   };
   /** Media link signing; tests fix the key and clock. */
   readonly mediaAccess?: { readonly key?: Buffer; readonly ttlMs?: number };
@@ -247,6 +249,9 @@ export function createProjectApi(options: ProjectApiOptions = {}): ProjectApi {
         ...(mcpOptions?.connectTimeoutMs === undefined
           ? {}
           : { connectTimeoutMs: mcpOptions.connectTimeoutMs }),
+        ...(mcpOptions?.createTransport === undefined
+          ? {}
+          : { createTransport: mcpOptions.createTransport }),
         ...(options.now === undefined ? {} : { now: options.now }),
       });
       mcp = mcpService;

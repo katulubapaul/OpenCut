@@ -79,6 +79,8 @@ export interface McpServerHandle {
 
 /** Secret-free description of what a transport factory must build. */
 export interface ResolvedTransport {
+  /** The Project and server the connection is for. */
+  readonly key: ConnectionKey;
   readonly transport: McpTransportV1;
   /** Configured plus secret environment variables (stdio). */
   readonly env: Readonly<Record<string, string>>;
@@ -240,7 +242,7 @@ export class McpConnectionManager {
     server: McpServerHandle,
     connection: Connection,
   ): Promise<Client> {
-    const resolved = await this.#resolve(server.transport).catch((error: unknown) => {
+    const resolved = await this.#resolve(key, server.transport).catch((error: unknown) => {
       this.#setStatus(key, connection, "failed");
       throw error;
     });
@@ -285,7 +287,7 @@ export class McpConnectionManager {
     return client;
   }
 
-  async #resolve(transport: McpTransportV1): Promise<ResolvedTransport> {
+  async #resolve(key: ConnectionKey, transport: McpTransportV1): Promise<ResolvedTransport> {
     const fill = async (refs: Readonly<Record<string, string>>) => {
       const values: Record<string, string> = {};
       for (const [name, ref] of Object.entries(refs)) {
@@ -297,12 +299,14 @@ export class McpConnectionManager {
     };
     if (transport.type === "stdio") {
       return {
+        key,
         transport,
         env: { ...transport.env, ...(await fill(transport.secretEnv)) },
         headers: {},
       };
     }
     return {
+      key,
       transport,
       env: {},
       headers: { ...transport.headers, ...(await fill(transport.secretHeaders)) },
