@@ -551,6 +551,9 @@ export function createEditorStore(options: EditorStoreOptions): EditorStore {
     setState((current) => {
       const plans = current.ai.plans;
       const index = plans.findIndex((item) => item.id === plan.id);
+      // A response can arrive after a newer event (a plan finishes milliseconds after it
+      // is created); never go back to an older state.
+      if (index >= 0 && (plans[index]?.updatedAt ?? "") > plan.updatedAt) return current;
       if (
         index >= 0 &&
         plans[index]?.updatedAt === plan.updatedAt &&
@@ -637,7 +640,7 @@ export function createEditorStore(options: EditorStoreOptions): EditorStore {
     setState((current) => {
       const operations = current.transcription.operations;
       const index = operations.findIndex((item) => item.id === operation.id);
-      if (index >= 0 && operations[index]?.updatedAt === operation.updatedAt) return current;
+      if (index >= 0 && (operations[index]?.updatedAt ?? "") >= operation.updatedAt) return current;
       const next =
         index >= 0
           ? operations.map((item, position) => (position === index ? operation : item))
