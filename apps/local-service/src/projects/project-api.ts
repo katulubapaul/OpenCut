@@ -1,5 +1,7 @@
 import { ProjectSnapshotStore, type AtomicWriteFileSystem } from "@opencut/project-store/snapshots";
 
+import { AiPlanService, type AiPlanServiceOptions } from "../ai/ai-plan-service.js";
+import { aiRoutes } from "../ai/ai-routes.js";
 import { MediaAccess } from "../media/media-access.js";
 import { mediaRoutes } from "../media/media-routes.js";
 import { mediaJobRoutes } from "../media-jobs/media-job-routes.js";
@@ -51,6 +53,11 @@ export interface ProjectApiOptions {
     TranscriptionServiceOptions,
     "storage" | "publisher" | "projects" | "mediaJobs" | "now" | "createId" | "logger"
   >;
+  /** AI planning providers. Without providers, AI planning is unavailable. */
+  readonly ai?: Omit<
+    AiPlanServiceOptions,
+    "storage" | "publisher" | "projects" | "now" | "createId" | "logger"
+  >;
   /** Media link signing; tests fix the key and clock. */
   readonly mediaAccess?: { readonly key?: Buffer; readonly ttlMs?: number };
   /**
@@ -79,6 +86,7 @@ export interface ProjectApi {
   /** The media job queue, when `mediaJobs` options were given. */
   readonly mediaJobs: MediaJobService | undefined;
   readonly transcription: TranscriptionService;
+  readonly aiPlans: AiPlanService;
 }
 
 /** Wires the Project REST routes, the outbox publisher, and the events WebSocket together. */
@@ -89,6 +97,7 @@ export function createProjectApi(options: ProjectApiOptions = {}): ProjectApi {
   let recovery: RecoveryService | undefined;
   let mediaJobs: MediaJobService | undefined;
   let transcription: TranscriptionService | undefined;
+  let aiPlans: AiPlanService | undefined;
   let stream: ProjectEventStream | undefined;
 
   function requireCreated<T>(value: T | undefined): T {
@@ -106,6 +115,7 @@ export function createProjectApi(options: ProjectApiOptions = {}): ProjectApi {
         mediaJobs: mediaJobOptions,
         mediaAccess: mediaAccessOptions,
         transcription: transcriptionOptions,
+        ai: aiOptions,
         ...serviceOptions
       } = options;
       publisher = new OutboxPublisher(context.storage.database, {
@@ -197,6 +207,19 @@ export function createProjectApi(options: ProjectApiOptions = {}): ProjectApi {
       transcriptions.start();
       // Registered last so it runs first: transcriptions stop before media jobs and autosave.
       context.registerShutdownHook(() => transcriptions.close());
+      const plans = new AiPlanService({
+        storage: context.storage,
+        publisher,
+        projects: projectService,
+        logger: context.logger,
+        providers: [],
+        ...(options.now === undefined ? {} : { now: options.now }),
+        ...(options.createId === undefined ? {} : { createId: options.createId }),
+        ...aiOptions,
+      });
+      aiPlans = plans;
+      plans.start();
+      context.registerShutdownHook(() => plans.close());
       const media = new MediaAccess({
         storagePaths: context.storage.paths,
         mediaRoots: options.assetImport?.mediaRoots ?? [],
@@ -209,6 +232,7 @@ export function createProjectApi(options: ProjectApiOptions = {}): ProjectApi {
         ...projectRoutes(service),
         ...mediaRoutes(media),
         ...transcriptionRoutes(transcriptions),
+        ...aiRoutes(plans),
         ...recoveryRoutes(recoveryService),
         ...(mediaJobService === undefined ? [] : mediaJobRoutes(mediaJobService)),
       ];
@@ -251,6 +275,10 @@ export function createProjectApi(options: ProjectApiOptions = {}): ProjectApi {
 
     get transcription() {
       return requireCreated(transcription);
+    },
+
+    get aiPlans() {
+      return requireCreated(aiPlans);
     },
   };
 }

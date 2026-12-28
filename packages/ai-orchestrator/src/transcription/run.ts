@@ -12,6 +12,7 @@ import {
   type TranscriptionAudioChunk,
   type TranscriptionProvider,
 } from "./provider.js";
+import { abortable } from "../shared/abortable.js";
 import { overlaps } from "./ranges.js";
 
 /*
@@ -124,21 +125,25 @@ export async function runTranscription(
         failureMessage(TRANSCRIPTION_ERROR_CODES.audioUnavailable),
       );
     }
-    const signals = [
+    const signals: AbortSignal[] = [
       AbortSignal.timeout(timeoutMs),
       ...(options.signal === undefined ? [] : [options.signal]),
     ];
     // Only the audio and the language are sent.
-    const raw = await options.provider.transcribe({
-      audio: {
-        mimeType: chunk.mimeType,
-        sampleRate: chunk.sampleRate,
-        channels: chunk.channels,
-        bytes: chunk.bytes,
-      },
-      language: options.language,
-      signal: AbortSignal.any(signals),
-    });
+    const signal = AbortSignal.any(signals);
+    const raw = await abortable(
+      options.provider.transcribe({
+        audio: {
+          mimeType: chunk.mimeType,
+          sampleRate: chunk.sampleRate,
+          channels: chunk.channels,
+          bytes: chunk.bytes,
+        },
+        language: options.language,
+        signal,
+      }),
+      signal,
+    );
     return normalizeProviderResult(raw, range, `${transcript.id}-${String(range.startUs)}`);
   };
 

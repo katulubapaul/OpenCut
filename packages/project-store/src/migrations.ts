@@ -270,6 +270,48 @@ const migrations: readonly Migration[] = [
       ALTER TABLE project_commands_v6 RENAME TO project_commands;
     `,
   },
+  {
+    version: 7,
+    name: "ai_plans",
+    sql: `
+      -- The Creator's approval to send a specific planning context to an AI provider.
+      CREATE TABLE ai_disclosures (
+        disclosure_id TEXT PRIMARY KEY,
+        project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+        disclosure_json TEXT NOT NULL CHECK (json_valid(disclosure_json)),
+        used_by_plan_id TEXT,
+        created_at TEXT NOT NULL
+      ) STRICT;
+
+      -- Edit Plans. plan_json is the public plan; state_json holds the compiled
+      -- operations and the revision they apply to.
+      CREATE TABLE ai_plans (
+        plan_id TEXT PRIMARY KEY,
+        project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+        status TEXT NOT NULL CHECK (status IN
+          ('draft', 'ready', 'partially_applied', 'applied', 'cancelled', 'failed')),
+        plan_json TEXT NOT NULL CHECK (json_valid(plan_json)),
+        state_json TEXT NOT NULL CHECK (json_valid(state_json)),
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      ) STRICT;
+      CREATE INDEX ai_plans_project ON ai_plans (project_id, created_at);
+      CREATE INDEX ai_plans_draft ON ai_plans (status) WHERE status = 'draft';
+
+      -- First-transfer records now also cover AI providers.
+      CREATE TABLE external_transfers_v7 (
+        project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+        destination_kind TEXT NOT NULL
+          CHECK (destination_kind IN ('transcription_provider', 'ai_provider')),
+        destination_id TEXT NOT NULL,
+        first_transfer_at TEXT NOT NULL,
+        PRIMARY KEY (project_id, destination_kind, destination_id)
+      ) STRICT;
+      INSERT INTO external_transfers_v7 SELECT * FROM external_transfers;
+      DROP TABLE external_transfers;
+      ALTER TABLE external_transfers_v7 RENAME TO external_transfers;
+    `,
+  },
 ];
 
 function checksum(migration: Migration): string {

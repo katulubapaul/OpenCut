@@ -1,7 +1,7 @@
 import { homedir } from "node:os";
 import { delimiter, join, resolve } from "node:path";
 
-import { FakeTranscriptionProvider } from "@opencut/ai-orchestrator";
+import { FakePlanningProvider, FakeTranscriptionProvider } from "@opencut/ai-orchestrator";
 import { createMediaProcessAdapters } from "@opencut/media-process";
 import { createForkedMediaWorkerLauncher } from "@opencut/media-worker";
 
@@ -77,6 +77,11 @@ async function main(): Promise<void> {
           },
         }),
         concurrency: parseConcurrency(process.env.OPENCUT_MEDIA_JOB_CONCURRENCY),
+      },
+      ai: {
+        // No AI service is bundled yet. OPENCUT_AI_PROVIDER=fake enables a local test
+        // planner that proposes a chapter marker and sends nothing.
+        providers: process.env.OPENCUT_AI_PROVIDER === "fake" ? [new FakePlanningProvider()] : [],
       },
       transcription: {
         // No speech-to-text service is bundled yet. OPENCUT_TRANSCRIPTION_PROVIDER=fake
