@@ -95,10 +95,10 @@ Implement the focused OpenCut MVP as a local-first TypeScript workspace. Build t
 - [x] 6.3 Implement Caption generation, grouping rules, Caption Tracks, independent text and timing edits, style controls, Preview invalidation, and Transcript preservation.
   - _Requirements: 3.4, 3.5, 10.4_
 
-- [ ] 6.4 Write and run the PBT for Design Property 3, Transcript Range Mapping and Ripple Removal.
+- [x] 6.4 Write and run the PBT for Design Property 3, Transcript Range Mapping and Ripple Removal.
   - _Requirements: 3.2, 3.3_
 
-- [ ] 6.5 Write and run the PBT for Design Property 4, Caption Timing Is Contained by Transcript Timing.
+- [x] 6.5 Write and run the PBT for Design Property 4, Caption Timing Is Contained by Transcript Timing.
   - _Requirements: 3.4_
 
 ### 7. Implement the AI Editing Agent
