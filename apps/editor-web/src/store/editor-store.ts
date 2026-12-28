@@ -1,6 +1,7 @@
 import type {
   CommandEnvelopeV1,
   EditCommandV1,
+  ImportAssetsResponseV1,
   ProjectSnapshotV1,
   StructuredError,
   WebSocketEventV1,
@@ -15,6 +16,7 @@ import {
 import type { ConnectionStatus, EventClientHandlers, ResyncReason } from "../api/event-client.js";
 import type { ProjectSummary, RecoveryOffer } from "../api/responses.js";
 import type { ServiceClient } from "../api/service-client.js";
+import { clampZoomIndex, DEFAULT_ZOOM_INDEX } from "../timeline/timeline-geometry.js";
 
 export type LoadStatus = "idle" | "loading" | "ready" | "error";
 export type SaveStatus = "idle" | "saving" | "saved" | "failed";
@@ -29,7 +31,8 @@ export type PendingOperationKind =
   | "redo"
   | "save"
   | "resync"
-  | "recovery";
+  | "recovery"
+  | "import_assets";
 
 export interface PendingOperation {
   readonly id: string;
@@ -58,6 +61,14 @@ export interface EditorState {
   };
   readonly selection: { readonly clips: readonly ClipRef[] };
   readonly playheadUs: number;
+  /** Timeline zoom (an index into ZOOM_LEVELS_PX_PER_SECOND) and snapping. */
+  readonly timelineView: { readonly zoomIndex: number; readonly snapping: boolean };
+  /** Media bin import state. */
+  readonly media: {
+    readonly importing: boolean;
+    /** Result of the latest import, so rejected files and reasons stay visible. */
+    readonly lastImport: ImportAssetsResponseV1 | null;
+  };
   readonly pendingOperations: readonly PendingOperation[];
   readonly save: {
     readonly status: SaveStatus;
@@ -111,6 +122,12 @@ export interface EditorStore {
   openProject(projectId: string): Promise<void>;
   closeProject(): void;
   dispatchCommand(command: EditCommandV1): Promise<boolean>;
+  /** Imports local files by absolute path or file: URI, then reloads the Project. */
+  importAssets(sourceUris: readonly string[]): Promise<ImportAssetsResponseV1 | null>;
+  /** A new unique ID, for Clips created by Timeline edits. */
+  newId(): string;
+  setZoom(zoomIndex: number): void;
+  setSnapping(enabled: boolean): void;
   undo(): Promise<boolean>;
   redo(): Promise<boolean>;
   save(): Promise<boolean>;
@@ -131,6 +148,8 @@ export const INITIAL_EDITOR_STATE: EditorState = {
   project: { status: "idle", requestedProjectId: null, snapshot: null, error: null },
   selection: { clips: [] },
   playheadUs: 0,
+  timelineView: { zoomIndex: DEFAULT_ZOOM_INDEX, snapping: true },
+  media: { importing: false, lastImport: null },
   pendingOperations: [],
   save: { status: "idle", lastSavedRevision: null, lastSavedAt: null, error: null },
   autosave: { status: "idle", snapshotId: null, failureCode: null },
@@ -349,6 +368,7 @@ export function createEditorStore(options: EditorStoreOptions): EditorStore {
       project: { status: "loading", requestedProjectId, snapshot: null, error: null },
       selection: { clips: [] },
       playheadUs: 0,
+      media: INITIAL_EDITOR_STATE.media,
       save: INITIAL_EDITOR_STATE.save,
       autosave: INITIAL_EDITOR_STATE.autosave,
       connection: "idle",
@@ -474,6 +494,7 @@ export function createEditorStore(options: EditorStoreOptions): EditorStore {
         ...INITIAL_EDITOR_STATE,
         projects: current.projects,
         recovery: current.recovery,
+        timelineView: current.timelineView,
         pendingOperations: current.pendingOperations.filter(
           (operation) => operation.kind === "list_projects",
         ),
@@ -510,6 +531,62 @@ export function createEditorStore(options: EditorStoreOptions): EditorStore {
           if (operationId !== null) endOperation(operationId);
         }
       });
+    },
+
+    importAssets(sourceUris) {
+      // Imports are pessimistic: assets appear only after the service registers them.
+      return enqueueMutation(async () => {
+        const snapshot = state.project.snapshot;
+        const uris = sourceUris.map((uri) => uri.trim()).filter((uri) => uri.length > 0);
+        if (snapshot === null || uris.length === 0) return null;
+        const generation = sessionGeneration;
+        setState((current) => ({ ...current, media: { ...current.media, importing: true } }));
+        const operationId = beginOperation(
+          "import_assets",
+          uris.length === 1 ? "Importing 1 file" : `Importing ${String(uris.length)} files`,
+        );
+        try {
+          const result = deepFreeze(
+            await client.importAssets(snapshot.projectId, {
+              sourceUris: uris,
+              idempotencyKey: createId(),
+            }),
+          );
+          if (generation !== sessionGeneration) return null;
+          setState((current) => ({ ...current, media: { importing: false, lastImport: result } }));
+          if (result.accepted.length > 0) {
+            const latest = await client.loadProject(snapshot.projectId);
+            if (generation === sessionGeneration) acceptSnapshot(latest);
+          }
+          return result;
+        } catch (error) {
+          if (generation !== sessionGeneration) return null;
+          setState((current) => ({ ...current, media: { ...current.media, importing: false } }));
+          reportError(error);
+          return null;
+        } finally {
+          endOperation(operationId);
+        }
+      });
+    },
+
+    newId: () => createId(),
+
+    setZoom(zoomIndex) {
+      const next = clampZoomIndex(zoomIndex);
+      setState((current) =>
+        current.timelineView.zoomIndex === next
+          ? current
+          : { ...current, timelineView: { ...current.timelineView, zoomIndex: next } },
+      );
+    },
+
+    setSnapping(enabled) {
+      setState((current) =>
+        current.timelineView.snapping === enabled
+          ? current
+          : { ...current, timelineView: { ...current.timelineView, snapping: enabled } },
+      );
     },
 
     undo: () => runHistory("undo"),

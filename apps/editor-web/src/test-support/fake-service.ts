@@ -4,6 +4,7 @@ import type {
   ProjectSnapshotV1,
 } from "@opencut/contracts";
 import { ProjectBuilder } from "@opencut/test-fixtures/builders";
+import { reduceEditCommand } from "@opencut/timeline-core";
 
 import { SERVICE_ERROR_CODES, ServiceError } from "../api/errors.js";
 import type { EventClientHandlers } from "../api/event-client.js";
@@ -80,6 +81,13 @@ export class FakeServiceClient implements ServiceClient {
   public saveGate: Promise<void> | null = null;
   /** Crash-recovery offers returned by getRecovery(); decisions remove them. */
   public recoveryOffers: RecoveryOffer[] = [];
+  /**
+   * When true, commands are applied with the real Timeline reducer, so the returned
+   * snapshot shows the edit. Undo and redo still only move the history cursor.
+   */
+  public applyEdits = false;
+  /** Result returned by importAssets(); accepted assets are added to the snapshot. */
+  public importResult: ImportAssetsResponseV1 | null = null;
   private envelopes: CommandEnvelopeV1[] = [];
 
   public constructor(snapshot: ProjectSnapshotV1 = buildSnapshot()) {
@@ -131,7 +139,17 @@ export class FakeServiceClient implements ServiceClient {
     input: ImportAssetsInput,
   ): Promise<ImportAssetsResponseV1> {
     this.record("importAssets", [projectId, input]);
-    return { revision: this.snapshot.revision, accepted: [], rejected: [] };
+    const result = this.importResult ?? {
+      revision: this.snapshot.revision,
+      accepted: [],
+      rejected: [],
+    };
+    if (result.accepted.length > 0) {
+      const assets = { ...this.snapshot.assets };
+      for (const { asset } of result.accepted) assets[asset.id] = asset;
+      this.snapshot = { ...this.snapshot, revision: result.revision, assets };
+    }
+    return structuredClone(result);
   }
 
   private checkRevision(expected: number): void {
@@ -154,9 +172,25 @@ export class FakeServiceClient implements ServiceClient {
   ): Promise<ProjectSnapshotV1> {
     this.record("applyCommand", [projectId, envelope]);
     this.checkRevision(envelope.expectedRevision);
+    let edited = this.snapshot;
+    if (this.applyEdits) {
+      try {
+        edited = reduceEditCommand(this.snapshot, envelope.command);
+      } catch (error) {
+        throw new ServiceError(
+          {
+            code: "INVALID_EDIT_COMMAND",
+            message: error instanceof Error ? error.message : "Invalid edit command.",
+            details: null,
+            currentRevision: this.snapshot.revision,
+          },
+          422,
+        );
+      }
+    }
     this.envelopes = [...this.envelopes.slice(0, this.snapshot.history.cursor), envelope];
     this.snapshot = withRevision(
-      this.snapshot,
+      edited,
       this.snapshot.revision + 1,
       this.envelopes.length,
       this.envelopes,

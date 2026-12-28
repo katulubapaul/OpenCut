@@ -1,6 +1,6 @@
 import { matchesShortcut, parseShortcut, type KeyboardEventLike } from "./shortcuts.js";
 
-export type CommandGroup = "project" | "history" | "timeline" | "playback";
+export type CommandGroup = "project" | "history" | "timeline" | "playback" | "view";
 
 export interface CommandDefinition<Context> {
   /** Stable command ID used by shortcuts, menus, and future shortcut customization. */
@@ -11,6 +11,8 @@ export interface CommandDefinition<Context> {
   readonly shortcuts: readonly string[];
   /** Run even when focus is in a text field (for example, save). */
   readonly allowInEditableTarget?: boolean;
+  /** For toggle commands: whether the option is on. Exposed as `aria-pressed`. */
+  pressed?(context: Context): boolean;
   isEnabled(context: Context): boolean;
   run(context: Context): void | Promise<unknown>;
 }

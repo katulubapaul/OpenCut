@@ -70,7 +70,7 @@ Implement the focused OpenCut MVP as a local-first TypeScript workspace. Build t
 
 ### 5. Build Timeline Editing and Preview
 
-- [ ] 5.1 Build the media bin and multitrack Timeline UI with add, select, drag, trim, split, move, duplicate, delete, zoom, scroll, snapping, and playhead controls.
+- [x] 5.1 Build the media bin and multitrack Timeline UI with add, select, drag, trim, split, move, duplicate, delete, zoom, scroll, snapping, and playhead controls.
   - _Requirements: 2.1, 2.2, 2.3_
 
 - [ ] 5.2 Implement the Preview Engine with WebCodecs capability detection, browser-media fallback, worker-based decode scheduling, ordered canvas composition, audio-clock synchronization, and Caption rendering.

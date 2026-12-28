@@ -1,0 +1,215 @@
+import type { ProjectSnapshotV1 } from "@opencut/contracts";
+import { ProjectBuilder } from "@opencut/test-fixtures/builders";
+import { MEDIA_FIXTURES } from "@opencut/test-fixtures/media";
+import { reduceEditCommand } from "@opencut/timeline-core";
+import { describe, expect, it } from "vitest";
+
+import {
+  buildAddAsset,
+  buildDelete,
+  buildDuplicate,
+  buildMove,
+  buildSplit,
+  buildTrim,
+  locateClip,
+  activeVariantOf,
+  MIN_CLIP_DURATION_US,
+  splitTargets,
+  type EditBuildResult,
+} from "./timeline-edits.js";
+
+/**
+ * A 10 s video asset with one Clip using source 2 s to 6 s at Timeline 1 s to 5 s, an
+ * audio asset, and video, audio, and caption Tracks.
+ */
+function fixture(): ProjectSnapshotV1 {
+  const builder = new ProjectBuilder("timeline-edits");
+  const video = builder.withAsset(MEDIA_FIXTURES.youtubeImage, {
+    id: "video-asset",
+    kind: "video",
+    probe: { ...MEDIA_FIXTURES.youtubeImage.expectedProbe, durationUs: 10_000_000 },
+  });
+  builder.withAsset(MEDIA_FIXTURES.spokenAudio, { id: "audio-asset" });
+  builder.withAsset(MEDIA_FIXTURES.unsupportedDocument, { id: "doc-asset", kind: "document" });
+  builder.withAsset(MEDIA_FIXTURES.youtubeImage, { id: "gone-asset", availability: "missing" });
+  builder.withTrack("video", { id: "video-1" });
+  builder.withTrack("audio", { id: "audio-1" });
+  builder.withTrack("caption", { id: "caption-1" });
+  builder.withClip("video-1", video.id, {
+    id: "clip-a",
+    timelineStartUs: 1_000_000,
+    timelineDurationUs: 4_000_000,
+    sourceStartUs: 2_000_000,
+    sourceDurationUs: 4_000_000,
+  });
+  return builder.build();
+}
+
+const ref = { trackId: "video-1", clipId: "clip-a" };
+
+function command(result: EditBuildResult) {
+  if (!result.ok) throw new Error(`Expected a command, got: ${result.reason}`);
+  return result.command;
+}
+
+function clipAfter(snapshot: ProjectSnapshotV1, result: EditBuildResult, clipId = "clip-a") {
+  const next = reduceEditCommand(snapshot, command(result));
+  const variant = activeVariantOf(next);
+  const track = variant?.tracks.find((item) => item.clips.some((clip) => clip.id === clipId));
+  return locateClip(variant, { trackId: track?.id ?? "", clipId })?.clip;
+}
+
+describe("buildAddAsset", () => {
+  it("adds a video at the playhead on the first video track, spanning the asset", () => {
+    const snapshot = fixture();
+    expect(command(buildAddAsset(snapshot, "video-asset", 7_500_000.4, "new"))).toMatchObject({
+      type: "add_clip",
+      trackId: "video-1",
+      clip: {
+        id: "new",
+        assetId: "video-asset",
+        timelineStartUs: 7_500_000,
+        timelineDurationUs: 10_000_000,
+        sourceStartUs: 0,
+        sourceDurationUs: 10_000_000,
+      },
+    });
+  });
+
+  it("puts audio on an audio track", () => {
+    expect(command(buildAddAsset(fixture(), "audio-asset", 0, "new"))).toMatchObject({
+      trackId: "audio-1",
+    });
+  });
+
+  it("explains why an asset cannot be added", () => {
+    const snapshot = fixture();
+    expect(buildAddAsset(snapshot, "doc-asset", 0, "new")).toEqual({
+      ok: false,
+      reason: "A document without a duration cannot be added to the timeline.",
+    });
+    expect(buildAddAsset(snapshot, "gone-asset", 0, "new")).toMatchObject({ ok: false });
+    expect(buildAddAsset(snapshot, "nope", 0, "new")).toMatchObject({ ok: false });
+    // Clip IDs must be unique, as the service requires.
+    expect(buildAddAsset(snapshot, "video-asset", 0, "clip-a")).toMatchObject({ ok: false });
+  });
+});
+
+describe("buildTrim", () => {
+  it("trims the start later and moves the source start with it", () => {
+    const snapshot = fixture();
+    expect(clipAfter(snapshot, buildTrim(snapshot, ref, "start", 2_000_000))).toMatchObject({
+      timelineStartUs: 2_000_000,
+      timelineDurationUs: 3_000_000,
+      sourceStartUs: 3_000_000,
+      sourceDurationUs: 3_000_000,
+    });
+  });
+
+  it("extends the start no earlier than the source allows", () => {
+    // Source starts at 2 s, but the Timeline cannot go below 0, so 1 s is the limit.
+    const snapshot = fixture();
+    expect(clipAfter(snapshot, buildTrim(snapshot, ref, "start", -5_000_000))).toMatchObject({
+      timelineStartUs: 0,
+      timelineDurationUs: 5_000_000,
+      sourceStartUs: 1_000_000,
+      sourceDurationUs: 5_000_000,
+    });
+  });
+
+  it("extends the end no further than the source asset", () => {
+    const snapshot = fixture();
+    // Source has 8 s left after 2 s, so the Clip can end at 1 s + 8 s.
+    expect(clipAfter(snapshot, buildTrim(snapshot, ref, "end", 60_000_000))).toMatchObject({
+      timelineStartUs: 1_000_000,
+      timelineDurationUs: 8_000_000,
+      sourceStartUs: 2_000_000,
+      sourceDurationUs: 8_000_000,
+    });
+  });
+
+  it("keeps at least one frame", () => {
+    const snapshot = fixture();
+    expect(clipAfter(snapshot, buildTrim(snapshot, ref, "end", 0))).toMatchObject({
+      timelineDurationUs: MIN_CLIP_DURATION_US,
+      sourceDurationUs: MIN_CLIP_DURATION_US,
+    });
+    expect(clipAfter(snapshot, buildTrim(snapshot, ref, "start", 99_000_000))).toMatchObject({
+      timelineStartUs: 5_000_000 - MIN_CLIP_DURATION_US,
+      timelineDurationUs: MIN_CLIP_DURATION_US,
+    });
+  });
+
+  it("rejects a trim that changes nothing", () => {
+    expect(buildTrim(fixture(), ref, "end", 5_000_000)).toMatchObject({ ok: false });
+  });
+});
+
+describe("split, move, duplicate, and delete", () => {
+  it("splits inside a clip only", () => {
+    const snapshot = fixture();
+    expect(command(buildSplit(snapshot, ref, 3_000_000, "right"))).toMatchObject({
+      type: "split_clip",
+      splitAtUs: 3_000_000,
+      rightClipId: "right",
+    });
+    expect(buildSplit(snapshot, ref, 1_000_000, "right")).toMatchObject({ ok: false });
+    expect(buildSplit(snapshot, ref, 5_000_000, "right")).toMatchObject({ ok: false });
+  });
+
+  it("picks selected clips under the playhead, or else all clips under it", () => {
+    const snapshot = reduceEditCommand(fixture(), command(buildDuplicate(fixture(), ref, "copy")));
+    const copy = { trackId: "video-1", clipId: "copy" };
+    // The copy spans 5 s to 9 s; at 6 s only it is under the playhead.
+    expect(splitTargets(snapshot, [], 2_000_000)).toEqual([ref]);
+    expect(splitTargets(snapshot, [copy], 6_000_000)).toEqual([copy]);
+    // The selected copy is not under 2 s, so every clip under the playhead is split.
+    expect(splitTargets(snapshot, [copy], 2_000_000)).toEqual([ref]);
+    expect(splitTargets(snapshot, [ref, copy], 6_000_000)).toEqual([copy]);
+    expect(splitTargets(snapshot, [], 1_000_000)).toEqual([]);
+  });
+
+  it("moves within a track and to compatible tracks only", () => {
+    const snapshot = fixture();
+    expect(clipAfter(snapshot, buildMove(snapshot, ref, "video-1", 4_200_000.6))).toMatchObject({
+      timelineStartUs: 4_200_001,
+    });
+    // A video asset may also play on an audio Track, but never on a caption Track.
+    expect(buildMove(snapshot, ref, "audio-1", 0)).toMatchObject({ ok: true });
+    expect(buildMove(snapshot, ref, "caption-1", 0)).toMatchObject({ ok: false });
+    expect(buildMove(snapshot, ref, "video-1", 1_000_000)).toMatchObject({ ok: false });
+    expect(command(buildMove(snapshot, ref, "video-1", -3))).toMatchObject({ timelineStartUs: 0 });
+  });
+
+  it("duplicates directly after the original", () => {
+    const snapshot = fixture();
+    expect(clipAfter(snapshot, buildDuplicate(snapshot, ref, "copy"), "copy")).toMatchObject({
+      id: "copy",
+      timelineStartUs: 5_000_000,
+      timelineDurationUs: 4_000_000,
+      sourceStartUs: 2_000_000,
+    });
+  });
+
+  it("deletes existing clips only", () => {
+    const snapshot = fixture();
+    expect(command(buildDelete(snapshot, ref))).toMatchObject({ type: "delete_clip" });
+    expect(buildDelete(snapshot, { trackId: "video-1", clipId: "nope" })).toMatchObject({
+      ok: false,
+    });
+  });
+
+  it("never changes the source asset", () => {
+    const snapshot = fixture();
+    const before = structuredClone(snapshot.assets);
+    const results = [
+      buildTrim(snapshot, ref, "start", 2_500_000),
+      buildSplit(snapshot, ref, 2_000_000, "right"),
+      buildMove(snapshot, ref, "video-1", 9_000_000),
+      buildDuplicate(snapshot, ref, "copy"),
+    ];
+    for (const result of results) {
+      expect(reduceEditCommand(snapshot, command(result)).assets).toEqual(before);
+    }
+  });
+});
