@@ -197,6 +197,28 @@ export class FakeServiceClient implements ServiceClient {
     };
   }
 
+  /** Assets whose thumbnail exists; others answer 404 like the service. */
+  public thumbnails = new Set<string>();
+
+  public async getThumbnailUrl(
+    projectId: string,
+    assetId: string,
+  ): Promise<{ url: string; expiresAt: string }> {
+    this.record("getThumbnailUrl", [projectId, assetId]);
+    if (!this.thumbnails.has(assetId)) {
+      throw new ServiceError(
+        {
+          code: "MEDIA_UNAVAILABLE",
+          message: "The media file is missing or cannot be served.",
+          details: null,
+          currentRevision: null,
+        },
+        404,
+      );
+    }
+    return { url: `/api/media/thumbnail-${assetId}`, expiresAt: "2025-01-01T01:00:00.000Z" };
+  }
+
   public mcpServers: McpProjectServerV1[] = [];
   public toolCalls: ToolCallRecordV1[] = [];
   /** Tools a discovery returns, by server. */

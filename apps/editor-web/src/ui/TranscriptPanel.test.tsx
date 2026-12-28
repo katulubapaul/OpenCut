@@ -183,7 +183,8 @@ describe("Transcript panel: transcription", () => {
     });
     expect(client.callsTo("startTranscription")).toEqual([]);
     const send = within(confirm).getByRole("button", { name: "Send audio and transcribe" });
-    expect(document.activeElement).toBe(send);
+    // The panel moves focus in an effect that runs just after the new controls appear.
+    await waitFor(() => expect(document.activeElement).toBe(send));
 
     fireEvent.click(send);
     await waitFor(() => expect(client.callsTo("startTranscription")).toHaveLength(1));
@@ -316,7 +317,8 @@ describe("Transcript panel: editing", () => {
         .map((element) => [element.style.left, element.style.width]),
     ).toEqual([["240px", "120px"]]);
     const approve = within(proposal).getByRole("button", { name: "Approve removal" });
-    expect(document.activeElement).toBe(approve);
+    // The panel moves focus in an effect that runs just after the new controls appear.
+    await waitFor(() => expect(document.activeElement).toBe(approve));
 
     fireEvent.click(approve);
     await waitFor(() => expect(client.callsTo("applyCommand")).toHaveLength(1));

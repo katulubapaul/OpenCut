@@ -1,8 +1,9 @@
 import type { MediaJobV1, SourceAssetV1 } from "@opencut/contracts";
-import { useId, useState, type FormEvent } from "react";
+import { useEffect, useId, useState, type FormEvent } from "react";
 
 import { buildAddAsset } from "../timeline/timeline-edits.js";
 import { useEditor, useEditorState } from "./editor-context.js";
+import { Icon } from "./icons.js";
 import { mediaJobStatusView, mediaOperationText } from "./operation-status.js";
 import { formatTimecode } from "./timecode.js";
 
@@ -26,6 +27,79 @@ const AVAILABILITY_TEXT: Readonly<Record<SourceAssetV1["availability"], string>>
   unsupported: "Unsupported",
 };
 
+/**
+ * Turns the import field into file paths: one per line, trimmed, blank lines skipped.
+ * Windows "Copy as path" wraps a path in double quotes, so one pair of matching quotes
+ * around a line is removed.
+ */
+export function parseImportPaths(text: string): string[] {
+  return text
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .map((line) => (/^(["'])(.*)\1$/.exec(line)?.[2] ?? line).trim())
+    .filter((line) => line.length > 0);
+}
+
+/** "1920×1080 · 30 fps" for video, "48 kHz · stereo" for audio. */
+function technicalSummary(asset: SourceAssetV1): string {
+  const video = asset.probe.streams.find((stream) => stream.kind === "video");
+  if (video !== undefined && video.width !== null && video.height !== null) {
+    const rate =
+      video.frameRate === null
+        ? ""
+        : ` · ${String(Math.round(video.frameRate * 100) / 100)}\u00a0fps`;
+    return `${String(video.width)}×${String(video.height)}${rate}`;
+  }
+  const audio = asset.probe.streams.find((stream) => stream.kind === "audio");
+  if (audio !== undefined && audio.sampleRate !== null) {
+    const channels = audio.channels === 1 ? " · mono" : audio.channels === 2 ? " · stereo" : "";
+    return `${String(Math.round(audio.sampleRate / 100) / 10)} kHz${channels}`;
+  }
+  return asset.probe.format;
+}
+
+/** The generated thumbnail when there is one, otherwise an icon for the kind of media. */
+function AssetThumbnail({ asset }: { asset: SourceAssetV1 }) {
+  const { store } = useEditor();
+  // Refetch whenever a newer thumbnail job finishes.
+  const ready = useEditorState((state) =>
+    state.mediaJobs
+      .filter(
+        (job) =>
+          job.assetId === asset.id && job.operation === "thumbnail" && job.status === "completed",
+      )
+      .map((job) => job.updatedAt)
+      .sort()
+      .at(-1),
+  );
+  const [url, setUrl] = useState<string | null>(null);
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    if (ready === undefined) return;
+    let current = true;
+    void store.thumbnailUrl(asset.id).then((link) => {
+      if (!current) return;
+      setFailed(false);
+      setUrl(link);
+    });
+    return () => {
+      current = false;
+    };
+  }, [store, asset.id, ready]);
+
+  const duration = asset.probe.durationUs > 0 ? formatTimecode(asset.probe.durationUs) : null;
+  return (
+    <div className="media-thumb" data-kind={asset.kind} aria-hidden="true">
+      {url !== null && !failed ? (
+        <img src={url} alt="" onError={() => setFailed(true)} />
+      ) : (
+        <Icon name={asset.kind === "audio" ? "audio" : "film"} />
+      )}
+      {duration === null ? null : <span className="media-thumb-duration">{duration}</span>}
+    </div>
+  );
+}
+
 /** The latest job of each derived-media kind for an asset, with its state. */
 function DerivedMedia({ assetId }: { assetId: string }) {
   const { store } = useEditor();
@@ -44,13 +118,29 @@ function DerivedMedia({ assetId }: { assetId: string }) {
         const name = mediaOperationText(job.operation);
         return (
           <li key={job.id} data-status={job.status} data-testid={`media-job-${job.id}`}>
-            <span role="status" aria-live="polite">
-              {name.charAt(0).toUpperCase() + name.slice(1)}: {view.label}
-              {job.status === "running"
-                ? ` ${String(Math.floor(job.progress.percent))}%`
-                : ""}.{" "}
-              {job.status === "failed" ? (job.errorMessage ?? view.description) : view.description}
-            </span>{" "}
+            <span role="status" aria-live="polite" className="media-job-status">
+              <span className="media-job-label">
+                {name.charAt(0).toUpperCase() + name.slice(1)}: {view.label}
+                {job.status === "running" ? ` ${String(Math.floor(job.progress.percent))}%` : ""}.
+              </span>{" "}
+              {/* The explanation is shown only when something needs the Creator's attention. */}
+              <span
+                className={
+                  job.status === "failed" || job.status === "cancelled"
+                    ? "media-job-detail"
+                    : "visually-hidden"
+                }
+              >
+                {job.status === "failed"
+                  ? (job.errorMessage ?? view.description)
+                  : view.description}
+              </span>
+            </span>
+            {job.status === "running" ? (
+              <span className="media-job-progress" aria-hidden="true">
+                <span style={{ width: `${String(Math.floor(job.progress.percent))}%` }} />
+              </span>
+            ) : null}{" "}
             {job.status === "failed" || job.status === "cancelled" ? (
               <button type="button" onClick={() => void store.mediaJobAction(job.id, "retry")}>
                 Retry {name}
@@ -89,20 +179,37 @@ function AssetItem({ asset }: { asset: SourceAssetV1 }) {
 
   return (
     <li className="media-asset" data-asset-id={asset.id} data-availability={asset.availability}>
-      <span className="media-asset-name">{name}</span>{" "}
-      <span className="media-asset-meta">
-        {asset.kind}
-        {asset.probe.durationUs > 0 ? `, ${formatTimecode(asset.probe.durationUs)}` : ""}
-        {asset.availability === "available" ? "" : `, ${AVAILABILITY_TEXT[asset.availability]}`}
-      </span>{" "}
-      <button
-        type="button"
-        disabled={!check.ok}
-        aria-describedby={check.ok ? undefined : reasonId}
-        onClick={() => void add()}
-      >
-        Add {name} to timeline
-      </button>
+      <div className="media-asset-row">
+        <AssetThumbnail asset={asset} />
+        <div className="media-asset-text">
+          <span className="media-asset-name" title={name}>
+            {name}
+          </span>{" "}
+          <span className="media-asset-meta">
+            <span className="visually-hidden">
+              {asset.kind}
+              {asset.probe.durationUs > 0 ? `, ${formatTimecode(asset.probe.durationUs)}` : ""}
+            </span>
+            <span aria-hidden="true">{technicalSummary(asset)}</span>
+            {asset.availability === "available" ? (
+              ""
+            ) : (
+              <span className="media-asset-problem">{AVAILABILITY_TEXT[asset.availability]}</span>
+            )}
+          </span>
+        </div>
+        <button
+          type="button"
+          className="media-add"
+          disabled={!check.ok}
+          aria-describedby={check.ok ? undefined : reasonId}
+          title={`Add ${name} to the timeline at the playhead`}
+          onClick={() => void add()}
+        >
+          <Icon name="plus" />
+          Add<span className="visually-hidden"> {name} to timeline</span>
+        </button>
+      </div>
       {check.ok ? null : (
         <span id={reasonId} className="hint">
           {check.reason}
@@ -121,10 +228,7 @@ export function MediaBin() {
   const pathsId = useId();
   const hintId = useId();
   const items = Object.values(assets ?? {});
-  const uris = paths
-    .split(/\r?\n/)
-    .map((line) => line.trim())
-    .filter((line) => line.length > 0);
+  const uris = parseImportPaths(paths);
 
   async function onImport(event: FormEvent<HTMLFormElement>): Promise<void> {
     event.preventDefault();
@@ -142,15 +246,18 @@ export function MediaBin() {
         <textarea
           id={pathsId}
           rows={2}
+          spellCheck={false}
+          placeholder={"C:\\Users\\you\\Videos\\lesson.mp4"}
           value={paths}
           aria-describedby={hintId}
           disabled={media.importing}
           onChange={(event) => setPaths(event.target.value)}
         />
         <p id={hintId} className="hint">
-          One absolute file path per line. OpenCut reads the files and never changes them.
+          Paste full file paths, one per line. OpenCut reads the files and never changes them.
         </p>
         <button type="submit" disabled={uris.length === 0 || media.importing}>
+          <Icon name="import" />
           {media.importing ? "Importing…" : "Import"}
         </button>
       </form>
@@ -171,7 +278,10 @@ export function MediaBin() {
       ) : null}
 
       {items.length === 0 ? (
-        <p>No media yet. Import files to add them to the project.</p>
+        <div className="empty-state">
+          <Icon name="film" />
+          <p>No media yet. Import files to add them to the project.</p>
+        </div>
       ) : (
         <ul aria-label="Source assets" className="media-assets">
           {items.map((asset) => (
