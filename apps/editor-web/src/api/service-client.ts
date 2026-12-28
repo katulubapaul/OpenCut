@@ -7,6 +7,7 @@ import {
   ImportAssetsResponseV1Schema,
   MediaUrlResponseV1Schema,
   DerivedMediaUrlResponseV1Schema,
+  FileListingResponseV1Schema,
   AiDisclosureResponseV1Schema,
   AiProvidersResponseV1Schema,
   CreateAiDisclosureRequestV1Schema,
@@ -63,6 +64,7 @@ import {
   type ImportAssetsResponseV1,
   type MediaUrlResponseV1,
   type DerivedMediaUrlResponseV1,
+  type FileListingResponseV1,
   type ProjectSnapshotV1,
 } from "@opencut/contracts";
 import { z } from "zod";
@@ -184,6 +186,8 @@ export interface ServiceClient {
   getThumbnailUrl(projectId: string, assetId: string): Promise<DerivedMediaUrlResponseV1>;
   /** A signed link to the asset's waveform peaks; fails with 404 before they exist. */
   getWaveformUrl(projectId: string, assetId: string): Promise<DerivedMediaUrlResponseV1>;
+  /** The import folders, or one folder inside them, for the file picker. */
+  listFiles(path: string | null): Promise<FileListingResponseV1>;
   /** The asset's waveform peaks, validated; fails with 404 before they exist. */
   getWaveform(projectId: string, assetId: string): Promise<WaveformPeaks>;
   listTranscriptionProviders(): Promise<TranscriptionProviderInfoV1[]>;
@@ -417,6 +421,11 @@ export function createServiceClient(options: ServiceClientOptions): ServiceClien
         projectPath(projectId, `/assets/${encodeURIComponent(assetId)}/waveform-url`),
         DerivedMediaUrlResponseV1Schema,
       );
+    },
+
+    async listFiles(path) {
+      const query = path === null ? "" : `?path=${encodeURIComponent(path)}`;
+      return request("GET", `/api/files${query}`, FileListingResponseV1Schema);
     },
 
     async getWaveform(projectId, assetId) {

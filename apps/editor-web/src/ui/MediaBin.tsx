@@ -1,8 +1,9 @@
 import type { MediaJobV1, SourceAssetV1 } from "@opencut/contracts";
-import { useEffect, useId, useState, type FormEvent } from "react";
+import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 
 import { buildAddAsset } from "../timeline/timeline-edits.js";
 import { useEditor, useEditorState } from "./editor-context.js";
+import { FilePicker } from "./FilePicker.js";
 import { Icon } from "./icons.js";
 import { mediaJobStatusView, mediaOperationText } from "./operation-status.js";
 import { formatTimecode } from "./timecode.js";
@@ -230,6 +231,15 @@ export function MediaBin() {
   const items = Object.values(assets ?? {});
   const uris = parseImportPaths(paths);
 
+  const [picking, setPicking] = useState(false);
+  const browseRef = useRef<HTMLButtonElement>(null);
+
+  function closePicker(): void {
+    setPicking(false);
+    // Back to the button that opened the dialog.
+    requestAnimationFrame(() => browseRef.current?.focus());
+  }
+
   async function onImport(event: FormEvent<HTMLFormElement>): Promise<void> {
     event.preventDefault();
     if (uris.length === 0 || media.importing) return;
@@ -241,6 +251,31 @@ export function MediaBin() {
   return (
     <section aria-labelledby="media-bin-heading" className="media-bin">
       <h3 id="media-bin-heading">Media bin</h3>
+      <div className="media-browse">
+        <button
+          ref={browseRef}
+          type="button"
+          className="button-primary media-browse-button"
+          disabled={media.importing}
+          aria-haspopup="dialog"
+          onClick={() => setPicking(true)}
+        >
+          <Icon name="browse" />
+          Browse for media…
+        </button>
+      </div>
+      {picking ? (
+        <FilePicker
+          onClose={closePicker}
+          onImport={(chosen) => {
+            closePicker();
+            void store.importAssets(chosen);
+          }}
+        />
+      ) : null}
+      <p className="media-or" aria-hidden="true">
+        or paste file paths
+      </p>
       <form aria-label="Import media" onSubmit={(event) => void onImport(event)}>
         <label htmlFor={pathsId}>Files to import</label>
         <textarea

@@ -1,5 +1,6 @@
 import type {
   CommandEnvelopeV1,
+  FileListingResponseV1,
   EditCommandV1,
   ImportAssetsResponseV1,
   ProjectSnapshotV1,
@@ -274,6 +275,13 @@ export interface EditorStore {
    * are not reported: the media bin shows a placeholder instead.
    */
   thumbnailUrl(assetId: string): Promise<string | null>;
+  /**
+   * Lists the import folders (null) or one folder inside them for the file picker. A
+   * failure is returned, not reported globally, so the picker can show it in place.
+   */
+  listFiles(
+    path: string | null,
+  ): Promise<{ ok: true; listing: FileListingResponseV1 } | { ok: false; message: string }>;
   /** Like `thumbnailUrl`, for an asset of any Project (used by the project browser). */
   projectThumbnailUrl(projectId: string, assetId: string): Promise<string | null>;
   /**
@@ -1328,6 +1336,14 @@ export function createEditorStore(options: EditorStoreOptions): EditorStore {
       );
       waveforms.set(key, loading);
       return loading;
+    },
+
+    async listFiles(path) {
+      try {
+        return { ok: true, listing: await client.listFiles(path) };
+      } catch (error) {
+        return { ok: false, message: toServiceError(error).message };
+      }
     },
 
     async projectThumbnailUrl(projectId, assetId) {

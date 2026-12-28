@@ -114,6 +114,36 @@ export const DerivedMediaUrlResponseV1Schema = z
   })
   .strict();
 
+/** One entry of a folder listing for the import file picker. */
+export const FileEntryV1Schema = z
+  .object({
+    name: z.string().min(1),
+    /** Absolute path, ready to pass to asset import. */
+    path: z.string().min(1),
+    kind: z.enum(["directory", "file"]),
+    /** File size; null for folders. */
+    sizeBytes: z.number().int().nonnegative().nullable(),
+    modifiedAt: IsoDateTimeSchema.nullable(),
+    /** For files: the kind of media the extension suggests, or null when it is not media. */
+    media: z.enum(["video", "audio", "image"]).nullable(),
+  })
+  .strict();
+
+/**
+ * Response of `GET /api/files[?path=...]`. Without a path it lists the folders media may
+ * be imported from (`path` and `parent` are null). With a path it lists that folder,
+ * which must be inside one of those folders; `parent` is null at the top of one.
+ */
+export const FileListingResponseV1Schema = z
+  .object({
+    path: z.string().min(1).nullable(),
+    parent: z.string().min(1).nullable(),
+    entries: z.array(FileEntryV1Schema),
+    /** True when the folder had more entries than are listed. */
+    truncated: z.boolean(),
+  })
+  .strict();
+
 export const ApplyCommandRequestV1Schema = z
   .object({
     ...versionedRequest,
@@ -449,6 +479,8 @@ export type RejectedAssetResultV1 = z.infer<typeof RejectedAssetResultV1Schema>;
 export type ImportAssetsResponseV1 = z.infer<typeof ImportAssetsResponseV1Schema>;
 export type ApplyCommandRequestV1 = z.infer<typeof ApplyCommandRequestV1Schema>;
 export type MediaUrlResponseV1 = z.infer<typeof MediaUrlResponseV1Schema>;
+export type FileEntryV1 = z.infer<typeof FileEntryV1Schema>;
+export type FileListingResponseV1 = z.infer<typeof FileListingResponseV1Schema>;
 export type DerivedMediaUrlResponseV1 = z.infer<typeof DerivedMediaUrlResponseV1Schema>;
 export type RecoveryDecisionRequestV1 = z.infer<typeof RecoveryDecisionRequestV1Schema>;
 export type MediaJobActionRequestV1 = z.infer<typeof MediaJobActionRequestV1Schema>;

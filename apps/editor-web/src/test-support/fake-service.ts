@@ -1,4 +1,5 @@
 import type {
+  FileListingResponseV1,
   CommandEnvelopeV1,
   ImportAssetsResponseV1,
   MediaUrlResponseV1,
@@ -218,6 +219,26 @@ export class FakeServiceClient implements ServiceClient {
       );
     }
     return { url: `/api/media/thumbnail-${assetId}`, expiresAt: "2025-01-01T01:00:00.000Z" };
+  }
+
+  /** Folder listings by path ("" for the import folders); others answer 404. */
+  public folders = new Map<string, FileListingResponseV1>();
+
+  public async listFiles(path: string | null): Promise<FileListingResponseV1> {
+    this.record("listFiles", [path]);
+    const listing = this.folders.get(path ?? "");
+    if (listing === undefined) {
+      throw new ServiceError(
+        {
+          code: "NOT_FOUND",
+          message: "This folder cannot be opened.",
+          details: null,
+          currentRevision: null,
+        },
+        404,
+      );
+    }
+    return structuredClone(listing);
   }
 
   /** Waveform peaks by asset; assets without an entry answer 404 like the service. */

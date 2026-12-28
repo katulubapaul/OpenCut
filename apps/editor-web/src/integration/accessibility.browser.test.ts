@@ -261,6 +261,17 @@ describe.skipIf(!available)("accessibility and keyboard-only workflows", () => {
           .getByRole("button", { name: "Media bin", exact: true }),
       );
       await page.keyboard.press("Enter");
+      // The file picker opens by keyboard, passes the checks, and closes with Escape.
+      await tabTo(page, page.getByRole("button", { name: "Browse for media…" }));
+      await page.keyboard.press("Enter");
+      const picker = page.getByRole("dialog", { name: "Choose media files" });
+      await picker
+        .getByRole("button", { name: /^Open folder / })
+        .first()
+        .waitFor();
+      await scan(page, "file picker");
+      await page.keyboard.press("Escape");
+      await picker.waitFor({ state: "detached" });
       await tabTo(page, page.getByLabel("Files to import"));
       await page.keyboard.type(join(mediaRoot, "lesson.webm"));
       await tabTo(page, page.getByRole("button", { name: "Import", exact: true }));
