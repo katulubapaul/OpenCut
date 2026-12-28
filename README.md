@@ -42,8 +42,9 @@ $env:OPENCUT_TRANSCRIPTION_PROVIDER = "fake"
 npm start
 ```
 
-Paths pasted into **Files to import** may keep the quotes that Windows **Copy as path**
-adds.
+To add media, click **Browse for media…** in the media bin and tick the files. You can
+also paste full paths into **Files to import**, including the quotes that Windows
+**Copy as path** adds.
 
 ## Settings
 
