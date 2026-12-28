@@ -1,7 +1,7 @@
 import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import { createReadStream } from "node:fs";
 import { stat } from "node:fs/promises";
-import { extname } from "node:path";
+import { basename, extname, join } from "node:path";
 import type { Readable } from "node:stream";
 
 import type { MediaUrlResponseV1, SourceAssetV1 } from "@opencut/contracts";
@@ -35,7 +35,7 @@ export const MEDIA_ERROR_CODES = {
 export const MEDIA_LINK_TTL_MS = 60 * 60 * 1_000;
 const MAX_TOKEN_LENGTH = 2_048;
 
-type MediaFileKind = "proxy" | "source";
+type MediaFileKind = "proxy" | "source" | "render";
 
 interface LinkPayload {
   readonly v: 1;
@@ -44,6 +44,8 @@ interface LinkPayload {
   readonly k: MediaFileKind;
   /** Expiry, milliseconds since the epoch. */
   readonly e: number;
+  /** 1: serve as a download. */
+  readonly d?: 1;
 }
 
 const MIME_TYPES: Readonly<Record<string, string>> = {
@@ -117,6 +119,8 @@ export interface MediaAccessOptions {
   /** Import roots; source files are served only from inside them. */
   readonly mediaRoots: readonly string[];
   readonly loadAsset: (projectId: string, assetId: string) => SourceAssetV1 | undefined;
+  /** File name of a completed export in the project's export folder, if any. */
+  readonly loadRenderFile?: (projectId: string, renderId: string) => string | undefined;
   readonly now?: () => Date;
   /** Signing key. Defaults to 32 random bytes per instance. */
   readonly key?: Buffer;
@@ -158,6 +162,34 @@ export class MediaAccess {
     };
   }
 
+  /**
+   * Issues a link to a completed export. With `download`, the browser saves the file
+   * under its name instead of playing it.
+   */
+  public issueRenderLink(
+    projectId: string,
+    renderId: string,
+    download: boolean,
+  ): { url: string; expiresAt: string; fileName: string } {
+    const fileName = this.#options.loadRenderFile?.(projectId, renderId);
+    if (fileName === undefined) throw unavailable();
+    const expiresAtMs = this.#now().getTime() + this.#ttlMs;
+    const payload: LinkPayload = {
+      v: 1,
+      p: projectId,
+      a: renderId,
+      k: "render",
+      e: expiresAtMs,
+      ...(download ? { d: 1 } : {}),
+    };
+    const encoded = base64url(Buffer.from(JSON.stringify(payload), "utf8"));
+    return {
+      url: `/api/media/${encoded}.${base64url(this.#sign(encoded))}`,
+      expiresAt: new Date(expiresAtMs).toISOString(),
+      fileName,
+    };
+  }
+
   /** Serves the file a link names, honoring a byte range. */
   public async open(
     token: string,
@@ -165,8 +197,10 @@ export class MediaAccess {
     headOnly: boolean,
   ): Promise<MediaFileResponse> {
     const payload = this.#verify(token);
-    const asset = this.#requireAsset(payload.p, payload.a);
-    const path = await this.#resolveFile(payload, asset);
+    const path =
+      payload.k === "render"
+        ? await this.#resolveRender(payload)
+        : await this.#resolveFile(payload, this.#requireAsset(payload.p, payload.a));
     let size: number;
     try {
       const info = await stat(path);
@@ -182,7 +216,10 @@ export class MediaAccess {
       "Content-Type": mediaMimeType(path),
       "Content-Length": String(size === 0 ? 0 : end - start + 1),
       "Accept-Ranges": "bytes",
-      "Content-Disposition": "inline",
+      "Content-Disposition":
+        payload.d === 1
+          ? `attachment; filename="${basename(path).replace(/[^\x20-\x7e]|["\\]/g, "_")}"; filename*=UTF-8''${encodeURIComponent(basename(path))}`
+          : "inline",
       "Cross-Origin-Resource-Policy": "same-origin",
       "Referrer-Policy": "no-referrer",
       "Cache-Control": "private, no-store",
@@ -223,7 +260,9 @@ export class MediaAccess {
       (payload as LinkPayload).v !== 1 ||
       typeof (payload as LinkPayload).p !== "string" ||
       typeof (payload as LinkPayload).a !== "string" ||
-      ((payload as LinkPayload).k !== "proxy" && (payload as LinkPayload).k !== "source") ||
+      ((payload as LinkPayload).k !== "proxy" &&
+        (payload as LinkPayload).k !== "source" &&
+        (payload as LinkPayload).k !== "render") ||
       typeof (payload as LinkPayload).e !== "number"
     ) {
       throw invalid();
@@ -245,6 +284,13 @@ export class MediaAccess {
       throw new ServiceError(404, SERVICE_ERROR_CODES.notFound, "The Source Asset does not exist.");
     }
     return asset;
+  }
+
+  async #resolveRender(payload: LinkPayload): Promise<string> {
+    const fileName = this.#options.loadRenderFile?.(payload.p, payload.a);
+    if (fileName === undefined) throw unavailable();
+    const { renderOutputRoot } = projectDirectoryPathsFor(this.#options.storagePaths, payload.p);
+    return withinRoots([renderOutputRoot], join(renderOutputRoot, fileName));
   }
 
   async #resolveFile(payload: LinkPayload, asset: SourceAssetV1): Promise<string> {

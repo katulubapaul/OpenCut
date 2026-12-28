@@ -6,7 +6,9 @@ import { pathToFileURL } from "node:url";
 
 import {
   CONTRACT_SCHEMA_VERSION,
+  defaultRenderFileName,
   RenderJobV1Schema,
+  type ExportOptionsResponseV1,
   type CreateRenderRequestV1,
   type JsonValue,
   type RenderJobV1,
@@ -17,6 +19,7 @@ import { OutboxRepository } from "@opencut/project-store/repository";
 import { runInTransaction } from "@opencut/project-store/transaction";
 import {
   compileRenderGraph,
+  EXPORT_PRESETS,
   RenderGraphError,
   RenderGraphSchema,
   type RenderGraph,
@@ -79,16 +82,6 @@ export interface RenderJobServiceOptions {
 
 function idFromKey(projectId: string, key: string): string {
   return `render-${createHash("sha256").update(`${projectId}\u0000${key}`).digest("hex").slice(0, 24)}`;
-}
-
-function slug(text: string): string {
-  const cleaned = text
-    .normalize("NFKD")
-    .replace(/[^\p{L}\p{N}]+/gu, "-")
-    .replace(/^-+|-+$/g, "")
-    .toLowerCase()
-    .slice(0, 60);
-  return cleaned.length === 0 ? "project" : cleaned;
 }
 
 interface Active {
@@ -164,6 +157,34 @@ export class RenderJobService {
     return this.#parse(this.#require(projectId, renderId));
   }
 
+  /** What each preset produces and where exports are written (Requirement 8.1). */
+  public exportOptions(projectId: string): ExportOptionsResponseV1 {
+    this.#projects.loadProject(projectId);
+    return {
+      presets: Object.values(EXPORT_PRESETS).map((preset) => ({
+        id: preset.id,
+        name: preset.name,
+        aspectRatio: preset.aspectRatio,
+        width: preset.width,
+        height: preset.height,
+        fps: preset.fps,
+        format: "MP4",
+        videoCodec: "H.264",
+        audioCodec: "AAC",
+        summary: preset.summary,
+      })),
+      destinationFolder: projectDirectoryPathsFor(this.#storage.paths, projectId).renderOutputRoot,
+    };
+  }
+
+  /** File name of a completed export, or undefined. */
+  public completedFileName(projectId: string, renderId: string): string | undefined {
+    const row = this.#repository.get(renderId);
+    if (row?.projectId !== projectId) return undefined;
+    const job = this.#parse(row);
+    return job.status === "completed" ? job.fileName : undefined;
+  }
+
   /** The finished file of a completed job, for download. */
   public outputPath(projectId: string, renderId: string): string {
     const job = this.get(projectId, renderId);
@@ -197,7 +218,7 @@ export class RenderJobService {
     }
     const directories = projectDirectoryPathsFor(this.#storage.paths, projectId);
     const base =
-      body.fileName ?? `${slug(snapshot.name)}-${body.preset}-r${String(snapshot.revision)}`;
+      body.fileName ?? defaultRenderFileName(snapshot.name, body.preset, snapshot.revision);
     const fileName = base.toLowerCase().endsWith(".mp4") ? base : `${base}.mp4`;
     const outputPath = join(directories.renderOutputRoot, fileName);
     const taken = this.#repository.list(projectId).some((row) => {

@@ -380,6 +380,51 @@ export const CreateRenderRequestV1Schema = z
   })
   .strict();
 
+/** An Export Preset as shown before rendering (Requirement 8.1). */
+export const ExportPresetInfoV1Schema = z
+  .object({
+    id: z.enum(["youtube", "tiktok"]),
+    name: z.string().min(1),
+    aspectRatio: z.enum(["16:9", "9:16"]),
+    width: z.number().int().positive(),
+    height: z.number().int().positive(),
+    fps: z.number().int().positive(),
+    format: z.string().min(1),
+    videoCodec: z.string().min(1),
+    audioCodec: z.string().min(1),
+    summary: z.string().min(1),
+  })
+  .strict();
+
+export const ExportOptionsResponseV1Schema = z
+  .object({
+    presets: z.array(ExportPresetInfoV1Schema),
+    /** Absolute folder on this computer where exports are written. */
+    destinationFolder: z.string().min(1),
+  })
+  .strict();
+
+/** A short-lived link to a finished export, for playing or downloading it. */
+export const RenderFileUrlResponseV1Schema = z
+  .object({ url: z.string().min(1), expiresAt: IsoDateTimeSchema, fileName: z.string().min(1) })
+  .strict();
+
+/** Default export file name: "<project-slug>-<preset>-r<revision>.mp4". */
+export function defaultRenderFileName(
+  projectName: string,
+  preset: string,
+  revision: number,
+): string {
+  const slug =
+    projectName
+      .normalize("NFKD")
+      .replace(/[^\p{L}\p{N}]+/gu, "-")
+      .replace(/^-+|-+$/g, "")
+      .toLowerCase()
+      .slice(0, 60) || "project";
+  return `${slug}-${preset}-r${String(revision)}.mp4`;
+}
+
 export const RenderJobResponseV1Schema = z.object({ render: RenderJobV1Schema }).strict();
 export const RenderJobListResponseV1Schema = z
   .object({ renders: z.array(RenderJobV1Schema) })
@@ -414,5 +459,8 @@ export type ToolCallResponseV1 = z.infer<typeof ToolCallResponseV1Schema>;
 export type ToolCallListResponseV1 = z.infer<typeof ToolCallListResponseV1Schema>;
 export type ReframeClipRequestV1 = z.infer<typeof ReframeClipRequestV1Schema>;
 export type CreateRenderRequestV1 = z.infer<typeof CreateRenderRequestV1Schema>;
+export type ExportPresetInfoV1 = z.infer<typeof ExportPresetInfoV1Schema>;
+export type ExportOptionsResponseV1 = z.infer<typeof ExportOptionsResponseV1Schema>;
+export type RenderFileUrlResponseV1 = z.infer<typeof RenderFileUrlResponseV1Schema>;
 export type RenderJobResponseV1 = z.infer<typeof RenderJobResponseV1Schema>;
 export type RenderJobListResponseV1 = z.infer<typeof RenderJobListResponseV1Schema>;

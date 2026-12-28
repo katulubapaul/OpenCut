@@ -317,6 +317,28 @@ describe("Render Jobs", () => {
     });
   });
 
+  it("lists the presets and the destination, and has no file link before completion", async () => {
+    const api = await start(new ScriptedLauncher());
+    const snapshot = await titled(api);
+    const options = api.renders.exportOptions(snapshot.projectId);
+    expect(options.presets.map((preset) => preset.summary)).toEqual([
+      "Horizontal 16:9, 1920 x 1080, 30 fps, MP4 (H.264 video, AAC audio)",
+      "Vertical 9:16, 1080 x 1920, 30 fps, MP4 (H.264 video, AAC audio)",
+    ]);
+    expect(options.destinationFolder).toBe(
+      join(workspace, "data", "projects", snapshot.projectId, "renders"),
+    );
+    const job = create(api, snapshot).body.render;
+    const { handle } = service!;
+    const response = await fetch(
+      `${handle.origin}/api/projects/${snapshot.projectId}/renders/${job.id}/file-url`,
+      {
+        headers: { Authorization: `Bearer ${handle.sessionToken}` },
+      },
+    );
+    expect(response.status).toBe(409);
+  });
+
   it("serves the render routes", async () => {
     const api = await start(new ScriptedLauncher());
     const snapshot = await titled(api);
@@ -440,6 +462,31 @@ describe.skipIf(!ffmpegAvailable || !existsSync(WORKER_ENTRY))(
         path,
       ]);
       expect(stdout.trim().split("\n")).toEqual(["h264,1920,1080", "aac"]);
+      // A signed link serves the file inline or as a download, without the session token.
+      const { handle } = service!;
+      const auth = { Authorization: `Bearer ${handle.sessionToken}` };
+      const linkFor = async (download: boolean) =>
+        (await (
+          await fetch(
+            `${handle.origin}/api/projects/${snapshot.projectId}/renders/${job.id}/file-url${download ? "?download=1" : ""}`,
+            { headers: auth },
+          )
+        ).json()) as { url: string; fileName: string };
+      const inline = await linkFor(false);
+      expect(inline.fileName).toBe("final.mp4");
+      const partial = await fetch(`${handle.origin}${inline.url}`, {
+        headers: { Range: "bytes=0-99" },
+      });
+      expect([
+        partial.status,
+        partial.headers.get("content-type"),
+        partial.headers.get("content-disposition"),
+      ]).toEqual([206, "video/mp4", "inline"]);
+      const download = await fetch(`${handle.origin}${(await linkFor(true)).url}`);
+      expect(download.headers.get("content-disposition")).toBe(
+        `attachment; filename="final.mp4"; filename*=UTF-8''final.mp4`,
+      );
+      expect((await download.arrayBuffer()).byteLength).toBe(done.outputSizeBytes);
       // Scratch folders are gone.
       const temporary = join(
         workspace,

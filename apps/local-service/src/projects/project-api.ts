@@ -309,6 +309,8 @@ export function createProjectApi(options: ProjectApiOptions = {}): ProjectApi {
         storagePaths: context.storage.paths,
         mediaRoots: options.assetImport?.mediaRoots ?? [],
         loadAsset: (projectId, assetId) => projectService.loadProject(projectId).assets[assetId],
+        loadRenderFile: (projectId, renderId) =>
+          renderService.completedFileName(projectId, renderId),
         ...(options.now === undefined ? {} : { now: options.now }),
         ...mediaAccessOptions,
       });
@@ -319,7 +321,7 @@ export function createProjectApi(options: ProjectApiOptions = {}): ProjectApi {
         ...transcriptionRoutes(transcriptions),
         ...aiRoutes(plans),
         ...mcpRoutes(mcpService, toolCallService),
-        ...renderRoutes(renderService),
+        ...renderRoutes(renderService, media),
         ...reframeRoutes(
           new ReframeService({
             storage: context.storage,
