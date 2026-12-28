@@ -9,3 +9,4 @@ export * from "./process-runner.js";
 export * from "./redaction.js";
 export * from "./source-inspection.js";
 export * from "./supported-media.js";
+export * from "./subject-tracking.js";

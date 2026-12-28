@@ -157,3 +157,70 @@ describe("versions and layout", () => {
     expect(after?.durationUs).toBe(snapshot.variants[snapshot.activeVariantId]?.durationUs);
   });
 });
+
+describe("safe zones and reframing", () => {
+  it("shows the YouTube safe zone, then TikTok's for a vertical version", async () => {
+    await open();
+    expect(screen.getByTestId("safe-zone").getAttribute("data-preset")).toBe("youtube");
+    expect(screen.getByTestId("safe-zone-description").textContent).toMatch(
+      /covered by YouTube: player controls/,
+    );
+    fireEvent.click(within(panel()).getByRole("button", { name: "Make vertical version" }));
+    await waitFor(() =>
+      expect(screen.getByTestId("safe-zone").getAttribute("data-preset")).toBe("tiktok"),
+    );
+    expect(screen.getByTestId("safe-zone").textContent).toBe(
+      "Top barLike, comment, and share buttonsCaption, name, and sound",
+    );
+    fireEvent.click(screen.getByLabelText("Show TikTok safe zone"));
+    expect(screen.queryByTestId("safe-zone")).toBeNull();
+  });
+
+  it("follows the designated subject and flags the ranges that need adjustment", async () => {
+    const { client, store } = await open();
+    fireEvent.click(within(panel()).getByRole("button", { name: "Make vertical version" }));
+    await waitFor(() =>
+      expect(screen.getByTestId("safe-zone").getAttribute("data-preset")).toBe("tiktok"),
+    );
+    client.trackingSamples = [
+      { sourceUs: 0, point: { x: 0.7, y: 0.4 } },
+      { sourceUs: 1_000_000, point: null },
+      { sourceUs: 2_000_000, point: { x: 0.7, y: 0.4 } },
+    ];
+    act(() => store.setPlayhead(500_000));
+    const form = within(panel()).getByRole("form", { name: "Designate the subject" });
+    fireEvent.change(within(form).getByLabelText("Subject across (%)"), {
+      target: { value: "70" },
+    });
+    fireEvent.click(within(form).getByRole("button", { name: "Follow subject" }));
+    await waitFor(() => expect(client.callsTo("reframeClip")).toHaveLength(1));
+    expect(client.callsTo("reframeClip")[0]?.args[1]).toMatchObject({
+      clipId: "slides",
+      subject: { x: 0.7, y: 0.4 },
+      designatedAtSourceUs: 500_000,
+    });
+    const flags = await within(panel()).findByRole("list", { name: "Ranges that need adjustment" });
+    expect(flags.textContent).toMatch(/^00:01.000 to 00:02.000: the subject was lost/);
+    expect(screen.getByTestId("edit-announcement").textContent).toBe(
+      "Reframed, with 1 range flagged for adjustment. You can undo it.",
+    );
+    const crop = store
+      .getState()
+      .project.snapshot?.variants[
+        store.getState().project.snapshot!.activeVariantId
+      ]?.tracks.flatMap((track) => track.clips)
+      .find((clip) => clip.id === "slides")?.transform;
+    expect(
+      (crop?.cropLeft ?? 0) + (1 - (crop?.cropLeft ?? 0) - (crop?.cropRight ?? 0)) / 2,
+    ).toBeCloseTo(0.7, 4);
+
+    const marker = screen.getByRole("button", { name: /^Needs adjustment, .*subject lost$/ });
+    fireEvent.click(marker);
+    expect(store.getState().playheadUs).toBe(1_000_000);
+    await waitFor(() =>
+      expect(screen.getByTestId("reframe-flag").textContent).toBe(
+        "Needs adjustment here: the subject was lost (00:01.000 to 00:02.000).",
+      ),
+    );
+  });
+});

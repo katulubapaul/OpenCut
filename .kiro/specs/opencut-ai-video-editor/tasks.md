@@ -149,7 +149,7 @@ Implement the focused OpenCut MVP as a local-first TypeScript workspace. Build t
 - [x] 9.1 Implement editable 16:9 and 9:16 Timeline variants, aspect-ratio canvas changes, structural sharing, and horizontal and vertical Layout Templates.
   - _Requirements: 6.1, 6.2, 6.3_
 
-- [ ] 9.2 Add YouTube and TikTok Safe Zone overlays, subject designation, automatic-reframing integration, and flagged Timeline ranges when subject tracking fails.
+- [x] 9.2 Add YouTube and TikTok Safe Zone overlays, subject designation, automatic-reframing integration, and flagged Timeline ranges when subject tracking fails.
   - _Requirements: 6.4, 6.5, 6.6_
 
 - [ ] 9.3 Write and run the PBT for Design Property 10, Aspect-Ratio Conversion Preserves Timing and Origin.

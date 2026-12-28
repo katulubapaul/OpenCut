@@ -1,7 +1,9 @@
 import type { ProjectSnapshotV1, TimelineVariantV1 } from "@opencut/contracts";
 import {
   buildLayoutCommand,
+  flaggedRanges,
   LayoutTemplateError,
+  SAFE_ZONES,
   templatesFor,
   type LayoutTemplateId,
 } from "@opencut/timeline-core";
@@ -10,6 +12,7 @@ import { useId, useState } from "react";
 import { activeVariant } from "../store/editor-store.js";
 import { useEditor, useEditorState } from "./editor-context.js";
 import { clipName, trackLabels } from "./Timeline.js";
+import { formatTimecode } from "./timecode.js";
 
 /*
  * Versions and layouts (Requirements 6.1–6.3).
@@ -19,6 +22,11 @@ import { clipName, trackLabels } from "./Timeline.js";
  * editable; either can be chosen for editing. Changing a version's canvas changes only
  * its frame, never timing. A Layout Template arranges the chosen clips and captions in
  * one undoable edit.
+ *
+ * Reframing (Requirement 6.6): the Creator designates the subject of a clip (its
+ * position in the picture at the playhead). OpenCut follows it on this computer, crops
+ * the clip to keep it in frame, and lists the ranges where it was lost or left the Safe
+ * Zone, so the Creator can adjust them.
  */
 
 const PLATFORM: Readonly<Record<TimelineVariantV1["aspectRatio"], string>> = {
@@ -258,6 +266,120 @@ function Layouts({
   );
 }
 
+function Reframe({
+  snapshot,
+  variant,
+}: {
+  snapshot: ProjectSnapshotV1;
+  variant: TimelineVariantV1;
+}) {
+  const { store } = useEditor();
+  const playheadUs = useEditorState((state) => state.playheadUs);
+  const busy = useEditorState((state) =>
+    state.pendingOperations.some((item) => item.kind === "reframe"),
+  );
+  const [clipId, setClipId] = useState("");
+  const [x, setX] = useState(50);
+  const [y, setY] = useState(40);
+  const ids = { clip: useId(), x: useId(), y: useId() };
+  const labels = trackLabels(variant.tracks);
+  const clips = variant.tracks
+    .filter((track) => track.kind === "video" || track.kind === "graphic")
+    .flatMap((track) =>
+      track.clips
+        .filter((clip) => clip.assetId !== null)
+        .map((clip) => ({
+          clip,
+          label: `${clipName(snapshot, clip)} (${labels.get(track.id) ?? track.kind})`,
+        })),
+    );
+  const chosen = clips.find((item) => item.clip.id === clipId) ?? clips[0];
+  const flags = flaggedRanges(variant);
+  const zone = SAFE_ZONES[variant.safeZonePreset];
+
+  return (
+    <section aria-label="Reframe" className="reframe">
+      <h4>Keep the subject in frame</h4>
+      {chosen === undefined ? (
+        <p>Add a video clip to this version to reframe it.</p>
+      ) : (
+        <form
+          aria-label="Designate the subject"
+          onSubmit={(event) => {
+            event.preventDefault();
+            const { clip } = chosen;
+            const inside =
+              playheadUs >= clip.timelineStartUs &&
+              playheadUs < clip.timelineStartUs + clip.timelineDurationUs;
+            const atSourceUs = inside
+              ? clip.sourceStartUs + (playheadUs - clip.timelineStartUs)
+              : clip.sourceStartUs;
+            void store.reframeClip(clip.id, { x: x / 100, y: y / 100 }, atSourceUs);
+          }}
+        >
+          <label htmlFor={ids.clip}>Clip</label>{" "}
+          <select
+            id={ids.clip}
+            value={chosen.clip.id}
+            onChange={(event) => setClipId(event.target.value)}
+          >
+            {clips.map((item) => (
+              <option key={item.clip.id} value={item.clip.id}>
+                {item.label}
+              </option>
+            ))}
+          </select>{" "}
+          <label htmlFor={ids.x}>Subject across (%)</label>{" "}
+          <input
+            id={ids.x}
+            type="number"
+            min={0}
+            max={100}
+            value={x}
+            onChange={(event) => setX(Math.min(100, Math.max(0, Number(event.target.value))))}
+          />{" "}
+          <label htmlFor={ids.y}>Subject down (%)</label>{" "}
+          <input
+            id={ids.y}
+            type="number"
+            min={0}
+            max={100}
+            value={y}
+            onChange={(event) => setY(Math.min(100, Math.max(0, Number(event.target.value))))}
+          />{" "}
+          <button type="submit" disabled={busy}>
+            Follow subject
+          </button>
+          <p className="hint">
+            Give the subject&apos;s position in the original picture at the playhead (0% is the left
+            or top edge). OpenCut follows it on this computer and crops the clip to keep it inside
+            the {zone.name}.
+          </p>
+        </form>
+      )}
+      {flags.length === 0 ? (
+        Object.keys(variant.reframes ?? {}).length === 0 ? null : (
+          <p data-testid="reframe-flags-none">The subject stays inside the safe zone everywhere.</p>
+        )
+      ) : (
+        <ul aria-label="Ranges that need adjustment" className="reframe-flags">
+          {flags.map((range) => (
+            <li key={`${range.clipId}-${String(range.startUs)}`}>
+              {formatTimecode(range.startUs)} to {formatTimecode(range.endUs)}:{" "}
+              {range.reason === "subject_lost"
+                ? "the subject was lost. Check the framing or designate it again here."
+                : "the subject leaves the safe zone. Choose another layout or move the clip."}{" "}
+              <button type="button" onClick={() => store.setPlayhead(range.startUs)}>
+                Go to {formatTimecode(range.startUs)}
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
+
 export function LayoutPanel() {
   const snapshot = useEditorState((state) => state.project.snapshot);
   const variant = activeVariant(snapshot);
@@ -268,6 +390,7 @@ export function LayoutPanel() {
       <Versions snapshot={snapshot} />
       <Canvas variant={variant} />
       <Layouts snapshot={snapshot} variant={variant} />
+      <Reframe snapshot={snapshot} variant={variant} />
     </section>
   );
 }

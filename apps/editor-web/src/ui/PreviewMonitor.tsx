@@ -1,4 +1,5 @@
 import { PreviewEngine, type FrameStatsSnapshot } from "@opencut/preview-engine";
+import { flaggedRanges, SAFE_ZONES } from "@opencut/timeline-core";
 import { useEffect, useId, useRef, useState } from "react";
 
 import {
@@ -38,6 +39,8 @@ export function PreviewMonitor({ environment }: { environment?: PreviewEnvironme
   const preview = useEditorState((state) => state.preview);
   const qualityId = useId();
   const qualityHintId = useId();
+  const safeZoneId = useId();
+  const [showSafeZones, setShowSafeZones] = useState(true);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -155,17 +158,59 @@ export function PreviewMonitor({ environment }: { environment?: PreviewEnvironme
   const aspectRatio = variant?.aspectRatio ?? "16:9";
   const durationUs = variant?.durationUs ?? 0;
   const suggestion = preview.suggestedQuality;
+  const zone = SAFE_ZONES[variant?.safeZonePreset ?? "youtube"];
+  const flaggedNow =
+    variant === undefined
+      ? []
+      : flaggedRanges(variant).filter(
+          (range) => playheadUs >= range.startUs && playheadUs < range.endUs,
+        );
+  const percent = (value: number) => `${String(Math.round(value * 10_000) / 100)}%`;
 
   return (
     <section aria-labelledby="preview-heading" className="preview" data-aspect-ratio={aspectRatio}>
       <h3 id="preview-heading">Preview</h3>
       {available ? (
-        <canvas
-          ref={canvasRef}
-          className="preview-canvas"
-          role="img"
-          aria-label={`Preview of ${snapshot.name} at ${formatTimecode(playheadUs)}`}
-        />
+        <div className="preview-stage">
+          <canvas
+            ref={canvasRef}
+            className="preview-canvas"
+            role="img"
+            aria-label={`Preview of ${snapshot.name} at ${formatTimecode(playheadUs)}`}
+          />
+          {showSafeZones ? (
+            <div
+              className="safe-zone"
+              data-testid="safe-zone"
+              data-preset={zone.preset}
+              aria-hidden="true"
+            >
+              <div
+                className="safe-zone-area"
+                style={{
+                  left: percent(zone.safe.left),
+                  top: percent(zone.safe.top),
+                  width: percent(zone.safe.right - zone.safe.left),
+                  height: percent(zone.safe.bottom - zone.safe.top),
+                }}
+              />
+              {zone.overlays.map((overlay) => (
+                <div
+                  key={overlay.label}
+                  className="safe-zone-covered"
+                  style={{
+                    left: percent(overlay.left),
+                    top: percent(overlay.top),
+                    width: percent(overlay.right - overlay.left),
+                    height: percent(overlay.bottom - overlay.top),
+                  }}
+                >
+                  <span>{overlay.label}</span>
+                </div>
+              ))}
+            </div>
+          ) : null}
+        </div>
       ) : (
         <p role="alert">
           Preview is not available in this browser because it cannot draw to a canvas.
@@ -174,6 +219,30 @@ export function PreviewMonitor({ environment }: { environment?: PreviewEnvironme
       <p data-testid="preview-position">
         {aspectRatio} canvas, playhead {formatTimecode(playheadUs)} of {formatTimecode(durationUs)}
         {preview.status === "playing" ? ", playing" : preview.status === "ended" ? ", ended" : ""}
+      </p>
+      <p>
+        <input
+          id={safeZoneId}
+          type="checkbox"
+          checked={showSafeZones}
+          onChange={(event) => setShowSafeZones(event.target.checked)}
+        />{" "}
+        <label htmlFor={safeZoneId}>Show {zone.name}</label>{" "}
+        <span className="hint" data-testid="safe-zone-description">
+          {showSafeZones
+            ? `Shaded areas are covered by ${zone.preset === "tiktok" ? "TikTok" : "YouTube"}: ${zone.overlays.map((overlay) => overlay.label.toLowerCase()).join("; ")}. Keep important content inside the dashed box.`
+            : ""}
+        </span>
+      </p>
+      <p role="status" aria-live="polite" data-testid="reframe-flag">
+        {flaggedNow.length === 0
+          ? ""
+          : `Needs adjustment here: ${flaggedNow
+              .map(
+                (range) =>
+                  `${range.reason === "subject_lost" ? "the subject was lost" : "the subject leaves the safe zone"} (${formatTimecode(range.startUs)} to ${formatTimecode(range.endUs)})`,
+              )
+              .join("; ")}.`}
       </p>
       <CommandBar label="Playback" groups={["playback"]} />
       <div className="preview-quality">

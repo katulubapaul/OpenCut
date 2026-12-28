@@ -7,6 +7,9 @@ import { MemorySecretStore, type SecretStore } from "@opencut/mcp-host";
 import { McpService, type McpServiceOptions } from "../mcp/mcp-service.js";
 import { mcpRoutes } from "../mcp/mcp-routes.js";
 import { ToolCallService } from "../mcp/tool-call-service.js";
+import { ReframeService, type SubjectTracker } from "../reframe/reframe-service.js";
+import { reframeRoutes } from "../reframe/reframe-routes.js";
+import { createMediaProcessAdapters, trackSubjectWithFfmpeg } from "@opencut/media-process";
 import { MediaAccess } from "../media/media-access.js";
 import { mediaRoutes } from "../media/media-routes.js";
 import { mediaJobRoutes } from "../media-jobs/media-job-routes.js";
@@ -48,6 +51,8 @@ export interface ProjectApiOptions {
   readonly autosave?: ProjectAutosaveOptions;
   /** FFprobe adapter and importable directories for Source Asset import. */
   readonly assetImport?: AssetImportOptions;
+  /** Subject tracking for automatic reframing. Defaults to FFmpeg found on PATH. */
+  readonly reframe?: { readonly tracker?: SubjectTracker; readonly timeoutMs?: number };
   /**
    * File operations for snapshot writes. Defaults to Node's filesystem; integration tests
    * substitute failing implementations to simulate interrupted writes.
@@ -287,6 +292,20 @@ export function createProjectApi(options: ProjectApiOptions = {}): ProjectApi {
         ...transcriptionRoutes(transcriptions),
         ...aiRoutes(plans),
         ...mcpRoutes(mcpService, toolCallService),
+        ...reframeRoutes(
+          new ReframeService({
+            storage: context.storage,
+            projects: projectService,
+            mediaRoots: options.assetImport?.mediaRoots ?? [],
+            logger: context.logger,
+            tracker:
+              options.reframe?.tracker ??
+              ((request) => trackSubjectWithFfmpeg(createMediaProcessAdapters(), request)),
+            ...(options.reframe?.timeoutMs === undefined
+              ? {}
+              : { timeoutMs: options.reframe.timeoutMs }),
+          }),
+        ),
         ...recoveryRoutes(recoveryService),
         ...(mediaJobService === undefined ? [] : mediaJobRoutes(mediaJobService)),
       ];

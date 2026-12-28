@@ -10,3 +10,5 @@ export * from "./source-asset-registry.js";
 export * from "./transcript-mapping.js";
 export * from "./captions.js";
 export * from "./layout-templates.js";
+export * from "./safe-zones.js";
+export * from "./reframing.js";

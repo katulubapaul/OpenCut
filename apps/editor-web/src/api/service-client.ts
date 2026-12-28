@@ -28,6 +28,8 @@ import {
   type TranscriptionConsentResponseV1,
   type TranscriptionProviderInfoV1,
   type TranscriptionV1,
+  ReframeClipRequestV1Schema,
+  type ReframeClipRequestV1,
   CreateMcpServerRequestV1Schema,
   McpActionRequestV1Schema,
   McpConsentRequestV1Schema,
@@ -135,6 +137,8 @@ export interface StartTranscriptionInput {
 
 export type CreateMcpServerInput = Omit<CreateMcpServerRequestV1, "schemaVersion">;
 
+export type ReframeClipInput = Omit<ReframeClipRequestV1, "schemaVersion">;
+
 export interface McpConsentInput {
   decision: "grant" | "revoke";
   idempotencyKey: string;
@@ -202,6 +206,8 @@ export interface ServiceClient {
     callId: string,
     idempotencyKey: string,
   ): Promise<ToolCallRecordV1>;
+  /** Follows the designated subject and applies the crop and flags as one edit. */
+  reframeClip(projectId: string, input: ReframeClipInput): Promise<ProjectSnapshotV1>;
   applyCommand(projectId: string, envelope: CommandEnvelopeV1): Promise<ProjectSnapshotV1>;
   undo(projectId: string, input: HistoryInput): Promise<ProjectSnapshotV1>;
   redo(projectId: string, input: HistoryInput): Promise<ProjectSnapshotV1>;
@@ -578,6 +584,21 @@ export function createServiceClient(options: ServiceClientOptions): ServiceClien
         idempotencyKey,
       );
       return result.toolCall;
+    },
+
+    async reframeClip(projectId, input) {
+      const body = validateRequest(ReframeClipRequestV1Schema, {
+        schemaVersion: CONTRACT_SCHEMA_VERSION,
+        ...input,
+      });
+      const result = await request(
+        "POST",
+        projectPath(projectId, "/reframes"),
+        ProjectSnapshotResponseSchema,
+        body,
+        input.idempotencyKey,
+      );
+      return result.snapshot;
     },
 
     async applyCommand(projectId, envelope) {
