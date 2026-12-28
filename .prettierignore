@@ -1,5 +1,6 @@
 .kiro/
 node_modules/
 dist/
+dist-app/
 coverage/
 package-lock.json

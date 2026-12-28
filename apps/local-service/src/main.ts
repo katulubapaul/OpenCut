@@ -1,5 +1,7 @@
+import { existsSync } from "node:fs";
 import { homedir } from "node:os";
-import { delimiter, join, resolve } from "node:path";
+import { delimiter, dirname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 
 import {
   EducationEditPlanner,
@@ -42,6 +44,19 @@ function parseConcurrency(value: string | undefined): number {
   return concurrency;
 }
 
+/**
+ * The editor's production build: OPENCUT_EDITOR_ROOT, or the build next to this package
+ * in the repository. Null when there is no build, so only the API is served.
+ */
+function editorRoot(): string | null {
+  const configured = process.env.OPENCUT_EDITOR_ROOT;
+  const root =
+    configured !== undefined && configured !== ""
+      ? resolve(configured)
+      : resolve(dirname(fileURLToPath(import.meta.url)), "../../editor-web/dist-app");
+  return existsSync(join(root, "index.html")) ? root : null;
+}
+
 async function main(): Promise<void> {
   const allowedOrigins = (process.env.OPENCUT_ALLOWED_ORIGINS ?? "")
     .split(",")
@@ -55,6 +70,7 @@ async function main(): Promise<void> {
     .filter((root) => root.length > 0)
     .map((root) => resolve(root));
 
+  const editor = editorRoot();
   const media = createMediaProcessAdapters({
     ffprobePath: process.env.OPENCUT_FFPROBE_PATH || undefined,
     ffmpegPath: process.env.OPENCUT_FFMPEG_PATH || undefined,
@@ -62,6 +78,7 @@ async function main(): Promise<void> {
   const { handle: service } = await startProjectService(
     {
       dataRoot: process.env.OPENCUT_DATA_ROOT ?? join(homedir(), ".opencut"),
+      ...(editor === null ? {} : { editorRoot: editor }),
       host: process.env.OPENCUT_HOST ?? "127.0.0.1",
       port: parsePort(process.env.OPENCUT_PORT),
       allowedOrigins,
@@ -126,9 +143,17 @@ async function main(): Promise<void> {
   );
 
   // The token travels in the URL fragment, which browsers never send to servers or proxies.
-  process.stdout.write(
-    `OpenCut is running. Open ${service.origin}/#session=${service.sessionToken}\n`,
-  );
+  if (editor === null) {
+    process.stdout.write(
+      "The editor is not built, so only the API is available. Run `npm run build:app` " +
+        "to build it, or start the development editor and open it with this session:\n" +
+        `  #session=${service.sessionToken}\n`,
+    );
+  } else {
+    process.stdout.write(
+      `OpenCut is running. Open ${service.origin}/#session=${service.sessionToken}\n`,
+    );
+  }
 
   let stopping = false;
   const stop = (signal: NodeJS.Signals): void => {

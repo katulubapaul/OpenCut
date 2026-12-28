@@ -10,21 +10,17 @@ Requirements: Node.js 22 or newer, and FFmpeg with ffprobe (built with libass fo
 
 ```sh
 npm install
-npm run build:deps
-npm run build --workspace=@opencut/local-service
-
-# Terminal 1: the Local Service
-OPENCUT_PORT=4310 OPENCUT_ALLOWED_ORIGINS=http://127.0.0.1:5173 \
-  npm start --workspace=@opencut/local-service
-
-# Terminal 2: the editor
-OPENCUT_PORT=4310 npm run dev --workspace=@opencut/editor-web
+npm run build:app   # builds the editor, the workers and the Local Service
+npm start           # starts the Local Service, which also serves the editor
 ```
 
-The service prints a link of the form `http://127.0.0.1:4310/#session=<token>`. The service
-does not serve the editor itself, so open the same link on the editor's port instead:
-`http://127.0.0.1:5173/#session=<token>`. The editor's development server forwards `/api`
-to the service.
+The service prints a link of the form `http://127.0.0.1:<port>/#session=<token>`. Open it
+as printed. Set `OPENCUT_PORT` for a fixed port.
+
+To work on the editor itself with hot reload, run the service with
+`OPENCUT_PORT=4310 OPENCUT_ALLOWED_ORIGINS=http://127.0.0.1:5173` and, in a second
+terminal, `OPENCUT_PORT=4310 npm run dev --workspace=@opencut/editor-web`. Then open the
+printed link on port 5173 instead.
 
 Environment variables read by the Local Service:
 
@@ -32,7 +28,8 @@ Environment variables read by the Local Service:
 | ------------------------------------- | --------------------------------------------------------------------- |
 | `OPENCUT_DATA_ROOT`                   | Where projects and the database live. Default `~/.opencut`.           |
 | `OPENCUT_HOST`, `OPENCUT_PORT`        | Listening address. Default `127.0.0.1` and a random free port.        |
-| `OPENCUT_ALLOWED_ORIGINS`             | Comma-separated browser origins allowed to call the service.          |
+| `OPENCUT_ALLOWED_ORIGINS`             | Extra browser origins allowed to call the service (development only). |
+| `OPENCUT_EDITOR_ROOT`                 | Folder with a built editor. Default `apps/editor-web/dist-app`.       |
 | `OPENCUT_MEDIA_ROOTS`                 | Folders media may be imported from. Default the home directory.       |
 | `OPENCUT_FFMPEG_PATH`                 | FFmpeg binary. Default: searched on `PATH`.                           |
 | `OPENCUT_FFPROBE_PATH`                | ffprobe binary. Default: searched on `PATH`.                          |
@@ -126,8 +123,6 @@ Platform-specific:
 
 General MVP limits:
 
-- The service does not serve the built editor. The editor runs from its Vite development
-  server, and the printed link has to be opened on the editor's port.
 - No speech-to-text service and no remote AI service are bundled. Only the local placeholder
   transcription provider and the built-in `EducationEditPlanner` are available.
 - Preview plays through media elements. WebCodecs playback is not implemented.

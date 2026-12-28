@@ -14,6 +14,7 @@ import {
   toServiceError,
 } from "./errors.js";
 import { DEFAULT_BODY_LIMIT_BYTES, readJsonBody } from "./request-body.js";
+import { isEditorPath, StaticSite } from "./static-site.js";
 import { defineRoute, HTTP_METHODS, type AnyRoute, type HttpMethod, Router } from "./router.js";
 import {
   allowedHostHeaders,
@@ -78,6 +79,12 @@ export interface LocalServiceOptions {
   readonly shutdownTimeoutMs?: number;
   readonly bodyLimitBytes?: number;
   readonly logger?: LocalServiceLogger;
+  /**
+   * Folder with the editor's production build (index.html and assets). When set, the
+   * service serves the editor at every path outside /api, so its printed link opens the
+   * editor directly.
+   */
+  readonly editorRoot?: string;
 }
 
 export interface LocalServiceHandle {
@@ -201,6 +208,7 @@ export async function startLocalService(options: LocalServiceOptions): Promise<L
     },
   };
 
+  const editorSite = options.editorRoot === undefined ? null : new StaticSite(options.editorRoot);
   const router = new Router<LocalServiceContext>();
   let policy: RequestOriginPolicy = { allowedOrigins: new Set(), allowedHosts: new Set() };
   let selfOrigin = "";
@@ -368,6 +376,30 @@ export async function startLocalService(options: LocalServiceOptions): Promise<L
           SERVICE_ERROR_CODES.methodNotAllowed,
           "The HTTP method is not supported.",
         );
+      }
+
+      // The editor's pages and assets are public: the browser loads them before it has
+      // the session token, which arrives in the URL fragment. Loopback, Host and Origin
+      // checks above still apply.
+      if (
+        editorSite !== null &&
+        (method === "GET" || method === "HEAD") &&
+        isEditorPath(url.pathname)
+      ) {
+        const file = await editorSite.open(url.pathname, headOnly);
+        send(
+          request,
+          response,
+          {
+            status: file.status,
+            body: undefined,
+            headers: file.headers,
+            ...(file.stream === null ? {} : { stream: file.stream }),
+          },
+          corsOrigin,
+          headOnly,
+        );
+        return;
       }
 
       const match = router.match(method === "HEAD" ? "GET" : method, url.pathname);

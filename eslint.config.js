@@ -3,7 +3,7 @@ import tseslint from "typescript-eslint";
 
 export default tseslint.config(
   {
-    ignores: ["**/dist/**", "**/coverage/**", "node_modules/**", ".kiro/**"],
+    ignores: ["**/dist/**", "**/dist-app/**", "**/coverage/**", "node_modules/**", ".kiro/**"],
   },
   eslint.configs.recommended,
   ...tseslint.configs.recommended,
