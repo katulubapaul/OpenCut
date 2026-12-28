@@ -1,10 +1,12 @@
-import type {
-  ClipV1,
-  EditCommandV1,
-  OmittedPlanItemV1,
-  ProjectSnapshotV1,
-  TimeRange,
-  TrackV1,
+import {
+  PlanSuggestionV1Schema,
+  type ClipV1,
+  type EditCommandV1,
+  type OmittedPlanItemV1,
+  type PlanSuggestionV1,
+  type ProjectSnapshotV1,
+  type TimeRange,
+  type TrackV1,
 } from "@opencut/contracts";
 import { validateEditCommand } from "@opencut/timeline-core";
 import { z } from "zod";
@@ -94,6 +96,7 @@ export const PlanDraftSchema = z
     /** Set when the request cannot be done with these operations: an explanation. */
     unsupported: z.string().trim().min(1).max(500).nullable().optional(),
     items: z.array(z.unknown()).max(500),
+    suggestions: z.array(z.unknown()).max(100).optional(),
   })
   .strict();
 
@@ -123,6 +126,7 @@ export interface CompiledItem {
 }
 
 export interface CompiledDraft {
+  readonly suggestions: readonly PlanSuggestionV1[];
   readonly items: readonly CompiledItem[];
   readonly omitted: readonly OmittedPlanItemV1[];
 }
@@ -390,6 +394,17 @@ export function compileDraft(raw: unknown, options: CompileOptions): CompiledDra
       omitted.push({ index, code: error.code, message: error.message });
     }
   });
+  // Suggestions change nothing; unusable ones are dropped, usable ones kept inside the Timeline.
+  const durationUs = options.snapshot.variants[options.snapshot.activeVariantId]?.durationUs ?? 0;
+  const suggestions = (parsed.data.suggestions ?? []).flatMap((raw) => {
+    const suggestion = PlanSuggestionV1Schema.safeParse(raw);
+    return suggestion.success &&
+      suggestion.data.range.endUs <= durationUs &&
+      inSelection(suggestion.data.range, options.context.context.selection)
+      ? [suggestion.data]
+      : [];
+  });
+  if (items.length === 0 && suggestions.length > 0) return { items, omitted, suggestions };
   if (items.length === 0) {
     throw new AiPlanningError(
       omitted.length === 0 ? AI_PLAN_ERROR_CODES.empty : AI_PLAN_ERROR_CODES.invalidOutput,
@@ -398,5 +413,5 @@ export function compileDraft(raw: unknown, options: CompileOptions): CompiledDra
         : "None of the proposed changes could be used, so no plan was made.",
     );
   }
-  return { items, omitted };
+  return { items, omitted, suggestions };
 }
