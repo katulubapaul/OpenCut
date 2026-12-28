@@ -331,6 +331,45 @@ function validateVariantCommand(
       }
       return;
     }
+    case "set_caption_clips": {
+      const track = findTrack(variant, command.trackId);
+      if (track === undefined) {
+        errors.push(`Unknown track ${command.trackId}`);
+        return;
+      }
+      if (track.kind !== "caption") errors.push(`Track ${track.id} is not a caption track`);
+      const otherIds = new Set(
+        variant.tracks
+          .filter((candidate) => candidate.id !== track.id)
+          .flatMap((candidate) => candidate.clips.map((clip) => clip.id)),
+      );
+      const seen = new Set<string>();
+      const sorted = [...command.clips].sort((a, b) => a.timelineStartUs - b.timelineStartUs);
+      let previousEndUs = 0;
+      for (const clip of sorted) {
+        if (seen.has(clip.id) || otherIds.has(clip.id)) {
+          errors.push(`Clip id ${clip.id} is not unique in variant ${variant.id}`);
+        }
+        seen.add(clip.id);
+        if (clip.generatedContent?.type !== "caption" || clip.assetId !== null) {
+          errors.push(`Clip ${clip.id} is not a generated caption`);
+        }
+        const endUs = safeEnd(clip.timelineStartUs, clip.timelineDurationUs);
+        if (endUs === null || endUs > variant.durationUs) {
+          errors.push(`Caption ${clip.id} ends after variant ${variant.id}`);
+        }
+        if (clip.timelineStartUs < previousEndUs) {
+          errors.push(`Caption ${clip.id} overlaps the caption before it`);
+        }
+        previousEndUs = endUs ?? previousEndUs;
+      }
+      return;
+    }
+    case "add_track":
+      if (findTrack(variant, command.track.id) !== undefined) {
+        errors.push(`Track id ${command.track.id} already exists in variant ${variant.id}`);
+      }
+      return;
     case "set_aspect_ratio":
       return;
   }
@@ -498,6 +537,12 @@ export function reduceEditCommand(
       }
       break;
     }
+    case "set_caption_clips":
+      mutableTrack(variant, command.trackId).clips = structuredClone(command.clips);
+      break;
+    case "add_track":
+      variant.tracks.push({ ...structuredClone(command.track), clips: [] });
+      break;
     case "set_aspect_ratio":
       variant.aspectRatio = command.aspectRatio;
       variant.safeZonePreset = command.aspectRatio === "16:9" ? "youtube" : "tiktok";

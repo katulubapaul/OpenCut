@@ -140,6 +140,16 @@ export function createPreviewInvalidations(
         ),
       ];
     }
+    case "set_caption_clips": {
+      const track = findTrack(snapshot, command.variantId, command.trackId);
+      const ends = [...(track?.clips ?? []), ...command.clips].map((clip) => clipEnd(clip));
+      return [
+        fullInvalidation(command.variantId, Math.max(0, ...ends), ["captions"], command.type),
+      ];
+    }
+    case "add_track":
+      // An empty Track changes nothing that Preview shows.
+      return [];
     case "set_aspect_ratio":
       return [
         fullInvalidation(
