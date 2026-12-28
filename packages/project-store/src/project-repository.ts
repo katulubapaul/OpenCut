@@ -17,12 +17,7 @@ import type { SnapshotKind } from "./snapshot-file.js";
  * ProxyDescriptor | null }`.
  */
 export type ProjectOperation =
-  | "create"
-  | "command"
-  | "undo"
-  | "redo"
-  | "import_assets"
-  | "update_asset_proxy";
+  "create" | "command" | "undo" | "redo" | "import_assets" | "update_asset_proxy";
 
 export interface ProjectSummaryRecord {
   readonly projectId: string;

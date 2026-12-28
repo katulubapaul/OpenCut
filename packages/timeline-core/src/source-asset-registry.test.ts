@@ -207,8 +207,8 @@ describe("updateSourceAssetProxy", () => {
     expect(codeOf(() => updateSourceAssetProxy(registered, "missing", proxy))).toBe(
       DOMAIN_ERROR_CODES.assetNotFound,
     );
-    expect(
-      codeOf(() => updateSourceAssetProxy(registered, "a", { ...proxy, width: 0 })),
-    ).toBe(DOMAIN_ERROR_CODES.invalidEditCommand);
+    expect(codeOf(() => updateSourceAssetProxy(registered, "a", { ...proxy, width: 0 }))).toBe(
+      DOMAIN_ERROR_CODES.invalidEditCommand,
+    );
   });
 });

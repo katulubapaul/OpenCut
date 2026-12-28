@@ -28,7 +28,13 @@ export const MediaJobOperationSchema = z.enum([
   "transcription",
 ]);
 
-export const MediaJobStatusSchema = z.enum(["queued", "running", "completed", "failed", "cancelled"]);
+export const MediaJobStatusSchema = z.enum([
+  "queued",
+  "running",
+  "completed",
+  "failed",
+  "cancelled",
+]);
 
 /**
  * A file produced by a completed media job: Proxy Media, a thumbnail, a waveform peaks

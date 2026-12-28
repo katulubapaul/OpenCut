@@ -89,14 +89,17 @@ describe("migration 5", () => {
     expect(() => jobs.insert(queued("job-2"))).toThrow();
     jobs.insert(queued("job-3", { operation: "thumbnail" }));
     expect(() => jobs.insert(queued("job-4", { operation: "transcription" as never }))).toThrow();
-    expect(() =>
-      jobs.insert(queued("job-5", { assetId: "asset-2", status: "failed" })),
-    ).toThrow();
+    expect(() => jobs.insert(queued("job-5", { assetId: "asset-2", status: "failed" }))).toThrow();
     expect(() =>
       jobs.insert(queued("job-6", { assetId: "asset-2", status: "completed" })),
     ).toThrow();
 
-    const failed = { ...queued("job-1"), status: "failed" as const, errorCode: "X", errorMessage: "m" };
+    const failed = {
+      ...queued("job-1"),
+      status: "failed" as const,
+      errorCode: "X",
+      errorMessage: "m",
+    };
     expect(jobs.update(failed, "queued")).toBe(true);
     // Compare-and-set: the stored status is no longer queued.
     expect(jobs.update({ ...failed, status: "cancelled" }, "queued")).toBe(false);

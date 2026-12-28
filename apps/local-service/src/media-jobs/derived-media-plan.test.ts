@@ -92,9 +92,9 @@ describe("proxy rule", () => {
       "thumbnail",
       "waveform",
     ]);
-    expect(automaticDerivedMedia(video(1280, 720, { audio: false })).map((j) => j.operation)).toEqual(
-      ["thumbnail"],
-    );
+    expect(
+      automaticDerivedMedia(video(1280, 720, { audio: false })).map((j) => j.operation),
+    ).toEqual(["thumbnail"]);
     expect(derivedMediaSettings(video(1920, 1080), "thumbnail")).toEqual({
       operation: "thumbnail",
       atUs: 1_000_000,

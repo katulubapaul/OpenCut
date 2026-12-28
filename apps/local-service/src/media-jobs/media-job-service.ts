@@ -155,9 +155,7 @@ function isQueueOperation(operation: MediaJobOperation): operation is MediaJobOp
 
 /** A file-name-safe token for an ID. Server-generated IDs pass through unchanged. */
 function fileToken(id: string): string {
-  return SAFE_FILE_TOKEN.test(id)
-    ? id
-    : createHash("sha256").update(id).digest("hex").slice(0, 32);
+  return SAFE_FILE_TOKEN.test(id) ? id : createHash("sha256").update(id).digest("hex").slice(0, 32);
 }
 
 function positiveInteger(value: number | undefined, fallback: number, name: string): number {
@@ -492,10 +490,13 @@ export class MediaJobService {
       this.#startJob(record);
     }
     if (Number.isFinite(nextDueMs)) {
-      this.#retryTimer = this.#timers.setTimeout(() => {
-        this.#retryTimer = null;
-        this.#pump();
-      }, Math.max(0, nextDueMs - nowMs));
+      this.#retryTimer = this.#timers.setTimeout(
+        () => {
+          this.#retryTimer = null;
+          this.#pump();
+        },
+        Math.max(0, nextDueMs - nowMs),
+      );
     }
   }
 
@@ -958,7 +959,11 @@ export class MediaJobService {
   }
 
   #workDirectory(directories: ProjectDirectoryPaths, jobId: string, attempt: number): string {
-    return join(directories.temporaryRoot, WORK_DIRECTORY_NAME, `${fileToken(jobId)}-${String(attempt)}`);
+    return join(
+      directories.temporaryRoot,
+      WORK_DIRECTORY_NAME,
+      `${fileToken(jobId)}-${String(attempt)}`,
+    );
   }
 
   async #removeWorkDirectory(record: MediaJobRecord, attempt: number): Promise<void> {
@@ -975,7 +980,11 @@ export class MediaJobService {
 
   #assertProject(projectId: string): void {
     if (!this.#projects.projectExists(projectId)) {
-      throw new ServiceError(404, SERVICE_ERROR_CODES.projectNotFound, "The project does not exist.");
+      throw new ServiceError(
+        404,
+        SERVICE_ERROR_CODES.projectNotFound,
+        "The project does not exist.",
+      );
     }
   }
 

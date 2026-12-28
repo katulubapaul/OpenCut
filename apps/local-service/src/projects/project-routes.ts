@@ -113,9 +113,13 @@ export function projectRoutes(service: ProjectService): LocalServiceRoute[] {
     defineRoute<LocalServiceContext>({
       method: "GET",
       path: "/api/projects/:projectId",
-      handler: ({ params }) => ({
+      handler: async ({ params }) => ({
         status: 200,
-        body: { snapshot: service.loadProject(requireParam(params, "projectId")) },
+        body: {
+          snapshot: await service.loadProjectWithSourceAvailability(
+            requireParam(params, "projectId"),
+          ),
+        },
       }),
     }),
 

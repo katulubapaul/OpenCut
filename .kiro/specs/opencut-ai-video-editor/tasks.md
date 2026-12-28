@@ -59,112 +59,112 @@ Implement the focused OpenCut MVP as a local-first TypeScript workspace. Build t
 - [x] 4.1 Implement Source Asset import, fingerprinting, FFprobe inspection, supported-format validation, immutable source registration, and actionable rejection diagnostics.
   - _Requirements: 1.2, 1.3, 1.4_
 
-- [-] 4.2 Implement the persistent media job queue and isolated worker process for proxies, thumbnails, waveforms, audio extraction, progress, cancellation, and retry.
+- [x] 4.2 Implement the persistent media job queue and isolated worker process for proxies, thumbnails, waveforms, audio extraction, progress, cancellation, and retry.
   - _Requirements: 1.5, 7.3_
 
 - [x] 4.3 Implement secure FFmpeg and FFprobe process adapters that use argument arrays, minimal environments, bounded paths, cancellation, and redacted diagnostics.
   - _Requirements: 1.4, 1.5, 8.4, 8.6_
 
-- [~] 4.4 Add integration tests for supported, unsupported, corrupt, and missing media; source-byte preservation; proxy fallback; worker failure; and path-boundary rejection.
+- [ ] 4.4 Add integration tests for supported, unsupported, corrupt, and missing media; source-byte preservation; proxy fallback; worker failure; and path-boundary rejection.
   - _Requirements: 1.2, 1.3, 1.4, 1.5, 7.4_
 
 ### 5. Build Timeline Editing and Preview
 
-- [~] 5.1 Build the media bin and multitrack Timeline UI with add, select, drag, trim, split, move, duplicate, delete, zoom, scroll, snapping, and playhead controls.
+- [ ] 5.1 Build the media bin and multitrack Timeline UI with add, select, drag, trim, split, move, duplicate, delete, zoom, scroll, snapping, and playhead controls.
   - _Requirements: 2.1, 2.2, 2.3_
 
-- [~] 5.2 Implement the Preview Engine with WebCodecs capability detection, browser-media fallback, worker-based decode scheduling, ordered canvas composition, audio-clock synchronization, and Caption rendering.
+- [ ] 5.2 Implement the Preview Engine with WebCodecs capability detection, browser-media fallback, worker-based decode scheduling, ordered canvas composition, audio-clock synchronization, and Caption rendering.
   - _Requirements: 2.3, 2.6, 7.1, 7.2_
 
-- [~] 5.3 Connect optimistic reversible commands, authoritative revision reconciliation, undo and redo controls, keyboard commands, and visible unavailable-asset markers.
+- [ ] 5.3 Connect optimistic reversible commands, authoritative revision reconciliation, undo and redo controls, keyboard commands, and visible unavailable-asset markers.
   - _Requirements: 2.4, 2.5, 2.6, 7.4, 10.4_
 
-- [~] 5.4 Add Preview integration tests for playhead start, Track ordering, audio/video/Caption timing tolerance, invalidation, quality fallback, dropped-frame reporting, and missing assets.
+- [ ] 5.4 Add Preview integration tests for playhead start, Track ordering, audio/video/Caption timing tolerance, invalidation, quality fallback, dropped-frame reporting, and missing assets.
   - _Requirements: 2.3, 2.6, 7.1, 7.2, 7.3, 7.4_
 
 ### 6. Implement Transcripts and Captions
 
-- [~] 6.1 Implement transcription provider interfaces, minimum-context consent records, audio extraction requests, normalized word timing, partial-result storage, and failed-range diagnostics.
+- [ ] 6.1 Implement transcription provider interfaces, minimum-context consent records, audio extraction requests, normalized word timing, partial-result storage, and failed-range diagnostics.
   - _Requirements: 3.1, 3.6, 10.1, 10.2_
 
-- [~] 6.2 Build the Transcript panel with synchronized selection, playhead navigation, range-removal proposals, approval, ripple removal, and gap closure.
+- [ ] 6.2 Build the Transcript panel with synchronized selection, playhead navigation, range-removal proposals, approval, ripple removal, and gap closure.
   - _Requirements: 3.2, 3.3, 10.4_
 
-- [~] 6.3 Implement Caption generation, grouping rules, Caption Tracks, independent text and timing edits, style controls, Preview invalidation, and Transcript preservation.
+- [ ] 6.3 Implement Caption generation, grouping rules, Caption Tracks, independent text and timing edits, style controls, Preview invalidation, and Transcript preservation.
   - _Requirements: 3.4, 3.5, 10.4_
 
-- [~] 6.4 Write and run the PBT for Design Property 3, Transcript Range Mapping and Ripple Removal.
+- [ ] 6.4 Write and run the PBT for Design Property 3, Transcript Range Mapping and Ripple Removal.
   - _Requirements: 3.2, 3.3_
 
-- [~] 6.5 Write and run the PBT for Design Property 4, Caption Timing Is Contained by Transcript Timing.
+- [ ] 6.5 Write and run the PBT for Design Property 4, Caption Timing Is Contained by Transcript Timing.
   - _Requirements: 3.4_
 
 ### 7. Implement the AI Editing Agent
 
-- [~] 7.1 Implement provider-neutral AI interfaces, first-transfer disclosure, context minimization, structured Edit Plan parsing, schema validation, semantic validation, and unsupported-request errors.
+- [ ] 7.1 Implement provider-neutral AI interfaces, first-transfer disclosure, context minimization, structured Edit Plan parsing, schema validation, semantic validation, and unsupported-request errors.
   - _Requirements: 4.1, 4.2, 4.7, 10.1, 10.2_
 
-- [~] 7.2 Implement Education Edit proposal builders for silence and filler removal, jump cuts, chapter markers, title cards, Caption styling, emphasis overlays, and B-roll search suggestions.
+- [ ] 7.2 Implement Education Edit proposal builders for silence and filler removal, jump cuts, chapter markers, title cards, Caption styling, emphasis overlays, and B-roll search suggestions.
   - _Requirements: 4.1, 4.2_
 
-- [~] 7.3 Build the Edit Plan drawer with affected ranges, reasons, per-item approve and reject actions, stale-revision handling, status feedback, and application through the normal command pipeline.
+- [ ] 7.3 Build the Edit Plan drawer with affected ranges, reasons, per-item approve and reject actions, stale-revision handling, status feedback, and application through the normal command pipeline.
   - _Requirements: 4.2, 4.3, 4.4, 4.5, 4.6, 10.6_
 
-- [~] 7.4 Write and run the PBT for Design Property 5, AI Decisions Apply Exactly the Approved Subset.
+- [ ] 7.4 Write and run the PBT for Design Property 5, AI Decisions Apply Exactly the Approved Subset.
   - _Requirements: 4.3, 4.4, 4.5, 4.6_
 
-- [~] 7.5 Write and run the PBT for Design Property 6, AI Mutations Are Plan-Gated and Explainable.
+- [ ] 7.5 Write and run the PBT for Design Property 6, AI Mutations Are Plan-Gated and Explainable.
   - _Requirements: 4.1, 4.2_
 
 ### 8. Add MCP Connectivity and Approval Controls
 
-- [~] 8.1 Implement the MCP Server Registry with local stdio and remote HTTPS transports, project-scoped consent, operating-system secret references, connection lifecycle, and tool discovery.
+- [ ] 8.1 Implement the MCP Server Registry with local stdio and remote HTTPS transports, project-scoped consent, operating-system secret references, connection lifecycle, and tool discovery.
   - _Requirements: 5.1, 5.2, 5.8_
 
-- [~] 8.2 Build MCP Server settings and activity UI for consent, discovered tool names and purposes, enablement, revocation, proposed inputs, risk, decisions, and current status.
+- [ ] 8.2 Build MCP Server settings and activity UI for consent, discovered tool names and purposes, enablement, revocation, proposed inputs, risk, decisions, and current status.
   - _Requirements: 5.1, 5.2, 5.3, 10.3, 10.6_
 
-- [~] 8.3 Implement Tool Call risk classification, state transitions, Sensitive Tool Call Approval Gates, exact-input execution, timeout handling, cancellation, revocation, dependency blocking, and recursive redaction.
+- [ ] 8.3 Implement Tool Call risk classification, state transitions, Sensitive Tool Call Approval Gates, exact-input execution, timeout handling, cancellation, revocation, dependency blocking, and recursive redaction.
   - _Requirements: 5.3, 5.4, 5.5, 5.6, 5.7, 5.8, 10.3_
 
-- [~] 8.4 Write and run the PBT for Design Property 7, MCP Invocation Matches Authorization.
+- [ ] 8.4 Write and run the PBT for Design Property 7, MCP Invocation Matches Authorization.
   - _Requirements: 5.3, 5.4, 5.5, 5.6_
 
-- [~] 8.5 Write and run the PBT for Design Property 8, MCP Failure Is Atomic.
+- [ ] 8.5 Write and run the PBT for Design Property 8, MCP Failure Is Atomic.
   - _Requirements: 5.7_
 
-- [~] 8.6 Write and run the PBT for Design Property 9, Credentials Never Enter Disclosable Records.
+- [ ] 8.6 Write and run the PBT for Design Property 9, Credentials Never Enter Disclosable Records.
   - _Requirements: 5.8_
 
-- [~] 8.7 Write and run the PBT for Design Property 11, External Transfer Requires Current Authorization.
+- [ ] 8.7 Write and run the PBT for Design Property 11, External Transfer Requires Current Authorization.
   - _Requirements: 10.1, 10.3_
 
-- [~] 8.8 Checkpoint: run AI and MCP unit, property, integration, redaction, timeout, denial, revocation, and stale-plan tests with fake providers and fake MCP Servers.
+- [ ] 8.8 Checkpoint: run AI and MCP unit, property, integration, redaction, timeout, denial, revocation, and stale-plan tests with fake providers and fake MCP Servers.
   - _Requirements: 4.1, 4.3, 4.4, 4.5, 5.1, 5.4, 5.5, 5.6, 5.7, 5.8, 10.1, 10.2, 10.3_
 
 ### 9. Add YouTube and TikTok Layout Variants
 
-- [~] 9.1 Implement editable 16:9 and 9:16 Timeline variants, aspect-ratio canvas changes, structural sharing, and horizontal and vertical Layout Templates.
+- [ ] 9.1 Implement editable 16:9 and 9:16 Timeline variants, aspect-ratio canvas changes, structural sharing, and horizontal and vertical Layout Templates.
   - _Requirements: 6.1, 6.2, 6.3_
 
-- [~] 9.2 Add YouTube and TikTok Safe Zone overlays, subject designation, automatic-reframing integration, and flagged Timeline ranges when subject tracking fails.
+- [ ] 9.2 Add YouTube and TikTok Safe Zone overlays, subject designation, automatic-reframing integration, and flagged Timeline ranges when subject tracking fails.
   - _Requirements: 6.4, 6.5, 6.6_
 
-- [~] 9.3 Write and run the PBT for Design Property 10, Aspect-Ratio Conversion Preserves Timing and Origin.
+- [ ] 9.3 Write and run the PBT for Design Property 10, Aspect-Ratio Conversion Preserves Timing and Origin.
   - _Requirements: 6.1, 6.3_
 
 ### 10. Implement Render Jobs and Platform Exports
 
-- [~] 10.1 Implement normalized render-graph compilation for source ranges, trims, transforms, overlays, Captions, audio mixing, and encoding with cycle, asset, dimension, and path validation.
+- [ ] 10.1 Implement normalized render-graph compilation for source ranges, trims, transforms, overlays, Captions, audio mixing, and encoding with cycle, asset, dimension, and path validation.
   - _Requirements: 2.3, 3.5, 6.2, 8.2_
 
-- [~] 10.2 Implement the isolated Render Worker, persistent Render Job queue, pinned Project revisions, progress events, cancellation escalation, temporary-output cleanup, and output probing.
+- [ ] 10.2 Implement the isolated Render Worker, persistent Render Job queue, pinned Project revisions, progress events, cancellation escalation, temporary-output cleanup, and output probing.
   - _Requirements: 8.2, 8.3, 8.4, 8.5, 8.6_
 
-- [~] 10.3 Build the export panel and YouTube and TikTok MP4 presets with displayed dimensions, Aspect Ratio, frame rate, format, destination, progress, completion, and actionable failure states.
+- [ ] 10.3 Build the export panel and YouTube and TikTok MP4 presets with displayed dimensions, Aspect Ratio, frame rate, format, destination, progress, completion, and actionable failure states.
   - _Requirements: 8.1, 8.3, 8.5, 8.6, 8.7, 8.8, 10.4_
 
-- [~] 10.4 Add golden-frame, synchronization, cancellation-race, worker-crash, disk-full, missing-asset, and output-probe tests for both platform presets.
+- [ ] 10.4 Add golden-frame, synchronization, cancellation-race, worker-crash, disk-full, missing-asset, and output-probe tests for both platform presets.
   - _Requirements: 7.2, 8.4, 8.5, 8.6, 8.7, 8.8_
 
 ### 11. Complete Autosave and Recovery
@@ -175,29 +175,29 @@ Implement the focused OpenCut MVP as a local-first TypeScript workspace. Build t
 - [x] 11.2 Implement clean-shutdown markers, unexpected-session detection, newest-valid-snapshot selection, corrupt-snapshot fallback, command replay, and recovery messaging.
   - _Requirements: 9.3, 9.4_
 
-- [-] 11.3 Add fake-clock, interrupted-write, corrupt-snapshot, interrupted-migration, command-replay, and explicit-save integration tests.
+- [x] 11.3 Add fake-clock, interrupted-write, corrupt-snapshot, interrupted-migration, command-replay, and explicit-save integration tests.
   - _Requirements: 9.1, 9.2, 9.3, 9.4_
 
 ### 12. Finish Accessibility and Operation Feedback
 
-- [~] 12.1 Add visible and assistive status mappings for AI plans, Tool Calls, media jobs, autosave, and Render Jobs; add semantic labels, focus management, and keyboard access for every core workflow.
+- [ ] 12.1 Add visible and assistive status mappings for AI plans, Tool Calls, media jobs, autosave, and Render Jobs; add semantic labels, focus management, and keyboard access for every core workflow.
   - _Requirements: 8.3, 9.2, 10.4, 10.5, 10.6_
 
-- [~] 12.2 Write and run the PBT for Design Property 12, Operation Status Mapping Is Total.
+- [ ] 12.2 Write and run the PBT for Design Property 12, Operation Status Mapping Is Total.
   - _Requirements: 10.6_
 
-- [~] 12.3 Add automated accessibility scans and keyboard-only browser tests for Timeline, Preview, Transcript, Caption, approval, save, recovery, and export workflows.
+- [ ] 12.3 Add automated accessibility scans and keyboard-only browser tests for Timeline, Preview, Transcript, Caption, approval, save, recovery, and export workflows.
   - _Requirements: 10.4, 10.5, 10.6_
 
 ### 13. Integrate and Verify the Focused MVP
 
-- [~] 13.1 Implement the end-to-end fixture workflow covering import, proxy creation, Timeline edits, transcription, Caption edits, selective AI approval, an approved MCP lookup, variant creation, save and reopen, and both exports.
+- [ ] 13.1 Implement the end-to-end fixture workflow covering import, proxy creation, Timeline edits, transcription, Caption edits, selective AI approval, an approved MCP lookup, variant creation, save and reopen, and both exports.
   - _Requirements: 1.2, 1.5, 2.2, 3.1, 3.4, 4.4, 5.6, 6.3, 8.7, 8.8, 9.2_
 
-- [~] 13.2 Add security regression tests for loopback binding, session and origin checks, path traversal, shell-character filenames, malicious AI output, malicious MCP metadata and results, secret reflection, denied transfer, and post-revocation calls.
+- [ ] 13.2 Add security regression tests for loopback binding, session and origin checks, path traversal, shell-character filenames, malicious AI output, malicious MCP metadata and results, secret reflection, denied transfer, and post-revocation calls.
   - _Requirements: 1.3, 4.7, 5.5, 5.8, 10.1, 10.2, 10.3_
 
-- [~] 13.3 Final checkpoint: run formatting, linting, type checks, migrations from a clean database, all unit and property tests, worker and browser integration tests, accessibility checks, and YouTube and TikTok smoke renders; record any platform-specific limitations.
+- [ ] 13.3 Final checkpoint: run formatting, linting, type checks, migrations from a clean database, all unit and property tests, worker and browser integration tests, accessibility checks, and YouTube and TikTok smoke renders; record any platform-specific limitations.
   - _Requirements: 1.1, 1.2, 1.3, 1.4, 1.5, 2.1, 2.2, 2.3, 2.4, 2.5, 2.6, 3.1, 3.2, 3.3, 3.4, 3.5, 3.6, 4.1, 4.2, 4.3, 4.4, 4.5, 4.6, 4.7, 5.1, 5.2, 5.3, 5.4, 5.5, 5.6, 5.7, 5.8, 6.1, 6.2, 6.3, 6.4, 6.5, 6.6, 7.1, 7.2, 7.3, 7.4, 8.1, 8.2, 8.3, 8.4, 8.5, 8.6, 8.7, 8.8, 9.1, 9.2, 9.3, 9.4, 10.1, 10.2, 10.3, 10.4, 10.5, 10.6_
 
 ## Notes

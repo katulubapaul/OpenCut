@@ -27,7 +27,11 @@ import { createFakeSpawn } from "../../../../packages/media-process/src/testing/
 import { FakeClock } from "../../../../packages/test-fixtures/src/fake-clock.js";
 import { OutboxPublisher } from "../projects/event-publisher.js";
 import { ProjectService } from "../projects/project-service.js";
-import { MEDIA_JOB_ERROR_CODES, MediaJobService, type MediaJobServiceOptions } from "./media-job-service.js";
+import {
+  MEDIA_JOB_ERROR_CODES,
+  MediaJobService,
+  type MediaJobServiceOptions,
+} from "./media-job-service.js";
 
 const START_MS = Date.parse("2024-01-01T00:00:00.000Z");
 
@@ -314,9 +318,11 @@ describe("queueing and running", () => {
       assetId,
       proxy: after.assets[assetId]?.proxy,
     });
-    expect(jobEvents(project.projectId).filter((job) => job.id === proxyJob?.id).at(-1)).toEqual(
-      proxyJob,
-    );
+    expect(
+      jobEvents(project.projectId)
+        .filter((job) => job.id === proxyJob?.id)
+        .at(-1),
+    ).toEqual(proxyJob);
   });
 
   it("persists throttled progress: at most one update per interval unless the phase changes", async () => {
@@ -388,7 +394,11 @@ describe("retry and failure", () => {
     await settle();
 
     proxy = jobList(project.projectId)[0];
-    expect(proxy).toMatchObject({ status: "failed", attempt: 3, errorCode: "MEDIA_WORKER_CRASHED" });
+    expect(proxy).toMatchObject({
+      status: "failed",
+      attempt: 3,
+      errorCode: "MEDIA_WORKER_CRASHED",
+    });
     const asset = projects.loadProject(project.projectId).assets[assetId];
     expect(asset?.proxy).toMatchObject({ status: "failed", width: 1280, height: 720 });
     expect({ ...asset, proxy: null }).toEqual(project.assets[assetId]);
@@ -464,10 +474,11 @@ describe("cancellation", () => {
     run.fail(MEDIA_PROCESS_ERROR_CODES.nonZeroExit);
     await settle();
 
-    expect(jobList(project.projectId).slice(0, 2).map((job) => job.status)).toEqual([
-      "cancelled",
-      "cancelled",
-    ]);
+    expect(
+      jobList(project.projectId)
+        .slice(0, 2)
+        .map((job) => job.status),
+    ).toEqual(["cancelled", "cancelled"]);
     expect(existsSync(run.job.workDirectory)).toBe(false);
     expect(projects.loadProject(project.projectId).revision).toBe(project.revision);
     expect(launcher.runs.map((r) => r.job.settings.operation)).toEqual(["proxy", "waveform"]);
@@ -479,9 +490,9 @@ describe("cancellation", () => {
     expect(() => service.cancel(project.projectId, waveform?.id ?? "", action("c-4"))).toThrow(
       expect.objectContaining({ code: MEDIA_JOB_ERROR_CODES.notCancellable }),
     );
-    expect(() =>
-      service.cancel(project.projectId, waveform?.id ?? "", action("c-1")),
-    ).toThrow(expect.objectContaining({ code: "IDEMPOTENCY_KEY_CONFLICT" }));
+    expect(() => service.cancel(project.projectId, waveform?.id ?? "", action("c-1"))).toThrow(
+      expect.objectContaining({ code: "IDEMPOTENCY_KEY_CONFLICT" }),
+    );
   });
 });
 

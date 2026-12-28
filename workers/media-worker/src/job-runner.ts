@@ -41,10 +41,7 @@ function pathRejected(message: string): MediaProcessError {
 }
 
 function cancelled(): MediaProcessError {
-  return new MediaProcessError(
-    MEDIA_PROCESS_ERROR_CODES.cancelled,
-    "The media job was cancelled.",
-  );
+  return new MediaProcessError(MEDIA_PROCESS_ERROR_CODES.cancelled, "The media job was cancelled.");
 }
 
 function throwIfCancelled(signal: AbortSignal | undefined): void {
@@ -270,7 +267,12 @@ export async function runMediaJob(
           };
         case "audio_extraction":
           await run(audioExtractionOptions(settings), [], "extracting", 100);
-          return { mimeType: "audio/wav", width: null, height: null, durationUs: job.sourceDurationUs };
+          return {
+            mimeType: "audio/wav",
+            width: null,
+            height: null,
+            durationUs: job.sourceDurationUs,
+          };
         case "waveform": {
           const rawPath = join(workDirectory, "samples.partial.raw");
           await media.ffmpeg({

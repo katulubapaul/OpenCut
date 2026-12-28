@@ -1,4 +1,8 @@
-import { IdSchema, MediaJobActionRequestV1Schema, type MediaJobActionRequestV1 } from "@opencut/contracts";
+import {
+  IdSchema,
+  MediaJobActionRequestV1Schema,
+  type MediaJobActionRequestV1,
+} from "@opencut/contracts";
 
 import { SERVICE_ERROR_CODES, ServiceError } from "../errors.js";
 import {

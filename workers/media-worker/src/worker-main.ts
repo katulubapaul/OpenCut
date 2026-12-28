@@ -4,7 +4,11 @@
  * If the service disappears (the IPC channel closes), the job is cancelled so FFmpeg is
  * stopped and partial outputs are removed.
  */
-import { createMediaProcessAdapters, isMediaProcessError, MEDIA_PROCESS_ERROR_CODES } from "@opencut/media-process";
+import {
+  createMediaProcessAdapters,
+  isMediaProcessError,
+  MEDIA_PROCESS_ERROR_CODES,
+} from "@opencut/media-process";
 
 import { toMediaWorkerError } from "./errors.js";
 import { runMediaJob } from "./job-runner.js";

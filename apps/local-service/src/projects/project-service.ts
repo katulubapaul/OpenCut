@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from "node:crypto";
-import { rm } from "node:fs/promises";
+import { rm, stat } from "node:fs/promises";
 import { isAbsolute } from "node:path";
+import { fileURLToPath } from "node:url";
 
 import {
   CONTRACT_SCHEMA_VERSION,
@@ -128,6 +129,15 @@ const DEFAULT_TRACKS: readonly Pick<TrackV1, "id" | "kind" | "order" | "rippleEn
 
 type MutationWork<TBody> = () => { status: number; body: TBody };
 
+/** True when a Source Asset's `file:` URI names an existing regular file. */
+async function sourceFileExists(sourceUri: string): Promise<boolean> {
+  try {
+    return (await stat(fileURLToPath(sourceUri))).isFile();
+  } catch {
+    return false;
+  }
+}
+
 function projectScope(projectId: string): string {
   return `project:${projectId}`;
 }
@@ -217,6 +227,35 @@ export class ProjectService {
 
   public loadProject(projectId: string): ProjectSnapshotV1 {
     return this.#readHead(projectId);
+  }
+
+  /**
+   * Loads a Project for the editor and reports whether each Source Asset's file is
+   * present now (Requirement 7.4). An asset whose file no longer exists, or is no longer
+   * a regular file, is returned as `missing`; one whose file is back is `available`.
+   * Clips that reference a missing asset are returned unchanged, so the editor can mark
+   * them while the rest of the Project loads. The check is not persisted: it creates no
+   * revision and the stored asset record is untouched. `unsupported` assets are
+   * returned as stored.
+   */
+  public async loadProjectWithSourceAvailability(projectId: string): Promise<ProjectSnapshotV1> {
+    const snapshot = this.#readHead(projectId);
+    const entries = await Promise.all(
+      Object.entries(snapshot.assets).map(async ([assetId, asset]) => {
+        if (asset.availability === "unsupported") return [assetId, asset] as const;
+        const availability: SourceAssetV1["availability"] = (await sourceFileExists(
+          asset.sourceUri,
+        ))
+          ? "available"
+          : "missing";
+        return [
+          assetId,
+          availability === asset.availability ? asset : { ...asset, availability },
+        ] as const;
+      }),
+    );
+    if (entries.every(([assetId, asset]) => snapshot.assets[assetId] === asset)) return snapshot;
+    return { ...snapshot, assets: Object.fromEntries(entries) };
   }
 
   public async createProject(

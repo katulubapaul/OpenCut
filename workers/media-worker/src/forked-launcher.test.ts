@@ -44,7 +44,13 @@ function jobSpec(): MediaWorkerJob {
     },
     mediaRoots: [join(workspace, "media")],
     sourceDurationUs: 2_000_000,
-    settings: { operation: "proxy", width: 640, height: 360, maxFrameRate: null, includeAudio: false },
+    settings: {
+      operation: "proxy",
+      width: 640,
+      height: 360,
+      maxFrameRate: null,
+      includeAudio: false,
+    },
     timeoutMs: 60_000,
   });
 }
@@ -83,9 +89,10 @@ describe("createForkedMediaWorkerLauncher", () => {
   it("reports a worker that exits without a result as crashed", async () => {
     const entryPath = await script("  process.exit(3);");
 
-    const outcome = await createForkedMediaWorkerLauncher({ entryPath })
-      .launch(jobSpec(), () => undefined)
-      .outcome;
+    const outcome = await createForkedMediaWorkerLauncher({ entryPath }).launch(
+      jobSpec(),
+      () => undefined,
+    ).outcome;
 
     expect(outcome).toEqual({
       status: "failed",
@@ -102,9 +109,10 @@ describe("createForkedMediaWorkerLauncher", () => {
       '  process.send({ type: "completed", jobId: "another-job", output: {} });\n  setInterval(() => {}, 1000);',
     );
 
-    const outcome = await createForkedMediaWorkerLauncher({ entryPath })
-      .launch(jobSpec(), () => undefined)
-      .outcome;
+    const outcome = await createForkedMediaWorkerLauncher({ entryPath }).launch(
+      jobSpec(),
+      () => undefined,
+    ).outcome;
 
     expect(outcome).toMatchObject({
       status: "failed",
@@ -133,9 +141,7 @@ describe("createForkedMediaWorkerLauncher", () => {
       // The test imports the TypeScript source, so point at the compiled entry explicitly.
       entryPath: fileURLToPath(new URL("../dist/worker-main.js", import.meta.url)),
       environment: { PATH: join(workspace, "empty-path"), SYSTEMROOT: process.env.SYSTEMROOT },
-    })
-      .launch(spec, () => undefined)
-      .outcome;
+    }).launch(spec, () => undefined).outcome;
 
     expect(outcome).toMatchObject({
       status: "failed",

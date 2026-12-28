@@ -1,5 +1,14 @@
 import { existsSync } from "node:fs";
-import { chmod, mkdir, mkdtemp, readdir, readFile, realpath, rm, writeFile } from "node:fs/promises";
+import {
+  chmod,
+  mkdir,
+  mkdtemp,
+  readdir,
+  readFile,
+  realpath,
+  rm,
+  writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -156,7 +165,10 @@ async function listJobs(service: LocalServiceHandle, projectId: string): Promise
 async function untilFinished(service: LocalServiceHandle, projectId: string) {
   for (let attempt = 0; attempt < 250; attempt += 1) {
     const jobs = await listJobs(service, projectId);
-    if (jobs.length > 0 && jobs.every((job) => ["completed", "failed", "cancelled"].includes(job.status))) {
+    if (
+      jobs.length > 0 &&
+      jobs.every((job) => ["completed", "failed", "cancelled"].includes(job.status))
+    ) {
       return jobs;
     }
     await new Promise((resolve) => setTimeout(resolve, 20));

@@ -72,7 +72,13 @@ function logEntry(
 
 describe("replaying update_asset_proxy", () => {
   it("restores the recorded proxy descriptor outside the Edit History", () => {
-    const proxy = { uri: "file:///p.mp4", width: 1280, height: 720, codec: "h264", status: "ready" };
+    const proxy = {
+      uri: "file:///p.mp4",
+      width: 1280,
+      height: 720,
+      codec: "h264",
+      status: "ready",
+    };
     const log = [
       logEntry(1, "import_assets", { assets: [asset] }),
       logEntry(2, "update_asset_proxy", { assetId: "asset-1", proxy }),

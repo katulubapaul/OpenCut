@@ -106,9 +106,7 @@ export const MediaJobActionRequestV1Schema = z
 
 export const MediaJobResponseV1Schema = z.object({ job: MediaJobV1Schema }).strict();
 
-export const MediaJobListResponseV1Schema = z
-  .object({ jobs: z.array(MediaJobV1Schema) })
-  .strict();
+export const MediaJobListResponseV1Schema = z.object({ jobs: z.array(MediaJobV1Schema) }).strict();
 
 export const CreateTranscriptionRequestV1Schema = z
   .object({

@@ -112,8 +112,10 @@ export class MediaJobRepository {
   }
 
   public insert(record: MediaJobRecord): void {
-    this.#sql(`INSERT INTO media_jobs (${COLUMNS})
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(
+    this.#sql(
+      `INSERT INTO media_jobs (${COLUMNS})
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    ).run(
       record.jobId,
       record.projectId,
       record.assetId,
@@ -173,22 +175,19 @@ export class MediaJobRepository {
 
   public get(jobId: string): MediaJobRecord | undefined {
     const row = this.#sql(`SELECT ${COLUMNS} FROM media_jobs WHERE job_id = ?`).get(jobId) as
-      | MediaJobRow
-      | undefined;
+      MediaJobRow | undefined;
     return row === undefined ? undefined : toRecord(row);
   }
 
   /** Jobs of one project, oldest first, optionally for one asset. */
   public listForProject(projectId: string, assetId?: string): MediaJobRecord[] {
-    const rows = (
-      assetId === undefined
-        ? this.#sql(`SELECT ${COLUMNS} FROM media_jobs WHERE project_id = ? ${QUEUE_ORDER}`).all(
-            projectId,
-          )
-        : this.#sql(
-            `SELECT ${COLUMNS} FROM media_jobs WHERE project_id = ? AND asset_id = ? ${QUEUE_ORDER}`,
-          ).all(projectId, assetId)
-    ) as unknown as MediaJobRow[];
+    const rows = (assetId === undefined
+      ? this.#sql(`SELECT ${COLUMNS} FROM media_jobs WHERE project_id = ? ${QUEUE_ORDER}`).all(
+          projectId,
+        )
+      : this.#sql(
+          `SELECT ${COLUMNS} FROM media_jobs WHERE project_id = ? AND asset_id = ? ${QUEUE_ORDER}`,
+        ).all(projectId, assetId)) as unknown as MediaJobRow[];
     return rows.map(toRecord);
   }
 
@@ -206,9 +205,9 @@ export class MediaJobRepository {
   }
 
   public listByStatus(status: MediaJobStatusRecord): MediaJobRecord[] {
-    const rows = this.#sql(
-      `SELECT ${COLUMNS} FROM media_jobs WHERE status = ? ${QUEUE_ORDER}`,
-    ).all(status) as unknown as MediaJobRow[];
+    const rows = this.#sql(`SELECT ${COLUMNS} FROM media_jobs WHERE status = ? ${QUEUE_ORDER}`).all(
+      status,
+    ) as unknown as MediaJobRow[];
     return rows.map(toRecord);
   }
 
