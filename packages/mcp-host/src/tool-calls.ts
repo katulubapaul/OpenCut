@@ -70,10 +70,36 @@ export function failureMessage(code: string): string {
  * schema forbids them, and the declared JSON type of each known property. The server
  * still validates fully.
  */
+/**
+ * The first object key named "__proto__" anywhere in a JSON value, as a path, or null.
+ * JavaScript treats that key specially, and OpenCut's schemas drop it, so a call that
+ * uses it would be stored and sent without it. Such calls are refused instead.
+ */
+export function findPrototypeKey(value: unknown, path = "inputs"): string | null {
+  if (typeof value !== "object" || value === null) return null;
+  if (Array.isArray(value)) {
+    for (const [index, item] of value.entries()) {
+      const found = findPrototypeKey(item, `${path}[${String(index)}]`);
+      if (found !== null) return found;
+    }
+    return null;
+  }
+  for (const key of Object.keys(value)) {
+    if (key === "__proto__") return `${path}.__proto__`;
+    const found = findPrototypeKey((value as Record<string, unknown>)[key], `${path}.${key}`);
+    if (found !== null) return found;
+  }
+  return null;
+}
+
 export function checkToolInputs(
   schema: JsonValue,
   inputs: Readonly<Record<string, JsonValue>>,
 ): string | null {
+  const prototypeKey = findPrototypeKey(inputs);
+  if (prototypeKey !== null) {
+    return `The input ${prototypeKey} uses the reserved name "__proto__", which OpenCut cannot send unchanged.`;
+  }
   if (typeof schema !== "object" || schema === null || Array.isArray(schema)) return null;
   const properties =
     typeof schema["properties"] === "object" &&

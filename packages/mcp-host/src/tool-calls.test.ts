@@ -5,6 +5,7 @@ import { classifyToolCall, inputsCarryContent, isSensitive, words } from "./risk
 import {
   canTransition,
   checkToolInputs,
+  findPrototypeKey,
   containsSecret,
   isTerminal,
   MAX_RESULT_BYTES,
@@ -124,6 +125,12 @@ describe("tool inputs and results", () => {
       'The tool does not accept the input "extra".',
     );
     expect(checkToolInputs({ type: "object" }, { anything: [1] })).toBeNull();
+    // A "__proto__" key would be dropped on the way, so the call is refused instead.
+    const nested = JSON.parse('{"a":[{"__proto__":0}]}') as Record<string, never>;
+    expect(checkToolInputs({ type: "object" }, nested)).toBe(
+      'The input inputs.a[0].__proto__ uses the reserved name "__proto__", which OpenCut cannot send unchanged.',
+    );
+    expect(findPrototypeKey({ a: { b: [1, { c: "__proto__" }] } })).toBeNull();
   });
 
   it("finds Credentials in nested values and keys", () => {
