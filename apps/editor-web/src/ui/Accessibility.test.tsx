@@ -91,7 +91,10 @@ async function open(
     />,
   );
   await act(() => store.openProject(snapshot.projectId));
-  await screen.findByRole("heading", { level: 2, name: snapshot.name });
+  const heading = await screen.findByRole("heading", { level: 2, name: snapshot.name });
+  // Opening a project moves focus to its heading. Wait for that so it cannot land later
+  // and take focus away from what a test checks.
+  await waitFor(() => expect(document.activeElement).toBe(heading));
   return { client, store, recorder, snapshot };
 }
 

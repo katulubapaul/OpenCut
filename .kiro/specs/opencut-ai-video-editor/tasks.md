@@ -199,7 +199,7 @@ Implement the focused OpenCut MVP as a local-first TypeScript workspace. Build t
 - [x] 13.2 Add security regression tests for loopback binding, session and origin checks, path traversal, shell-character filenames, malicious AI output, malicious MCP metadata and results, secret reflection, denied transfer, and post-revocation calls.
   - _Requirements: 1.3, 4.7, 5.5, 5.8, 10.1, 10.2, 10.3_
 
-- [ ] 13.3 Final checkpoint: run formatting, linting, type checks, migrations from a clean database, all unit and property tests, worker and browser integration tests, accessibility checks, and YouTube and TikTok smoke renders; record any platform-specific limitations.
+- [x] 13.3 Final checkpoint: run formatting, linting, type checks, migrations from a clean database, all unit and property tests, worker and browser integration tests, accessibility checks, and YouTube and TikTok smoke renders; record any platform-specific limitations.
   - _Requirements: 1.1, 1.2, 1.3, 1.4, 1.5, 2.1, 2.2, 2.3, 2.4, 2.5, 2.6, 3.1, 3.2, 3.3, 3.4, 3.5, 3.6, 4.1, 4.2, 4.3, 4.4, 4.5, 4.6, 4.7, 5.1, 5.2, 5.3, 5.4, 5.5, 5.6, 5.7, 5.8, 6.1, 6.2, 6.3, 6.4, 6.5, 6.6, 7.1, 7.2, 7.3, 7.4, 8.1, 8.2, 8.3, 8.4, 8.5, 8.6, 8.7, 8.8, 9.1, 9.2, 9.3, 9.4, 10.1, 10.2, 10.3, 10.4, 10.5, 10.6_
 
 ## Notes
