@@ -10,6 +10,14 @@ import {
   TimeRangeSchema,
 } from "./common.js";
 import { CommandEnvelopeV1Schema } from "./commands.js";
+import {
+  EnvNameSchema,
+  HeaderNameSchema,
+  McpHttpTransportV1Schema,
+  McpProjectServerV1Schema,
+  McpServerV1Schema,
+  McpStdioTransportV1Schema,
+} from "./mcp.js";
 import { AiDisclosureV1Schema, AiProviderInfoV1Schema, EditPlanV1Schema } from "./plans.js";
 import {
   TranscriptionConsentV1Schema,
@@ -255,6 +263,50 @@ export const EditPlanDecisionResponseV1Schema = z
   })
   .strict();
 
+/**
+ * Body of `POST /api/mcp/servers`. Credentials are given once, in `secretEnv` or
+ * `secretHeaders`, stored in the secret store, and never returned; the stored server
+ * keeps only references.
+ */
+export const CreateMcpServerRequestV1Schema = z
+  .object({
+    ...versionedRequest,
+    name: z.string().trim().min(1).max(120),
+    transport: z.discriminatedUnion("type", [
+      McpStdioTransportV1Schema.omit({ secretEnv: true }).extend({
+        secretEnv: z.record(EnvNameSchema, z.string().min(1).max(8_192)),
+      }),
+      McpHttpTransportV1Schema.omit({ secretHeaders: true }).extend({
+        secretHeaders: z.record(HeaderNameSchema, z.string().min(1).max(8_192)),
+      }),
+    ]),
+    idempotencyKey: z.string().min(1).max(512),
+  })
+  .strict();
+
+export const McpConsentRequestV1Schema = z
+  .object({
+    ...versionedRequest,
+    decision: z.enum(["grant", "revoke"]),
+    idempotencyKey: z.string().min(1).max(512),
+  })
+  .strict();
+
+export const McpActionRequestV1Schema = z
+  .object({ ...versionedRequest, idempotencyKey: z.string().min(1).max(512) })
+  .strict();
+
+export const McpServerResponseV1Schema = z.object({ server: McpServerV1Schema }).strict();
+export const McpServerListResponseV1Schema = z
+  .object({ servers: z.array(McpServerV1Schema) })
+  .strict();
+export const McpProjectServerResponseV1Schema = z
+  .object({ server: McpProjectServerV1Schema })
+  .strict();
+export const McpProjectServerListResponseV1Schema = z
+  .object({ servers: z.array(McpProjectServerV1Schema) })
+  .strict();
+
 export const ProposeToolCallRequestV1Schema = z
   .object({
     ...versionedRequest,
@@ -313,5 +365,7 @@ export type EditPlanDecisionResponseV1 = z.infer<typeof EditPlanDecisionResponse
 export type CreateEditPlanRequestV1 = z.infer<typeof CreateEditPlanRequestV1Schema>;
 export type CreateAiDisclosureRequestV1 = z.infer<typeof CreateAiDisclosureRequestV1Schema>;
 export type AiDisclosureResponseV1 = z.infer<typeof AiDisclosureResponseV1Schema>;
+export type CreateMcpServerRequestV1 = z.infer<typeof CreateMcpServerRequestV1Schema>;
+export type McpConsentRequestV1 = z.infer<typeof McpConsentRequestV1Schema>;
 export type ProposeToolCallRequestV1 = z.infer<typeof ProposeToolCallRequestV1Schema>;
 export type CreateRenderRequestV1 = z.infer<typeof CreateRenderRequestV1Schema>;

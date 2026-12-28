@@ -120,7 +120,7 @@ Implement the focused OpenCut MVP as a local-first TypeScript workspace. Build t
 
 ### 8. Add MCP Connectivity and Approval Controls
 
-- [ ] 8.1 Implement the MCP Server Registry with local stdio and remote HTTPS transports, project-scoped consent, operating-system secret references, connection lifecycle, and tool discovery.
+- [x] 8.1 Implement the MCP Server Registry with local stdio and remote HTTPS transports, project-scoped consent, operating-system secret references, connection lifecycle, and tool discovery.
   - _Requirements: 5.1, 5.2, 5.8_
 
 - [ ] 8.2 Build MCP Server settings and activity UI for consent, discovered tool names and purposes, enablement, revocation, proposed inputs, risk, decisions, and current status.

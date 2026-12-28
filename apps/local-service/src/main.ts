@@ -6,6 +6,7 @@ import {
   FakePlanningProvider,
   FakeTranscriptionProvider,
 } from "@opencut/ai-orchestrator";
+import { KeyringSecretStore, MemorySecretStore } from "@opencut/mcp-host";
 import { createMediaProcessAdapters } from "@opencut/media-process";
 import { createForkedMediaWorkerLauncher } from "@opencut/media-worker";
 
@@ -90,6 +91,15 @@ async function main(): Promise<void> {
           new EducationEditPlanner(),
           ...(process.env.OPENCUT_AI_PROVIDER === "fake" ? [new FakePlanningProvider()] : []),
         ],
+      },
+      mcp: {
+        // MCP Credentials live in the system credential store. OPENCUT_SECRET_STORE=memory
+        // keeps them in memory instead (for machines without one); they are then lost
+        // when OpenCut stops.
+        secrets:
+          process.env.OPENCUT_SECRET_STORE === "memory"
+            ? new MemorySecretStore()
+            : new KeyringSecretStore("OpenCut"),
       },
       transcription: {
         // No speech-to-text service is bundled yet. OPENCUT_TRANSCRIPTION_PROVIDER=fake

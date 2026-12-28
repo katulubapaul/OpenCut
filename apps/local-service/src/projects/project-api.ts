@@ -2,6 +2,10 @@ import { ProjectSnapshotStore, type AtomicWriteFileSystem } from "@opencut/proje
 
 import { AiPlanService, type AiPlanServiceOptions } from "../ai/ai-plan-service.js";
 import { aiRoutes } from "../ai/ai-routes.js";
+import { MemorySecretStore, type SecretStore } from "@opencut/mcp-host";
+
+import { McpService } from "../mcp/mcp-service.js";
+import { mcpRoutes } from "../mcp/mcp-routes.js";
 import { MediaAccess } from "../media/media-access.js";
 import { mediaRoutes } from "../media/media-routes.js";
 import { mediaJobRoutes } from "../media-jobs/media-job-routes.js";
@@ -58,6 +62,11 @@ export interface ProjectApiOptions {
     AiPlanServiceOptions,
     "storage" | "publisher" | "projects" | "now" | "createId" | "logger"
   >;
+  /**
+   * MCP Server Registry. Credentials go to `secrets`, which defaults to an in-memory
+   * store (lost on restart); the application passes the system credential store.
+   */
+  readonly mcp?: { readonly secrets?: SecretStore; readonly connectTimeoutMs?: number };
   /** Media link signing; tests fix the key and clock. */
   readonly mediaAccess?: { readonly key?: Buffer; readonly ttlMs?: number };
   /**
@@ -87,6 +96,7 @@ export interface ProjectApi {
   readonly mediaJobs: MediaJobService | undefined;
   readonly transcription: TranscriptionService;
   readonly aiPlans: AiPlanService;
+  readonly mcp: McpService;
 }
 
 /** Wires the Project REST routes, the outbox publisher, and the events WebSocket together. */
@@ -98,6 +108,7 @@ export function createProjectApi(options: ProjectApiOptions = {}): ProjectApi {
   let mediaJobs: MediaJobService | undefined;
   let transcription: TranscriptionService | undefined;
   let aiPlans: AiPlanService | undefined;
+  let mcp: McpService | undefined;
   let stream: ProjectEventStream | undefined;
 
   function requireCreated<T>(value: T | undefined): T {
@@ -116,6 +127,7 @@ export function createProjectApi(options: ProjectApiOptions = {}): ProjectApi {
         mediaAccess: mediaAccessOptions,
         transcription: transcriptionOptions,
         ai: aiOptions,
+        mcp: mcpOptions,
         ...serviceOptions
       } = options;
       publisher = new OutboxPublisher(context.storage.database, {
@@ -220,6 +232,18 @@ export function createProjectApi(options: ProjectApiOptions = {}): ProjectApi {
       aiPlans = plans;
       plans.start();
       context.registerShutdownHook(() => plans.close());
+      const mcpService = new McpService({
+        storage: context.storage,
+        projects: projectService,
+        secrets: mcpOptions?.secrets ?? new MemorySecretStore(),
+        logger: context.logger,
+        ...(mcpOptions?.connectTimeoutMs === undefined
+          ? {}
+          : { connectTimeoutMs: mcpOptions.connectTimeoutMs }),
+        ...(options.now === undefined ? {} : { now: options.now }),
+      });
+      mcp = mcpService;
+      context.registerShutdownHook(() => mcpService.close());
       const media = new MediaAccess({
         storagePaths: context.storage.paths,
         mediaRoots: options.assetImport?.mediaRoots ?? [],
@@ -233,6 +257,7 @@ export function createProjectApi(options: ProjectApiOptions = {}): ProjectApi {
         ...mediaRoutes(media),
         ...transcriptionRoutes(transcriptions),
         ...aiRoutes(plans),
+        ...mcpRoutes(mcpService),
         ...recoveryRoutes(recoveryService),
         ...(mediaJobService === undefined ? [] : mediaJobRoutes(mediaJobService)),
       ];
@@ -279,6 +304,10 @@ export function createProjectApi(options: ProjectApiOptions = {}): ProjectApi {
 
     get aiPlans() {
       return requireCreated(aiPlans);
+    },
+
+    get mcp() {
+      return requireCreated(mcp);
     },
   };
 }
