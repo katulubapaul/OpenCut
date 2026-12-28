@@ -41,13 +41,20 @@ export interface PlanHarness {
   key(prefix: string): string;
 }
 
-export async function startPlanHarness(dataRoot: string): Promise<PlanHarness> {
+export async function startPlanHarness(
+  dataRoot: string,
+  extra: { readonly mcp?: NonNullable<Parameters<typeof startProjectService>[1]>["mcp"] } = {},
+): Promise<PlanHarness> {
   let keyCounter = 0;
   const harness: { answer: unknown } = { answer: { items: [] } };
   const provider = new FakePlanningProvider({ respond: () => harness.answer });
   const { handle, api } = await startProjectService(
     { dataRoot },
-    { autosave: { timers: new FakeClock(Date.now()) }, ai: { providers: [provider] } },
+    {
+      autosave: { timers: new FakeClock(Date.now()) },
+      ai: { providers: [provider] },
+      ...(extra.mcp === undefined ? {} : { mcp: extra.mcp }),
+    },
   );
   return Object.assign(harness, {
     handle,

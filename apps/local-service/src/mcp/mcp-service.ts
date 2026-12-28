@@ -33,10 +33,18 @@ import type { LocalServiceLogger } from "../server.js";
  * they are never returned, logged, or written to the database.
  *
  * Each Project starts with every server off. A server's tools can be discovered and
- * (in task 8.3) called from a Project only after the Creator grants consent in that
- * Project. Revoking consent closes the Project's connection at once; a discovery that
- * finishes after a revocation is discarded.
+ * called from a Project only after the Creator grants consent in that Project. Revoking
+ * consent or removing the server first tells listeners (the Tool Call coordinator fails
+ * open calls closed), then closes the connection; a discovery that finishes after a
+ * revocation is discarded.
  */
+
+/** Called when a Project (or, with `projectId` null, every Project) loses a server. */
+export type McpAccessEndedListener = (
+  projectId: string | null,
+  serverId: string,
+  reason: "revoked" | "removed",
+) => void;
 
 export const MCP_SERVICE_ERROR_CODES = {
   serverNotFound: "MCP_SERVER_NOT_FOUND",
@@ -72,6 +80,7 @@ export class McpService {
   readonly #connections: McpConnectionManager;
   readonly #now: () => Date;
   readonly #logger: LocalServiceLogger | undefined;
+  readonly #accessEnded: McpAccessEndedListener[] = [];
 
   public constructor(options: McpServiceOptions) {
     this.#repository = new McpRepository(options.storage.database);
@@ -91,6 +100,30 @@ export class McpService {
 
   public get connections(): McpConnectionManager {
     return this.#connections;
+  }
+
+  public onAccessEnded(listener: McpAccessEndedListener): void {
+    this.#accessEnded.push(listener);
+  }
+
+  /**
+   * Every Credential value of every configured server, for redaction. Values that can no
+   * longer be read are skipped; they cannot be sent either.
+   */
+  public async knownSecrets(): Promise<string[]> {
+    const values: string[] = [];
+    for (const server of this.listServers()) {
+      for (const ref of secretRefsOf(server.transport)) {
+        const value = await this.#secrets.get(ref).catch(() => undefined);
+        if (value !== undefined) values.push(value);
+      }
+    }
+    return values;
+  }
+
+  /** Throws 403 unless the Project currently allows the server. */
+  public assertGranted(projectId: string, serverId: string): void {
+    this.#requireConsent(projectId, serverId);
   }
 
   public listServers(): McpServerV1[] {
@@ -199,6 +232,7 @@ export class McpService {
   /** Closes every connection to the server, deletes its Credentials, and forgets it. */
   public async removeServer(serverId: string): Promise<void> {
     const server = this.getServer(serverId);
+    for (const listener of this.#accessEnded) listener(null, serverId, "removed");
     await this.#connections.disconnectServer(serverId);
     this.#repository.deleteServer(serverId);
     await Promise.all(
@@ -240,7 +274,10 @@ export class McpService {
       status: body.decision === "grant" ? "granted" : "revoked",
       decidedAt: this.#now().toISOString(),
     });
-    if (body.decision === "revoke") await this.#connections.disconnect({ projectId, serverId });
+    if (body.decision === "revoke") {
+      for (const listener of this.#accessEnded) listener(projectId, serverId, "revoked");
+      await this.#connections.disconnect({ projectId, serverId });
+    }
     return this.getForProject(projectId, serverId);
   }
 

@@ -197,6 +197,10 @@ describe("stdio connections", () => {
       "lookup_definition",
       "env_names",
       "unsafe_description",
+      "publish_video",
+      "wait",
+      "fail",
+      "echo_token",
     ]);
     expect(result.tools[0]).toMatchObject({
       purpose: "Looks up the definition of a math term.",

@@ -1,4 +1,4 @@
-export const CURRENT_DATABASE_SCHEMA_VERSION = 8;
+export const CURRENT_DATABASE_SCHEMA_VERSION = 9;
 export const CURRENT_PROJECT_SCHEMA_VERSION = 1;
 
 export type SchemaKind = "database" | "project";

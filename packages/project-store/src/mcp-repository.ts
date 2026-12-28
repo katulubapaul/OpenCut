@@ -16,6 +16,47 @@ export interface McpConsentRow {
   readonly decidedAt: string;
 }
 
+export interface ToolCallRow {
+  readonly callId: string;
+  readonly projectId: string;
+  readonly serverId: string;
+  readonly planId: string | null;
+  readonly status: string;
+  readonly recordJson: string;
+  readonly decisionKey: string | null;
+  readonly createdAt: string;
+  readonly updatedAt: string;
+}
+
+interface RawToolCallRow {
+  call_id: string;
+  project_id: string;
+  server_id: string;
+  plan_id: string | null;
+  status: string;
+  record_json: string;
+  decision_key: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+const TOOL_CALL_COLUMNS =
+  "call_id, project_id, server_id, plan_id, status, record_json, decision_key, created_at, updated_at";
+
+function toolCallRow(row: RawToolCallRow): ToolCallRow {
+  return {
+    callId: row.call_id,
+    projectId: row.project_id,
+    serverId: row.server_id,
+    planId: row.plan_id,
+    status: row.status,
+    recordJson: row.record_json,
+    decisionKey: row.decision_key,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  };
+}
+
 export class McpRepository {
   readonly #database: DatabaseSync;
   readonly #statements = new Map<string, StatementSync>();
@@ -108,5 +149,78 @@ export class McpRepository {
           status: row.status,
           decidedAt: row.decided_at,
         };
+  }
+
+  public hasTransferred(projectId: string, serverId: string): boolean {
+    return (
+      this.#sql(
+        `SELECT 1 FROM external_transfers
+         WHERE project_id = ? AND destination_kind = 'mcp_server' AND destination_id = ?`,
+      ).get(projectId, serverId) !== undefined
+    );
+  }
+
+  public recordTransfer(projectId: string, serverId: string, at: string): void {
+    this.#sql(
+      `INSERT OR IGNORE INTO external_transfers
+         (project_id, destination_kind, destination_id, first_transfer_at)
+       VALUES (?, 'mcp_server', ?, ?)`,
+    ).run(projectId, serverId, at);
+  }
+
+  public insertToolCall(row: ToolCallRow): void {
+    this.#sql(
+      `INSERT INTO mcp_tool_calls (${TOOL_CALL_COLUMNS}) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    ).run(
+      row.callId,
+      row.projectId,
+      row.serverId,
+      row.planId,
+      row.status,
+      row.recordJson,
+      row.decisionKey,
+      row.createdAt,
+      row.updatedAt,
+    );
+  }
+
+  public updateToolCall(row: ToolCallRow): void {
+    this.#sql(
+      `UPDATE mcp_tool_calls SET status = ?, record_json = ?, decision_key = ?, updated_at = ? WHERE call_id = ?`,
+    ).run(row.status, row.recordJson, row.decisionKey, row.updatedAt, row.callId);
+  }
+
+  public getToolCall(callId: string): ToolCallRow | undefined {
+    const row = this.#sql(`SELECT ${TOOL_CALL_COLUMNS} FROM mcp_tool_calls WHERE call_id = ?`).get(
+      callId,
+    ) as RawToolCallRow | undefined;
+    return row === undefined ? undefined : toolCallRow(row);
+  }
+
+  public listToolCalls(projectId: string): ToolCallRow[] {
+    return (
+      this.#sql(
+        `SELECT ${TOOL_CALL_COLUMNS} FROM mcp_tool_calls WHERE project_id = ? ORDER BY created_at, rowid`,
+      ).all(projectId) as unknown as RawToolCallRow[]
+    ).map(toolCallRow);
+  }
+
+  public listToolCallsForPlan(projectId: string, planId: string): ToolCallRow[] {
+    return (
+      this.#sql(
+        `SELECT ${TOOL_CALL_COLUMNS} FROM mcp_tool_calls WHERE project_id = ? AND plan_id = ? ORDER BY created_at, rowid`,
+      ).all(projectId, planId) as unknown as RawToolCallRow[]
+    ).map(toolCallRow);
+  }
+
+  /** Calls not yet in a final state, in every Project. */
+  public listOpenToolCalls(): ToolCallRow[] {
+    return (
+      this.#sql(
+        `SELECT ${TOOL_CALL_COLUMNS} FROM mcp_tool_calls
+         WHERE status IN ('proposed', 'awaiting_approval', 'approved', 'running')
+         ORDER BY created_at, rowid`,
+      ).all() as unknown as RawToolCallRow[]
+    ).map(toolCallRow);
   }
 }

@@ -8,6 +8,7 @@ import { useEffect, useId, useRef, useState } from "react";
 
 import { activeVariant } from "../store/editor-store.js";
 import { useEditor, useEditorState } from "./editor-context.js";
+import { toolCallStatusView } from "./operation-status.js";
 import { formatTimecode } from "./timecode.js";
 
 /*
@@ -219,6 +220,13 @@ function RequestForm() {
 function PlanItem({ plan, item }: { plan: EditPlanV1; item: EditPlanItemV1 }) {
   const { store } = useEditor();
   const [busy, setBusy] = useState(false);
+  const toolCalls = useEditorState((state) => state.mcp.toolCalls);
+  const blocking = toolCalls.filter(
+    (call) =>
+      call.planId === plan.id &&
+      call.dependentPlanItemIds.includes(item.id) &&
+      call.status !== "succeeded",
+  );
   const decided = item.decision !== "pending";
   const decide = (decision: "approved" | "rejected") => {
     setBusy(true);
@@ -232,9 +240,20 @@ function PlanItem({ plan, item }: { plan: EditPlanV1; item: EditPlanItemV1 }) {
         {itemRangeText(item.affectedRange)}.{" "}
         <span data-testid="item-state">{DECISION_TEXT[item.decision]}</span>
       </p>
+      {decided || blocking.length === 0 ? null : (
+        <p className="hint" data-testid="item-blocked">
+          Waits for{" "}
+          {blocking
+            .map(
+              (call) => `the tool call ${call.toolName} (${toolCallStatusView(call.status).label})`,
+            )
+            .join(", ")}
+          . It can be approved after the call succeeds.
+        </p>
+      )}
       <button
         type="button"
-        disabled={decided || busy}
+        disabled={decided || busy || blocking.length > 0}
         aria-label={`Approve: ${item.summary}`}
         onClick={() => decide("approved")}
       >

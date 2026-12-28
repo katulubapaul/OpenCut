@@ -123,10 +123,10 @@ Implement the focused OpenCut MVP as a local-first TypeScript workspace. Build t
 - [x] 8.1 Implement the MCP Server Registry with local stdio and remote HTTPS transports, project-scoped consent, operating-system secret references, connection lifecycle, and tool discovery.
   - _Requirements: 5.1, 5.2, 5.8_
 
-- [ ] 8.2 Build MCP Server settings and activity UI for consent, discovered tool names and purposes, enablement, revocation, proposed inputs, risk, decisions, and current status.
+- [x] 8.2 Build MCP Server settings and activity UI for consent, discovered tool names and purposes, enablement, revocation, proposed inputs, risk, decisions, and current status.
   - _Requirements: 5.1, 5.2, 5.3, 10.3, 10.6_
 
-- [ ] 8.3 Implement Tool Call risk classification, state transitions, Sensitive Tool Call Approval Gates, exact-input execution, timeout handling, cancellation, revocation, dependency blocking, and recursive redaction.
+- [x] 8.3 Implement Tool Call risk classification, state transitions, Sensitive Tool Call Approval Gates, exact-input execution, timeout handling, cancellation, revocation, dependency blocking, and recursive redaction.
   - _Requirements: 5.3, 5.4, 5.5, 5.6, 5.7, 5.8, 10.3_
 
 - [ ] 8.4 Write and run the PBT for Design Property 7, MCP Invocation Matches Authorization.

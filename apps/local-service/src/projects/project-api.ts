@@ -6,6 +6,7 @@ import { MemorySecretStore, type SecretStore } from "@opencut/mcp-host";
 
 import { McpService } from "../mcp/mcp-service.js";
 import { mcpRoutes } from "../mcp/mcp-routes.js";
+import { ToolCallService } from "../mcp/tool-call-service.js";
 import { MediaAccess } from "../media/media-access.js";
 import { mediaRoutes } from "../media/media-routes.js";
 import { mediaJobRoutes } from "../media-jobs/media-job-routes.js";
@@ -66,7 +67,11 @@ export interface ProjectApiOptions {
    * MCP Server Registry. Credentials go to `secrets`, which defaults to an in-memory
    * store (lost on restart); the application passes the system credential store.
    */
-  readonly mcp?: { readonly secrets?: SecretStore; readonly connectTimeoutMs?: number };
+  readonly mcp?: {
+    readonly secrets?: SecretStore;
+    readonly connectTimeoutMs?: number;
+    readonly toolCallTimeoutMs?: number;
+  };
   /** Media link signing; tests fix the key and clock. */
   readonly mediaAccess?: { readonly key?: Buffer; readonly ttlMs?: number };
   /**
@@ -97,6 +102,7 @@ export interface ProjectApi {
   readonly transcription: TranscriptionService;
   readonly aiPlans: AiPlanService;
   readonly mcp: McpService;
+  readonly toolCalls: ToolCallService;
 }
 
 /** Wires the Project REST routes, the outbox publisher, and the events WebSocket together. */
@@ -109,6 +115,7 @@ export function createProjectApi(options: ProjectApiOptions = {}): ProjectApi {
   let transcription: TranscriptionService | undefined;
   let aiPlans: AiPlanService | undefined;
   let mcp: McpService | undefined;
+  let toolCalls: ToolCallService | undefined;
   let stream: ProjectEventStream | undefined;
 
   function requireCreated<T>(value: T | undefined): T {
@@ -244,6 +251,23 @@ export function createProjectApi(options: ProjectApiOptions = {}): ProjectApi {
       });
       mcp = mcpService;
       context.registerShutdownHook(() => mcpService.close());
+      const toolCallService = new ToolCallService({
+        storage: context.storage,
+        publisher,
+        projects: projectService,
+        mcp: mcpService,
+        plans,
+        logger: context.logger,
+        ...(mcpOptions?.toolCallTimeoutMs === undefined
+          ? {}
+          : { timeoutMs: mcpOptions.toolCallTimeoutMs }),
+        ...(options.now === undefined ? {} : { now: options.now }),
+        ...(options.createId === undefined ? {} : { createId: options.createId }),
+      });
+      toolCalls = toolCallService;
+      toolCallService.start();
+      // Registered after the MCP service so it runs first: calls stop before connections close.
+      context.registerShutdownHook(() => toolCallService.close());
       const media = new MediaAccess({
         storagePaths: context.storage.paths,
         mediaRoots: options.assetImport?.mediaRoots ?? [],
@@ -257,7 +281,7 @@ export function createProjectApi(options: ProjectApiOptions = {}): ProjectApi {
         ...mediaRoutes(media),
         ...transcriptionRoutes(transcriptions),
         ...aiRoutes(plans),
-        ...mcpRoutes(mcpService),
+        ...mcpRoutes(mcpService, toolCallService),
         ...recoveryRoutes(recoveryService),
         ...(mediaJobService === undefined ? [] : mediaJobRoutes(mediaJobService)),
       ];
@@ -308,6 +332,9 @@ export function createProjectApi(options: ProjectApiOptions = {}): ProjectApi {
 
     get mcp() {
       return requireCreated(mcp);
+    },
+    get toolCalls() {
+      return requireCreated(toolCalls);
     },
   };
 }

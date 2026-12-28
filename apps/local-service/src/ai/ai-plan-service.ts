@@ -66,7 +66,11 @@ export const AI_SERVICE_ERROR_CODES = {
   itemNotFound: "AI_ITEM_NOT_FOUND",
   itemDecided: "AI_ITEM_ALREADY_DECIDED",
   itemStale: "AI_ITEM_STALE",
+  itemBlocked: "AI_ITEM_BLOCKED",
 } as const;
+
+/** Returns why a plan item cannot be applied yet (it waits for a Tool Call), or null. */
+export type PlanItemGate = (projectId: string, planId: string, itemId: string) => string | null;
 
 export const STALE_MESSAGE =
   "The timeline changed after this plan was made, so this change can no longer be applied. Ask for a new plan.";
@@ -130,6 +134,7 @@ export class AiPlanService {
   readonly #logger: LocalServiceLogger | undefined;
   readonly #running = new Map<string, { controller: AbortController; done: Promise<void> }>();
   #closing = false;
+  #itemGate: PlanItemGate = () => null;
 
   public constructor(options: AiPlanServiceOptions) {
     this.#storage = options.storage;
@@ -142,6 +147,11 @@ export class AiPlanService {
     this.#now = options.now ?? (() => new Date());
     this.#createId = options.createId ?? randomUUID;
     this.#logger = options.logger;
+  }
+
+  /** Lets the Tool Call coordinator hold back items that depend on a Tool Call. */
+  public setItemGate(gate: PlanItemGate): void {
+    this.#itemGate = gate;
   }
 
   public listProviders(): AiProviderInfoV1[] {
@@ -390,6 +400,15 @@ export class AiPlanService {
         );
       }
       seen.add(decision.itemId);
+      const item = plan.items.find((candidate) => candidate.id === decision.itemId);
+      if (decision.decision === "approved" && item?.decision === "pending") {
+        const blocked = this.#itemGate(projectId, planId, decision.itemId);
+        if (blocked !== null) {
+          throw new ServiceError(409, AI_SERVICE_ERROR_CODES.itemBlocked, blocked, {
+            details: { itemId: decision.itemId },
+          });
+        }
+      }
     }
 
     const results: EditPlanDecisionResponseV1["results"][number][] = [];

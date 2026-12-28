@@ -181,13 +181,21 @@ describe("transcript, plan, MCP, and job schemas", () => {
       id: "call-1",
       projectId: "project-1",
       serverId: "server-1",
+      serverName: "Research",
+      destination: "research.example.com",
       toolName: "search",
       purpose: "Find supporting material",
       redactedInputs: { query: "topic" },
       risk: "read_only",
+      riskReason: "The server marks this tool as read-only.",
       status: "proposed",
+      planId: "plan-1",
       dependentPlanItemIds: ["item-1"],
+      result: null,
       failureCode: null,
+      failureMessage: null,
+      createdAt: "2025-01-01T00:00:00.000Z",
+      updatedAt: "2025-01-01T00:00:00.000Z",
     };
 
     expect(EditPlanV1Schema.safeParse(plan).success).toBe(true);

@@ -120,21 +120,46 @@ export const McpProjectServerV1Schema = z
   })
   .strict();
 
+/**
+ * One Tool Call. Inputs that contain a Credential are refused at proposal time, so
+ * `redactedInputs` holds no Credential and is exactly what is sent when the call runs.
+ */
 export const ToolCallRecordV1Schema = z
   .object({
     schemaVersion: ContractSchemaVersionSchema,
     id: IdSchema,
     projectId: IdSchema,
     serverId: IdSchema,
+    /** Server name and destination when the call was proposed, kept for the history. */
+    serverName: z.string().min(1),
+    destination: z.string().min(1),
     toolName: z.string().min(1),
     purpose: z.string().min(1),
     redactedInputs: JsonValueSchema,
     risk: ToolRiskSchema,
+    /** Plain-language reason for the risk level. */
+    riskReason: z.string().min(1),
     status: ToolCallStatusSchema,
+    /** The Edit Plan whose items wait for this call, if any. */
+    planId: IdSchema.nullable(),
     dependentPlanItemIds: z.array(IdSchema),
+    /** Redacted, size-limited tool result after success. Untrusted data. */
+    result: JsonValueSchema.nullable(),
     failureCode: z.string().min(1).nullable(),
+    /** Fixed, plain-language failure text; never server text. */
+    failureMessage: z.string().min(1).nullable(),
+    createdAt: IsoDateTimeSchema,
+    updatedAt: IsoDateTimeSchema,
   })
   .strict();
+
+/** Tool Call states with no further transitions. */
+export const TERMINAL_TOOL_CALL_STATUSES: readonly ToolCallStatus[] = [
+  "denied",
+  "succeeded",
+  "failed",
+  "cancelled",
+];
 
 export type ToolRisk = z.infer<typeof ToolRiskSchema>;
 export type ToolCallStatus = z.infer<typeof ToolCallStatusSchema>;

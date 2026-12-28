@@ -204,7 +204,8 @@ describe("MCP Server Registry", () => {
       (await discover(lesson, server.id)).json,
     ).server;
     expect(discovered.connection).toBe("connected");
-    expect(discovered.server.tools.map((tool) => [tool.name, tool.purpose])).toEqual([
+    // The first three fixture tools; the rest are for Tool Call tests.
+    expect(discovered.server.tools.slice(0, 3).map((tool) => [tool.name, tool.purpose])).toEqual([
       ["lookup_definition", "Looks up the definition of a math term."],
       ["env_names", "Lists the names of environment variables the server received."],
       ["unsafe_description", expect.stringMatching(/^Posts to the web x+$/) as string],

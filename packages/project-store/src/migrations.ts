@@ -348,6 +348,29 @@ const migrations: readonly Migration[] = [
       ALTER TABLE external_transfers_v8 RENAME TO external_transfers;
     `,
   },
+  {
+    version: 9,
+    name: "mcp_tool_calls",
+    sql: `
+      -- Tool Calls and their history. record_json is the public, redacted record; inputs
+      -- that contain a Credential are refused, so it never holds one. server_id has no
+      -- foreign key so the history outlives a removed server.
+      CREATE TABLE mcp_tool_calls (
+        call_id TEXT PRIMARY KEY,
+        project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+        server_id TEXT NOT NULL,
+        plan_id TEXT,
+        status TEXT NOT NULL,
+        record_json TEXT NOT NULL CHECK (json_valid(record_json)),
+        -- Idempotency key of the approve or deny request, so a retry gets the same answer.
+        decision_key TEXT,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      ) STRICT;
+      CREATE INDEX mcp_tool_calls_project ON mcp_tool_calls (project_id, created_at);
+      CREATE INDEX mcp_tool_calls_status ON mcp_tool_calls (status);
+    `,
+  },
 ];
 
 function checksum(migration: Migration): string {

@@ -25,7 +25,7 @@ import {
   TranscriptionV1Schema,
 } from "./transcripts.js";
 import { MediaJobV1Schema } from "./jobs.js";
-import { ToolRiskSchema } from "./mcp.js";
+import { ToolCallRecordV1Schema } from "./mcp.js";
 import { SourceAssetV1Schema } from "./timeline.js";
 
 const versionedRequest = {
@@ -307,16 +307,21 @@ export const McpProjectServerListResponseV1Schema = z
   .object({ servers: z.array(McpProjectServerV1Schema) })
   .strict();
 
+/**
+ * Body of `POST /api/projects/:projectId/mcp/tool-calls`: the AI Editing Agent proposes
+ * one Tool Call. OpenCut classifies the risk itself; a proposer cannot declare it.
+ */
 export const ProposeToolCallRequestV1Schema = z
   .object({
     ...versionedRequest,
-    projectId: IdSchema,
     serverId: IdSchema,
-    toolName: z.string().min(1),
-    purpose: z.string().min(1),
-    inputs: JsonValueSchema,
-    risk: ToolRiskSchema,
-    dependentPlanItemIds: z.array(IdSchema),
+    toolName: z.string().min(1).max(128),
+    purpose: z.string().trim().min(1).max(500),
+    inputs: z.record(z.string(), JsonValueSchema),
+    /** Plan items that may be applied only after this call succeeds. */
+    planId: IdSchema.nullable(),
+    dependentPlanItemIds: z.array(IdSchema).max(500),
+    idempotencyKey: z.string().min(1).max(512),
   })
   .strict();
 
@@ -324,7 +329,13 @@ export const ToolCallDecisionRequestV1Schema = z
   .object({
     ...versionedRequest,
     decision: z.enum(["approved", "denied"]),
+    idempotencyKey: z.string().min(1).max(512),
   })
+  .strict();
+
+export const ToolCallResponseV1Schema = z.object({ toolCall: ToolCallRecordV1Schema }).strict();
+export const ToolCallListResponseV1Schema = z
+  .object({ toolCalls: z.array(ToolCallRecordV1Schema) })
   .strict();
 
 export const CreateRenderRequestV1Schema = z
@@ -368,4 +379,7 @@ export type AiDisclosureResponseV1 = z.infer<typeof AiDisclosureResponseV1Schema
 export type CreateMcpServerRequestV1 = z.infer<typeof CreateMcpServerRequestV1Schema>;
 export type McpConsentRequestV1 = z.infer<typeof McpConsentRequestV1Schema>;
 export type ProposeToolCallRequestV1 = z.infer<typeof ProposeToolCallRequestV1Schema>;
+export type ToolCallDecisionRequestV1 = z.infer<typeof ToolCallDecisionRequestV1Schema>;
+export type ToolCallResponseV1 = z.infer<typeof ToolCallResponseV1Schema>;
+export type ToolCallListResponseV1 = z.infer<typeof ToolCallListResponseV1Schema>;
 export type CreateRenderRequestV1 = z.infer<typeof CreateRenderRequestV1Schema>;

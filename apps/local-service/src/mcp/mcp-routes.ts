@@ -2,8 +2,12 @@ import {
   CreateMcpServerRequestV1Schema,
   McpActionRequestV1Schema,
   McpConsentRequestV1Schema,
+  ProposeToolCallRequestV1Schema,
+  ToolCallDecisionRequestV1Schema,
   type CreateMcpServerRequestV1,
   type McpConsentRequestV1,
+  type ProposeToolCallRequestV1,
+  type ToolCallDecisionRequestV1,
 } from "@opencut/contracts";
 
 import {
@@ -15,6 +19,7 @@ import {
 import { defineRoute } from "../router.js";
 import type { LocalServiceContext, LocalServiceRoute } from "../server.js";
 import type { McpService } from "./mcp-service.js";
+import type { ToolCallService } from "./tool-call-service.js";
 
 /**
  * MCP Server Registry routes. Mutations require the session token; those with a body
@@ -26,9 +31,70 @@ import type { McpService } from "./mcp-service.js";
  *   GET    /api/projects/:projectId/mcp/servers                      -> { servers }
  *   POST   /api/projects/:projectId/mcp/servers/:serverId/consent    -> { server }
  *   POST   /api/projects/:projectId/mcp/servers/:serverId/discover   -> { server }
+ *   GET    /api/projects/:projectId/mcp/tool-calls                   -> { toolCalls }
+ *   POST   /api/projects/:projectId/mcp/tool-calls                   -> { toolCall } (201)
+ *   POST   /api/projects/:projectId/mcp/tool-calls/:callId/decision  -> { toolCall }
+ *   POST   /api/projects/:projectId/mcp/tool-calls/:callId/cancel    -> { toolCall }
  */
-export function mcpRoutes(service: McpService): LocalServiceRoute[] {
+export function mcpRoutes(service: McpService, toolCalls: ToolCallService): LocalServiceRoute[] {
   return [
+    defineRoute<LocalServiceContext>({
+      method: "GET",
+      path: "/api/projects/:projectId/mcp/tool-calls",
+      handler: ({ params }) => ({
+        status: 200,
+        body: { toolCalls: toolCalls.list(requireParam(params, "projectId")) },
+      }),
+    }),
+    defineRoute<LocalServiceContext, ProposeToolCallRequestV1>({
+      method: "POST",
+      path: "/api/projects/:projectId/mcp/tool-calls",
+      bodySchema: ProposeToolCallRequestV1Schema,
+      handler: async ({ request, params, body }) => {
+        assertKeysMatch(readIdempotencyKey(request), body.idempotencyKey, "idempotencyKey");
+        const result = await toolCalls.propose(requireParam(params, "projectId"), body);
+        return {
+          status: result.status,
+          body: result.body,
+          ...(result.replayed ? { headers: { [IDEMPOTENT_REPLAY_HEADER]: "true" } } : {}),
+        };
+      },
+    }),
+    defineRoute<LocalServiceContext, ToolCallDecisionRequestV1>({
+      method: "POST",
+      path: "/api/projects/:projectId/mcp/tool-calls/:callId/decision",
+      bodySchema: ToolCallDecisionRequestV1Schema,
+      handler: ({ request, params, body }) => {
+        assertKeysMatch(readIdempotencyKey(request), body.idempotencyKey, "idempotencyKey");
+        const result = toolCalls.decide(
+          requireParam(params, "projectId"),
+          requireParam(params, "callId"),
+          body,
+        );
+        return {
+          status: 200,
+          body: { toolCall: result.toolCall },
+          ...(result.replayed ? { headers: { [IDEMPOTENT_REPLAY_HEADER]: "true" } } : {}),
+        };
+      },
+    }),
+    defineRoute<LocalServiceContext, { idempotencyKey: string }>({
+      method: "POST",
+      path: "/api/projects/:projectId/mcp/tool-calls/:callId/cancel",
+      bodySchema: McpActionRequestV1Schema,
+      handler: ({ request, params, body }) => {
+        assertKeysMatch(readIdempotencyKey(request), body.idempotencyKey, "idempotencyKey");
+        return {
+          status: 200,
+          body: {
+            toolCall: toolCalls.cancel(
+              requireParam(params, "projectId"),
+              requireParam(params, "callId"),
+            ),
+          },
+        };
+      },
+    }),
     defineRoute<LocalServiceContext>({
       method: "GET",
       path: "/api/mcp/servers",

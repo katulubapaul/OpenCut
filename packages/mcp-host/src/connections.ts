@@ -3,6 +3,7 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import type { Transport } from "@modelcontextprotocol/sdk/shared/transport.js";
+import { ErrorCode } from "@modelcontextprotocol/sdk/types.js";
 
 import { sanitizeTools, type DiscoveryResult, type RawTool } from "./discovery.js";
 import type { SecretStore } from "./secrets.js";
@@ -36,6 +37,10 @@ export const MCP_CONNECTION_ERROR_CODES = {
   connectTimeout: "MCP_CONNECT_TIMEOUT",
   discoveryFailed: "MCP_DISCOVERY_FAILED",
   closed: "MCP_CONNECTION_CLOSED",
+  callTimeout: "MCP_TOOL_TIMEOUT",
+  callCancelled: "MCP_TOOL_CALL_CANCELLED",
+  callFailed: "MCP_TOOL_CALL_FAILED",
+  toolError: "MCP_TOOL_ERROR",
 } as const;
 
 export class McpConnectionError extends Error {
@@ -57,6 +62,10 @@ const MESSAGES: Readonly<Record<string, string>> = {
   [MCP_CONNECTION_ERROR_CODES.connectTimeout]: "The server did not answer in time.",
   [MCP_CONNECTION_ERROR_CODES.discoveryFailed]: "The server did not list its tools.",
   [MCP_CONNECTION_ERROR_CODES.closed]: "The connection to the server closed.",
+  [MCP_CONNECTION_ERROR_CODES.callTimeout]: "The tool did not finish in time.",
+  [MCP_CONNECTION_ERROR_CODES.callCancelled]: "The call was cancelled.",
+  [MCP_CONNECTION_ERROR_CODES.callFailed]: "The tool call failed.",
+  [MCP_CONNECTION_ERROR_CODES.toolError]: "The tool reported an error.",
 };
 
 function failure(code: string): McpConnectionError {
@@ -167,6 +176,48 @@ export class McpConnectionManager {
       throw failure(MCP_CONNECTION_ERROR_CODES.discoveryFailed);
     }
     return sanitizeTools(server.id, raw);
+  }
+
+  /**
+   * Calls one tool with exactly the given arguments, once. The SDK sends a cancellation
+   * notification to the server when `signal` aborts or the timeout passes. A result
+   * marked `isError` is reported as MCP_TOOL_ERROR; its text is not shown.
+   */
+  public async callTool(
+    key: ConnectionKey,
+    server: McpServerHandle,
+    call: {
+      readonly name: string;
+      readonly arguments: Readonly<Record<string, unknown>>;
+      readonly timeoutMs: number;
+      readonly signal: AbortSignal;
+    },
+  ): Promise<unknown> {
+    const client = await this.connect(key, server);
+    if (call.signal.aborted) throw failure(MCP_CONNECTION_ERROR_CODES.callCancelled);
+    let result: { isError?: unknown };
+    try {
+      result = (await client.callTool(
+        { name: call.name, arguments: { ...call.arguments } },
+        undefined,
+        { timeout: call.timeoutMs, signal: call.signal },
+      )) as { isError?: unknown };
+    } catch (error) {
+      if (call.signal.aborted) throw failure(MCP_CONNECTION_ERROR_CODES.callCancelled);
+      const code =
+        typeof error === "object" && error !== null && "code" in error
+          ? (error as { code: unknown }).code
+          : undefined;
+      throw failure(
+        code === ErrorCode.RequestTimeout
+          ? MCP_CONNECTION_ERROR_CODES.callTimeout
+          : code === ErrorCode.ConnectionClosed
+            ? MCP_CONNECTION_ERROR_CODES.closed
+            : MCP_CONNECTION_ERROR_CODES.callFailed,
+      );
+    }
+    if (result.isError === true) throw failure(MCP_CONNECTION_ERROR_CODES.toolError);
+    return result;
   }
 
   public connect(key: ConnectionKey, server: McpServerHandle): Promise<Client> {
