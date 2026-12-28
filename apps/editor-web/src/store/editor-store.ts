@@ -109,7 +109,8 @@ export type PendingOperationKind =
   | "transcription"
   | "ai_plan"
   | "ai_decision"
-  | "mcp";
+  | "mcp"
+  | "reframe";
 
 export interface PendingOperation {
   readonly id: string;
@@ -231,6 +232,15 @@ export interface EditorStore {
   ): Promise<EditPlanV1 | null>;
   /** Approves or rejects one plan item. Approval applies it as its own undoable edit. */
   decideAiItem(planId: string, itemId: string, decision: "approved" | "rejected"): Promise<boolean>;
+  /**
+   * Designates the subject of a visual Clip in the active version at a source time; the
+   * service follows it and applies the crop and flagged ranges as one undoable edit.
+   */
+  reframeClip(
+    clipId: string,
+    subject: { x: number; y: number },
+    atSourceUs: number,
+  ): Promise<boolean>;
   loadMcpServers(): Promise<void>;
   /** Adds an MCP Server for this computer. It stays off in every Project until allowed. */
   addMcpServer(input: Omit<CreateMcpServerInput, "idempotencyKey">): Promise<boolean>;
@@ -387,6 +397,8 @@ const COMMAND_LABELS: Readonly<Record<EditCommandV1["type"], string>> = {
   set_aspect_ratio: "aspect ratio change",
   apply_layout_template: "layout change",
   create_variant: "new variant",
+  select_variant: "version switch",
+  set_reframe: "reframe",
 };
 
 export function commandLabel(type: EditCommandV1["type"]): string {
@@ -1052,6 +1064,46 @@ export function createEditorStore(options: EditorStoreOptions): EditorStore {
         return outcome?.outcome !== "stale";
       } catch (error) {
         await handleMutationFailure(error, sessionGeneration);
+        return false;
+      } finally {
+        endOperation(operationId);
+      }
+    },
+
+    async reframeClip(clipId, subject, atSourceUs) {
+      const snapshot = state.project.snapshot;
+      if (snapshot === null) return false;
+      if (state.pendingEdits > 0) {
+        setState((current) => ({
+          ...current,
+          editAnnouncement: "Wait for your edits to finish saving, then reframe.",
+        }));
+        return false;
+      }
+      const generation = sessionGeneration;
+      const operationId = beginOperation("reframe", "Following the subject");
+      try {
+        const next = await client.reframeClip(snapshot.projectId, {
+          variantId: snapshot.activeVariantId,
+          clipId,
+          subject,
+          designatedAtSourceUs: Math.max(0, Math.round(atSourceUs)),
+          expectedRevision: snapshot.revision,
+          idempotencyKey: createId(),
+        });
+        if (generation !== sessionGeneration) return false;
+        const flags =
+          next.variants[next.activeVariantId]?.reframes?.[clipId]?.flaggedSourceRanges ?? [];
+        acceptSnapshot(
+          next,
+          flags.length === 0
+            ? "Reframed: the subject stays inside the safe zone. You can undo it."
+            : `Reframed, with ${String(flags.length)} range${flags.length === 1 ? "" : "s"} flagged for adjustment. You can undo it.`,
+        );
+        setState((current) => ({ ...current, previewEpoch: current.previewEpoch + 1 }));
+        return true;
+      } catch (error) {
+        await handleMutationFailure(error, generation);
         return false;
       } finally {
         endOperation(operationId);

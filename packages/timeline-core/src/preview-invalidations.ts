@@ -159,6 +159,19 @@ export function createPreviewInvalidations(
           command.type,
         ),
       ];
+    case "set_reframe":
+      return [
+        fullInvalidation(command.variantId, fullEndUs, ["composition", "layout"], command.type),
+      ];
+    case "select_variant":
+      return [
+        fullInvalidation(
+          command.variantId,
+          fullEndUs,
+          ["composition", "audio", "captions", "layout"],
+          command.type,
+        ),
+      ];
     case "apply_layout_template":
       return [
         fullInvalidation(

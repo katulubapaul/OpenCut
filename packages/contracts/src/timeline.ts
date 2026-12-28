@@ -112,14 +112,53 @@ export const TrackV1Schema = z
   })
   .strict();
 
+/** A point in a Clip's source picture: 0,0 is the top-left corner, 1,1 the bottom-right. */
+export const SourcePointSchema = z
+  .object({ x: z.number().min(0).max(1), y: z.number().min(0).max(1) })
+  .strict();
+
+/** A source range where reframing needs the Creator's attention. */
+export const FlaggedRangeSchema = z
+  .object({
+    startUs: TimeUsSchema,
+    endUs: TimeUsSchema,
+    reason: z.enum(["subject_lost", "outside_safe_zone"]),
+  })
+  .strict()
+  .refine(({ startUs, endUs }) => endUs > startUs, {
+    message: "A flagged range must have endUs greater than startUs",
+    path: ["endUs"],
+  });
+
+/**
+ * Automatic reframing of one Clip (Requirement 6.6). The Creator designates the subject;
+ * OpenCut follows it, sets the Clip's crop, and flags the source ranges where the
+ * subject was lost or could not be kept inside the Safe Zone. Ranges are in source time
+ * so they stay right when the Clip is trimmed or moved.
+ */
+export const ClipReframeV1Schema = z
+  .object({
+    subject: SourcePointSchema,
+    /** Source time at which the subject was designated. */
+    designatedAtSourceUs: TimeUsSchema,
+    /** `tracked`: followed over time; `static`: one picture (an image) or no motion data. */
+    method: z.enum(["tracked", "static"]),
+    flaggedSourceRanges: z.array(FlaggedRangeSchema),
+  })
+  .strict();
+
 export const TimelineVariantV1Schema = z
   .object({
     id: IdSchema,
     derivedFromVariantId: IdSchema.nullable(),
+    /** Shown in the variant list. Projects made before variants had names have none. */
+    name: z.string().min(1).max(80).optional(),
     aspectRatio: AspectRatioSchema,
     durationUs: TimeUsSchema,
     tracks: z.array(TrackV1Schema),
     safeZonePreset: SafeZonePresetSchema,
+    /** Reframing by Clip ID. Projects made before reframing have none. */
+    reframes: z.record(IdSchema, ClipReframeV1Schema).optional(),
   })
   .strict();
 
@@ -127,3 +166,6 @@ export type SourceAssetV1 = z.infer<typeof SourceAssetV1Schema>;
 export type ClipV1 = z.infer<typeof ClipV1Schema>;
 export type TrackV1 = z.infer<typeof TrackV1Schema>;
 export type TimelineVariantV1 = z.infer<typeof TimelineVariantV1Schema>;
+export type ClipReframeV1 = z.infer<typeof ClipReframeV1Schema>;
+export type SourcePoint = z.infer<typeof SourcePointSchema>;
+export type FlaggedRange = z.infer<typeof FlaggedRangeSchema>;

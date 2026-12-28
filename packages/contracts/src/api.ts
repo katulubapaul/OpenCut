@@ -8,6 +8,7 @@ import {
   NonNegativeIntegerSchema,
   ProjectRevisionSchema,
   TimeRangeSchema,
+  TimeUsSchema,
 } from "./common.js";
 import { CommandEnvelopeV1Schema } from "./commands.js";
 import {
@@ -26,7 +27,7 @@ import {
 } from "./transcripts.js";
 import { MediaJobV1Schema } from "./jobs.js";
 import { ToolCallRecordV1Schema } from "./mcp.js";
-import { SourceAssetV1Schema } from "./timeline.js";
+import { SourceAssetV1Schema, SourcePointSchema } from "./timeline.js";
 
 const versionedRequest = {
   schemaVersion: ContractSchemaVersionSchema,
@@ -338,6 +339,22 @@ export const ToolCallListResponseV1Schema = z
   .object({ toolCalls: z.array(ToolCallRecordV1Schema) })
   .strict();
 
+/**
+ * Body of `POST /api/projects/:projectId/reframes`: the Creator designates the subject of
+ * a Clip; OpenCut follows it, sets the crop, and flags ranges, as one undoable edit.
+ */
+export const ReframeClipRequestV1Schema = z
+  .object({
+    ...versionedRequest,
+    variantId: IdSchema,
+    clipId: IdSchema,
+    subject: SourcePointSchema,
+    designatedAtSourceUs: TimeUsSchema,
+    expectedRevision: ProjectRevisionSchema,
+    idempotencyKey: z.string().min(1).max(512),
+  })
+  .strict();
+
 export const CreateRenderRequestV1Schema = z
   .object({
     ...versionedRequest,
@@ -382,4 +399,5 @@ export type ProposeToolCallRequestV1 = z.infer<typeof ProposeToolCallRequestV1Sc
 export type ToolCallDecisionRequestV1 = z.infer<typeof ToolCallDecisionRequestV1Schema>;
 export type ToolCallResponseV1 = z.infer<typeof ToolCallResponseV1Schema>;
 export type ToolCallListResponseV1 = z.infer<typeof ToolCallListResponseV1Schema>;
+export type ReframeClipRequestV1 = z.infer<typeof ReframeClipRequestV1Schema>;
 export type CreateRenderRequestV1 = z.infer<typeof CreateRenderRequestV1Schema>;

@@ -8,7 +8,7 @@ import { FakePlanningProvider } from "@opencut/ai-orchestrator";
 import { FakeClock } from "@opencut/test-fixtures/clock";
 
 import { startProjectService, type ProjectApi } from "../projects/project-api.js";
-import type { LocalServiceHandle } from "../server.js";
+import type { LocalServiceHandle, LocalServiceLogger } from "../server.js";
 
 /*
  * Shared setup for the Edit Plan property tests. One local service runs per test file;
@@ -43,13 +43,16 @@ export interface PlanHarness {
 
 export async function startPlanHarness(
   dataRoot: string,
-  extra: { readonly mcp?: NonNullable<Parameters<typeof startProjectService>[1]>["mcp"] } = {},
+  extra: {
+    readonly mcp?: NonNullable<Parameters<typeof startProjectService>[1]>["mcp"];
+    readonly logger?: LocalServiceLogger;
+  } = {},
 ): Promise<PlanHarness> {
   let keyCounter = 0;
   const harness: { answer: unknown } = { answer: { items: [] } };
   const provider = new FakePlanningProvider({ respond: () => harness.answer });
   const { handle, api } = await startProjectService(
-    { dataRoot },
+    { dataRoot, ...(extra.logger === undefined ? {} : { logger: extra.logger }) },
     {
       autosave: { timers: new FakeClock(Date.now()) },
       ai: { providers: [provider] },

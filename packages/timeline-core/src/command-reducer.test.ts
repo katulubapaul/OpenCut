@@ -385,7 +385,8 @@ describe("variant reducer", () => {
       durationUs: 14_000_000,
     });
     expect(result.variants.vertical!.tracks).toEqual(initial.variants.main!.tracks);
-    expect(result.variants.vertical!.tracks).not.toBe(initial.variants.main!.tracks);
+    // Unchanged tracks are shared; edits clone the variant they change (see layout tests).
+    expect(result.variants.vertical!.tracks).toBe(initial.variants.main!.tracks);
     expect(result.variants.main).toBe(initial.variants.main);
   });
 });

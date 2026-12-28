@@ -370,7 +370,35 @@ function validateVariantCommand(
         errors.push(`Track id ${command.track.id} already exists in variant ${variant.id}`);
       }
       return;
+    case "set_reframe": {
+      const track = variant.tracks.find(
+        (candidate) => findClip(candidate, command.clipId) !== undefined,
+      );
+      const clip = track === undefined ? undefined : findClip(track, command.clipId);
+      if (track === undefined || clip === undefined) {
+        errors.push(`Unknown clip ${command.clipId}`);
+        return;
+      }
+      if (track.kind !== "video" && track.kind !== "graphic") {
+        errors.push(`Clip ${command.clipId} is not a visual clip`);
+      }
+      if (command.reframe !== null) {
+        const sourceEnd = clip.sourceStartUs + clip.sourceDurationUs;
+        let previousEnd = clip.sourceStartUs;
+        for (const range of command.reframe.flaggedSourceRanges) {
+          if (range.startUs < previousEnd || range.endUs > sourceEnd) {
+            errors.push(
+              `Flagged ranges of clip ${command.clipId} must be ordered and inside its source range`,
+            );
+            break;
+          }
+          previousEnd = range.endUs;
+        }
+      }
+      return;
+    }
     case "set_aspect_ratio":
+    case "select_variant":
       return;
   }
 }
@@ -405,6 +433,15 @@ function recalculateDuration(variant: TimelineVariantV1): void {
   );
 }
 
+/** Drops reframing of Clips that no longer exist, and the field when nothing is left. */
+function pruneReframes(variant: TimelineVariantV1): void {
+  if (variant.reframes === undefined) return;
+  const ids = new Set(variant.tracks.flatMap((track) => track.clips.map((clip) => clip.id)));
+  const kept = Object.entries(variant.reframes).filter(([clipId]) => ids.has(clipId));
+  if (kept.length === 0) delete variant.reframes;
+  else variant.reframes = Object.fromEntries(kept);
+}
+
 function mutableTrack(variant: TimelineVariantV1, trackId: string): TrackV1 {
   const track = findTrack(variant, trackId);
   if (track === undefined) throw new Error(`Validated track ${trackId} is missing`);
@@ -437,11 +474,17 @@ export function reduceEditCommand(
   if (!validation.valid) throw new InvalidEditCommandError(validation.errors);
 
   if (command.type === "create_variant") {
-    const source = snapshot.variants[command.sourceVariantId]!;
+    // Structural sharing: the new variant reuses the source's Track objects. Snapshots
+    // are immutable and every later edit clones the variant it changes, so editing
+    // either variant never touches the other.
+    // Reframing was worked out for the source's canvas and Safe Zone, so it is not copied.
+    const source = { ...snapshot.variants[command.sourceVariantId]! };
+    delete source.reframes;
     const variant: TimelineVariantV1 = {
-      ...structuredClone(source),
+      ...source,
       id: command.variantId,
       derivedFromVariantId: source.id,
+      name: command.name,
       aspectRatio: command.aspectRatio,
       safeZonePreset: command.aspectRatio === "16:9" ? "youtube" : "tiktok",
     };
@@ -450,6 +493,10 @@ export function reduceEditCommand(
       variants: { ...snapshot.variants, [variant.id]: variant },
       activeVariantId: variant.id,
     };
+  }
+
+  if (command.type === "select_variant") {
+    return { ...snapshot, activeVariantId: command.variantId };
   }
 
   const cloned = cloneVariantForEdit(snapshot, command.variantId);
@@ -543,6 +590,19 @@ export function reduceEditCommand(
     case "add_track":
       variant.tracks.push({ ...structuredClone(command.track), clips: [] });
       break;
+    case "set_reframe": {
+      for (const track of variant.tracks) {
+        const clip = findClip(track, command.clipId);
+        if (clip !== undefined) clip.transform = structuredClone(command.transform);
+      }
+      const others = { ...variant.reframes };
+      delete others[command.clipId];
+      variant.reframes =
+        command.reframe === null
+          ? others
+          : { ...others, [command.clipId]: structuredClone(command.reframe) };
+      break;
+    }
     case "set_aspect_ratio":
       variant.aspectRatio = command.aspectRatio;
       variant.safeZonePreset = command.aspectRatio === "16:9" ? "youtube" : "tiktok";
@@ -550,5 +610,6 @@ export function reduceEditCommand(
   }
 
   recalculateDuration(variant);
+  pruneReframes(variant);
   return cloned.snapshot;
 }

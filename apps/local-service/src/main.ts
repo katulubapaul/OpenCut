@@ -7,7 +7,7 @@ import {
   FakeTranscriptionProvider,
 } from "@opencut/ai-orchestrator";
 import { KeyringSecretStore, MemorySecretStore } from "@opencut/mcp-host";
-import { createMediaProcessAdapters } from "@opencut/media-process";
+import { createMediaProcessAdapters, trackSubjectWithFfmpeg } from "@opencut/media-process";
 import { createForkedMediaWorkerLauncher } from "@opencut/media-worker";
 
 import { startProjectService } from "./projects/project-api.js";
@@ -54,6 +54,10 @@ async function main(): Promise<void> {
     .filter((root) => root.length > 0)
     .map((root) => resolve(root));
 
+  const media = createMediaProcessAdapters({
+    ffprobePath: process.env.OPENCUT_FFPROBE_PATH || undefined,
+    ffmpegPath: process.env.OPENCUT_FFMPEG_PATH || undefined,
+  });
   const { handle: service } = await startProjectService(
     {
       dataRoot: process.env.OPENCUT_DATA_ROOT ?? join(homedir(), ".opencut"),
@@ -66,12 +70,11 @@ async function main(): Promise<void> {
       assetImport: {
         // Without OPENCUT_FFPROBE_PATH, ffprobe is searched on PATH. When it is missing,
         // imports fail with MEDIA_BINARY_MISSING and the rest of the service keeps working.
-        media: createMediaProcessAdapters({
-          ffprobePath: process.env.OPENCUT_FFPROBE_PATH || undefined,
-          ffmpegPath: process.env.OPENCUT_FFMPEG_PATH || undefined,
-        }),
+        media,
         mediaRoots,
       },
+      // Automatic reframing follows subjects with FFmpeg on this computer.
+      reframe: { tracker: (request) => trackSubjectWithFfmpeg(media, request) },
       mediaJobs: {
         // Each job runs in its own worker process. Without FFmpeg, jobs fail with
         // MEDIA_BINARY_MISSING and Preview keeps using the Source Assets.

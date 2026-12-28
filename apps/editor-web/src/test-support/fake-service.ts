@@ -15,7 +15,13 @@ import type {
   ToolCallRecordV1,
 } from "@opencut/contracts";
 import { ProjectBuilder } from "@opencut/test-fixtures/builders";
-import { reduceEditCommand } from "@opencut/timeline-core";
+import {
+  buildReframeCommand,
+  planReframe,
+  reduceEditCommand,
+  sourceAspect,
+  type SubjectSample,
+} from "@opencut/timeline-core";
 
 import { SERVICE_ERROR_CODES, ServiceError } from "../api/errors.js";
 import type { EventClientHandlers } from "../api/event-client.js";
@@ -33,6 +39,7 @@ import type {
   AiDisclosureInput,
   CreateAiPlanInput,
   CreateMcpServerInput,
+  ReframeClipInput,
   McpConsentInput,
   ToolCallDecisionInput,
   ImportAssetsInput,
@@ -514,6 +521,33 @@ export class FakeServiceClient implements ServiceClient {
         409,
       );
     }
+  }
+
+  /** Tracking samples the next reframe uses; none means the designated point only. */
+  public trackingSamples: SubjectSample[] = [];
+
+  public async reframeClip(projectId: string, input: ReframeClipInput): Promise<ProjectSnapshotV1> {
+    this.record("reframeClip", [projectId, input]);
+    const variant = this.snapshot.variants[input.variantId];
+    const clip = variant?.tracks
+      .flatMap((track) => track.clips)
+      .find((item) => item.id === input.clipId);
+    if (variant === undefined || clip === undefined) throw new Error("Unknown clip");
+    const result = planReframe({
+      variant,
+      clip,
+      sourceAspect: sourceAspect(this.snapshot, clip),
+      designated: { point: input.subject, atSourceUs: input.designatedAtSourceUs },
+      samples: this.trackingSamples,
+      method: this.trackingSamples.length > 0 ? "tracked" : "static",
+    });
+    return this.applyCommand(projectId, {
+      id: `reframe-${input.idempotencyKey}`,
+      idempotencyKey: input.idempotencyKey,
+      expectedRevision: input.expectedRevision,
+      actor: "creator",
+      command: buildReframeCommand(input.variantId, input.clipId, result),
+    });
   }
 
   public async applyCommand(

@@ -10,6 +10,7 @@ import {
 import {
   AspectRatioSchema,
   CaptionStyleSchema,
+  ClipReframeV1Schema,
   ClipV1Schema,
   TrackKindSchema,
   VisualTransformSchema,
@@ -141,11 +142,31 @@ export const EditCommandV1Schema = z.discriminatedUnion("type", [
     .strict(),
   z
     .object({
+      /**
+       * Sets or clears a Clip's reframing and the crop it chose, as one edit. Timing is
+       * unchanged.
+       */
+      type: z.literal("set_reframe"),
+      ...commandTargetSchema,
+      clipId: IdSchema,
+      reframe: ClipReframeV1Schema.nullable(),
+      transform: VisualTransformSchema.nullable(),
+    })
+    .strict(),
+  z
+    .object({
+      /** Makes a variant the one the editor shows and edits. Changes no Clip. */
+      type: z.literal("select_variant"),
+      ...commandTargetSchema,
+    })
+    .strict(),
+  z
+    .object({
       type: z.literal("create_variant"),
       sourceVariantId: IdSchema,
       variantId: IdSchema,
       aspectRatio: AspectRatioSchema,
-      name: z.string().min(1),
+      name: z.string().trim().min(1).max(80),
     })
     .strict(),
 ]);

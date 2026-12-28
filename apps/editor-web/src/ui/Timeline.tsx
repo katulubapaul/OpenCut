@@ -1,4 +1,5 @@
 import type { ClipV1, ProjectSnapshotV1, TrackV1 } from "@opencut/contracts";
+import { flaggedRanges } from "@opencut/timeline-core";
 import {
   useEffect,
   useRef,
@@ -438,6 +439,23 @@ export function Timeline() {
             playheadUs={playheadUs}
             onScrub={(timeUs) => store.setPlayhead(timeUs)}
           />
+          {flaggedRanges(variant).map((range) => (
+            <button
+              key={`${range.clipId}-${String(range.startUs)}`}
+              type="button"
+              className="timeline-flag"
+              data-reason={range.reason}
+              style={{
+                left: usToPx(range.startUs, pxPerSecond),
+                width: Math.max(4, usToPx(range.endUs - range.startUs, pxPerSecond)),
+              }}
+              aria-label={`Needs adjustment, ${spokenTime(range.startUs)} to ${spokenTime(range.endUs)}: ${range.reason === "subject_lost" ? "subject lost" : "subject outside the safe zone"}`}
+              title={
+                range.reason === "subject_lost" ? "Subject lost" : "Subject outside the safe zone"
+              }
+              onClick={() => store.setPlayhead(range.startUs)}
+            />
+          ))}
           {tracks.map((track) => {
             const label = labels.get(track.id) ?? track.id;
             const ghost = drag?.active === true && drag.preview.trackId === track.id ? drag : null;
