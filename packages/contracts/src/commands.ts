@@ -11,6 +11,7 @@ import {
   AspectRatioSchema,
   CaptionStyleSchema,
   ClipV1Schema,
+  TrackKindSchema,
   VisualTransformSchema,
 } from "./timeline.js";
 
@@ -94,6 +95,32 @@ export const EditCommandV1Schema = z.discriminatedUnion("type", [
       text: z.string(),
       range: TimeRangeSchema,
       style: CaptionStyleSchema,
+    })
+    .strict(),
+  z
+    .object({
+      /**
+       * Replaces every Clip on one caption Track with generated caption Clips, as one
+       * undoable edit. Used to generate Captions from a Transcript and to restyle a Track.
+       */
+      type: z.literal("set_caption_clips"),
+      ...commandTargetSchema,
+      trackId: IdSchema,
+      clips: z.array(ClipV1Schema).max(10_000),
+    })
+    .strict(),
+  z
+    .object({
+      type: z.literal("add_track"),
+      ...commandTargetSchema,
+      track: z
+        .object({
+          id: IdSchema,
+          kind: TrackKindSchema,
+          order: z.number().int().nonnegative().safe(),
+          rippleEnabled: z.boolean(),
+        })
+        .strict(),
     })
     .strict(),
   z

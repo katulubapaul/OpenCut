@@ -92,7 +92,7 @@ Implement the focused OpenCut MVP as a local-first TypeScript workspace. Build t
 - [x] 6.2 Build the Transcript panel with synchronized selection, playhead navigation, range-removal proposals, approval, ripple removal, and gap closure.
   - _Requirements: 3.2, 3.3, 10.4_
 
-- [ ] 6.3 Implement Caption generation, grouping rules, Caption Tracks, independent text and timing edits, style controls, Preview invalidation, and Transcript preservation.
+- [x] 6.3 Implement Caption generation, grouping rules, Caption Tracks, independent text and timing edits, style controls, Preview invalidation, and Transcript preservation.
   - _Requirements: 3.4, 3.5, 10.4_
 
 - [ ] 6.4 Write and run the PBT for Design Property 3, Transcript Range Mapping and Ripple Removal.

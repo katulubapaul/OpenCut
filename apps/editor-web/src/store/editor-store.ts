@@ -21,6 +21,7 @@ import type { ConnectionStatus, EventClientHandlers, ResyncReason } from "../api
 import type { ProjectSummary, RecoveryOffer } from "../api/responses.js";
 import type { ServiceClient } from "../api/service-client.js";
 import {
+  generateCaptionClips,
   proposeTranscriptRemoval,
   reduceEditCommand,
   type TranscriptRemovalProposal,
@@ -204,6 +205,11 @@ export interface EditorStore {
   /** Proposes removing these words of a Transcript from the Timeline. Changes nothing. */
   proposeTranscriptRemoval(transcriptId: string, wordIds: readonly string[]): boolean;
   dismissTranscriptProposal(): void;
+  /**
+   * Creates Caption Clips from a Transcript on a caption Track (`"new"` adds one),
+   * replacing that Track's captions, as one undoable edit. Returns the Track ID.
+   */
+  generateCaptions(transcriptId: string, trackId: string | "new"): Promise<string | null>;
   /** Applies the proposal to the current Timeline through the command pipeline. */
   approveTranscriptProposal(): Promise<boolean>;
   setPreviewQuality(quality: PreviewQualityLevel): void;
@@ -227,6 +233,14 @@ export interface EditorStore {
 }
 
 export const DEFAULT_AUTOSAVE_INACTIVITY_MS = 2_000;
+
+export const DEFAULT_CAPTION_STYLE = {
+  fontFamily: "sans-serif",
+  fontSizePx: 48,
+  color: "#ffffff",
+  backgroundColor: "#000000",
+  align: "center",
+} as const;
 
 export const INITIAL_EDITOR_STATE: EditorState = {
   projects: { status: "idle", items: [], error: null },
@@ -310,6 +324,8 @@ const COMMAND_LABELS: Readonly<Record<EditCommandV1["type"], string>> = {
   delete_clip: "delete clip",
   remove_timeline_range: "remove range",
   update_caption: "caption edit",
+  set_caption_clips: "caption change",
+  add_track: "new track",
   set_aspect_ratio: "aspect ratio change",
   apply_layout_template: "layout change",
   create_variant: "new variant",
@@ -895,6 +911,61 @@ export function createEditorStore(options: EditorStoreOptions): EditorStore {
         transcription: { ...current.transcription, proposal },
       }));
       return true;
+    },
+
+    async generateCaptions(transcriptId, trackId) {
+      const snapshot = state.project.snapshot;
+      const variant = activeVariant(snapshot);
+      if (
+        snapshot === null ||
+        variant === undefined ||
+        snapshot.transcripts[transcriptId] === undefined
+      ) {
+        return null;
+      }
+      let targetId = trackId;
+      if (targetId === "new") {
+        targetId = `track-caption-${createId()}`;
+        const order = Math.max(-1, ...variant.tracks.map((track) => track.order)) + 1;
+        const added = await this.dispatchCommand({
+          type: "add_track",
+          variantId: variant.id,
+          track: { id: targetId, kind: "caption", order, rippleEnabled: true },
+        });
+        if (!added) return null;
+      }
+      const current = state.project.snapshot;
+      if (current === null) return null;
+      const existing = activeVariant(current)?.tracks.find((track) => track.id === targetId);
+      const sample = existing?.clips.find((clip) => clip.generatedContent?.type === "caption");
+      const style =
+        sample?.generatedContent?.type === "caption"
+          ? sample.generatedContent.style
+          : DEFAULT_CAPTION_STYLE;
+      const clips = generateCaptionClips(current, transcriptId, {
+        style: { ...style },
+        idPrefix: `caption-${createId()}`,
+      });
+      if (clips.length === 0) {
+        setState((now) => ({
+          ...now,
+          editAnnouncement:
+            "No transcribed words are on the timeline, so no captions were created.",
+        }));
+        return null;
+      }
+      const applied = await this.dispatchCommand({
+        type: "set_caption_clips",
+        variantId: current.activeVariantId,
+        trackId: targetId,
+        clips,
+      });
+      if (!applied) return null;
+      setState((now) => ({
+        ...now,
+        editAnnouncement: `Created ${String(clips.length)} caption${clips.length === 1 ? "" : "s"}. The transcript is unchanged.`,
+      }));
+      return targetId;
     },
 
     dismissTranscriptProposal() {

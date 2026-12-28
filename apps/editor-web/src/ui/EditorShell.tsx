@@ -3,6 +3,7 @@ import { useEffect, useRef } from "react";
 import type { ConnectionStatus } from "../api/event-client.js";
 import type { PreviewEnvironment } from "../preview/preview-environment.js";
 import { hasUnsavedChanges, type EditorState } from "../store/editor-store.js";
+import { CaptionInspector } from "./CaptionInspector.js";
 import { CommandBar } from "./CommandBar.js";
 import { useEditorState } from "./editor-context.js";
 import { MediaBin } from "./MediaBin.js";
@@ -112,6 +113,7 @@ export function EditorShell({
         <Timeline />
 
         <TranscriptPanel />
+        <CaptionInspector />
       </main>
     </div>
   );
