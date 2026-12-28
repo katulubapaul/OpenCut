@@ -14,6 +14,7 @@ import { formatTimecode } from "./timecode.js";
 /** The store's playhead follows playback at most this often, to limit re-rendering. */
 const PLAYHEAD_REPORT_INTERVAL_US = 100_000;
 const STATS_REPORT_INTERVAL_US = 500_000;
+const AVAILABILITY_REFRESH_INTERVAL_US = 5_000_000;
 
 const QUALITY_LABELS: Readonly<Record<PreviewQualityLevel, string>> = {
   full: "Full",
@@ -55,6 +56,7 @@ export function PreviewMonitor({ environment }: { environment?: PreviewEnvironme
     let reportedUs = store.getState().playheadUs;
     let lastPlayheadReport = Number.NEGATIVE_INFINITY;
     let lastStatsReport = Number.NEGATIVE_INFINITY;
+    let lastAvailabilityRefresh = Number.NEGATIVE_INFINITY;
     let disposed = false;
 
     const engine = new PreviewEngine({
@@ -88,6 +90,14 @@ export function PreviewMonitor({ environment }: { environment?: PreviewEnvironme
           droppedFrames: stats.dropped,
           suggestedQuality: stats.suggestedQuality,
         });
+      },
+      onDecodeError: () => {
+        // A file may have been moved or deleted since the project loaded. Reloading
+        // refreshes asset availability so the Timeline marks the affected clips.
+        const nowUs = env.clock.nowUs();
+        if (nowUs - lastAvailabilityRefresh < AVAILABILITY_REFRESH_INTERVAL_US) return;
+        lastAvailabilityRefresh = nowUs;
+        void store.resync("revision_gap");
       },
       unavailableLabel: (layer) => {
         const asset = store.getState().project.snapshot?.assets[layer.assetId];

@@ -289,6 +289,64 @@ describe("Timeline", () => {
   });
 });
 
+describe("Unavailable media and edit feedback", () => {
+  it("marks each clip whose media is missing and lists them", async () => {
+    const snapshot = lessonSnapshot();
+    const lecture = snapshot.assets["lecture"] as SourceAssetV1;
+    snapshot.assets["lecture"] = { ...lecture, availability: "missing" };
+    const { store } = await openEditor(snapshot);
+
+    const alert = screen.getByTestId("unavailable-media");
+    expect(alert.getAttribute("role")).toBe("alert");
+    expect(within(alert).getByText(/2 clips use media that cannot be played/)).toBeTruthy();
+    const items = within(alert)
+      .getAllByRole("button")
+      .map((item) => item.textContent);
+    expect(items).toEqual([
+      "lecture.mp4 on Video 1 at 00:00.000: media missing",
+      "lecture.mp4 on Video 1 at 00:03.000: media missing",
+    ]);
+    const clip = clipButton(
+      "lecture.mp4, video clip, 3.000 seconds to 4.000 seconds, media missing",
+    );
+    expect(within(clip).getByText("media missing")).toBeTruthy();
+
+    fireEvent.click(within(alert).getAllByRole("button")[1] as HTMLElement);
+    expect(store.getState().selection.clips).toEqual([{ trackId: "video-1", clipId: "clip-b" }]);
+    expect(store.getState().playheadUs).toBe(3_000_000);
+  });
+
+  it("shows no marker when all media is available", async () => {
+    await openEditor();
+    expect(screen.queryByTestId("unavailable-media")).toBeNull();
+  });
+
+  it("announces undo and redo and shows edits before the service answers", async () => {
+    const { client, store } = await openEditor();
+    let open: () => void = () => undefined;
+    client.applyGate = new Promise<void>((resolve) => (open = resolve));
+    act(() => store.setSelection([{ trackId: "video-1", clipId: "clip-b" }]));
+    fireEvent.keyDown(window, { key: "ArrowRight", altKey: true, shiftKey: true });
+    // The clip moves before the service confirms.
+    await waitFor(() =>
+      expect(clipButton(/^lecture\.mp4, video clip, 4\.000/).style.left).toBe("320px"),
+    );
+    expect(screen.getByText(/Revision 0 \(1 pending\)/)).toBeTruthy();
+    await act(async () => {
+      open();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    client.applyGate = null;
+    expect(screen.getByText("Revision 1")).toBeTruthy();
+
+    fireEvent.keyDown(window, { key: "z", ctrlKey: true });
+    await waitFor(() =>
+      expect(screen.getByTestId("edit-announcement").textContent).toBe("Undid move clip."),
+    );
+    expect(screen.getByTestId("edit-announcement").getAttribute("aria-live")).toBe("polite");
+  });
+});
+
 describe("Media bin", () => {
   it("adds an asset at the playhead and selects the new clip", async () => {
     const { client, store } = await openEditor();

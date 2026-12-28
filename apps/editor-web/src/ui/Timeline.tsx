@@ -73,6 +73,47 @@ export function trackLabels(tracks: readonly TrackV1[]): Map<string, string> {
   return labels;
 }
 
+export interface UnavailableClip {
+  readonly trackId: string;
+  readonly clipId: string;
+  readonly assetName: string;
+  readonly reason: "missing" | "unsupported" | "unknown";
+}
+
+/** Clips whose Source Asset cannot be played, in Track and time order. */
+export function unavailableClips(snapshot: ProjectSnapshotV1): UnavailableClip[] {
+  const variant = activeVariantOf(snapshot);
+  if (variant === undefined) return [];
+  return orderedTracks(variant).flatMap((track) =>
+    [...track.clips]
+      .sort((a, b) => a.timelineStartUs - b.timelineStartUs)
+      .flatMap((clip): UnavailableClip[] => {
+        if (clip.assetId === null) return [];
+        const asset = snapshot.assets[clip.assetId];
+        if (asset?.availability === "available") return [];
+        return [
+          {
+            trackId: track.id,
+            clipId: clip.id,
+            assetName: asset === undefined ? clip.assetId : assetDisplayName(asset),
+            reason:
+              asset === undefined
+                ? "unknown"
+                : asset.availability === "missing"
+                  ? "missing"
+                  : "unsupported",
+          },
+        ];
+      }),
+  );
+}
+
+const UNAVAILABLE_TEXT: Readonly<Record<UnavailableClip["reason"], string>> = {
+  missing: "media missing",
+  unsupported: "media unsupported",
+  unknown: "media not in project",
+};
+
 export function clipName(snapshot: ProjectSnapshotV1, clip: ClipV1): string {
   if (clip.assetId !== null) {
     const asset = snapshot.assets[clip.assetId];
@@ -192,6 +233,10 @@ export function Timeline() {
   const labels = trackLabels(tracks);
   const widthPx = timelineWidthPx(variant.durationUs, pxPerSecond);
   const hasClips = tracks.some((track) => track.clips.length > 0);
+  const unavailable = unavailableClips(snapshot);
+  const unavailableById = new Map(
+    unavailable.map((item) => [`${item.trackId}\u0000${item.clipId}`, item]),
+  );
 
   function trackAt(clientY: number, fallback: string): string {
     for (const [trackId, row] of rowRefs.current) {
@@ -353,6 +398,36 @@ export function Timeline() {
           ? `${String(selection.length)} selected.`
           : "The timeline is empty. Add media from the media bin to start editing."}
       </p>
+      {unavailable.length === 0 ? null : (
+        <div role="alert" className="timeline-unavailable" data-testid="unavailable-media">
+          <p>
+            {unavailable.length === 1
+              ? "1 clip uses media that cannot be played. The rest of the project still plays."
+              : `${String(unavailable.length)} clips use media that cannot be played. The rest of the project still plays.`}
+          </p>
+          <ul aria-label="Clips with unavailable media">
+            {unavailable.map((item) => {
+              const located = variant.tracks
+                .find((candidate) => candidate.id === item.trackId)
+                ?.clips.find((candidate) => candidate.id === item.clipId);
+              return (
+                <li key={`${item.trackId}-${item.clipId}`}>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      store.setSelection([{ trackId: item.trackId, clipId: item.clipId }]);
+                      if (located !== undefined) store.setPlayhead(located.timelineStartUs);
+                    }}
+                  >
+                    {item.assetName} on {labels.get(item.trackId) ?? item.trackId} at{" "}
+                    {formatTimecode(located?.timelineStartUs ?? 0)}: {UNAVAILABLE_TEXT[item.reason]}
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      )}
       <div className="timeline-scroll" ref={scrollRef} style={{ overflowX: "auto" }}>
         <div className="timeline-content" style={{ position: "relative", width: widthPx }}>
           <Ruler
@@ -387,9 +462,8 @@ export function Timeline() {
                   const selected = isSelected(selection, ref);
                   const name = clipName(snapshot, clip);
                   const dragging = drag?.active === true && drag.ref.clipId === clip.id;
-                  const missing =
-                    clip.assetId !== null &&
-                    snapshot.assets[clip.assetId]?.availability !== "available";
+                  const problem = unavailableById.get(`${track.id}\u0000${clip.id}`);
+                  const missing = problem !== undefined;
                   return (
                     <button
                       key={clip.id}
@@ -400,7 +474,7 @@ export function Timeline() {
                       data-dragging={dragging}
                       data-missing={missing}
                       aria-pressed={selected}
-                      aria-label={`${name}, ${track.kind} clip, ${spokenTime(clip.timelineStartUs)} to ${spokenTime(clipEndUs(clip))}`}
+                      aria-label={`${name}, ${track.kind} clip, ${spokenTime(clip.timelineStartUs)} to ${spokenTime(clipEndUs(clip))}${problem === undefined ? "" : `, ${UNAVAILABLE_TEXT[problem.reason]}`}`}
                       style={{
                         position: "absolute",
                         left: usToPx(clip.timelineStartUs, pxPerSecond),
@@ -421,6 +495,11 @@ export function Timeline() {
                         onPointerDown={(event) => beginDrag(event, "trim-start", ref, clip)}
                       />
                       <span className="timeline-clip-name">{name}</span>
+                      {problem === undefined ? null : (
+                        <span className="timeline-clip-badge" aria-hidden="true">
+                          {UNAVAILABLE_TEXT[problem.reason]}
+                        </span>
+                      )}
                       <span
                         className="timeline-trim-handle"
                         data-edge="end"

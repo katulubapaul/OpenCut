@@ -94,7 +94,13 @@ export function EditorShell({
         <p role="status" aria-live="polite" data-testid="activity-status">
           {busyLabels.length > 0 ? `Working: ${busyLabels.join(", ")}` : "Idle"}
         </p>
-        <p>Revision {snapshot.revision}</p>
+        <p role="status" aria-live="polite" data-testid="edit-announcement">
+          {state.editAnnouncement ?? ""}
+        </p>
+        <p>
+          Revision {snapshot.revision}
+          {state.pendingEdits > 0 ? ` (${String(state.pendingEdits)} pending)` : ""}
+        </p>
       </div>
 
       <main className="editor-workspace">

@@ -16,6 +16,7 @@ import {
 import type { ConnectionStatus, EventClientHandlers, ResyncReason } from "../api/event-client.js";
 import type { ProjectSummary, RecoveryOffer } from "../api/responses.js";
 import type { ServiceClient } from "../api/service-client.js";
+import { reduceEditCommand } from "@opencut/timeline-core";
 import { MediaUrlCache } from "../preview/media-url-cache.js";
 import { clampZoomIndex, DEFAULT_ZOOM_INDEX } from "../timeline/timeline-geometry.js";
 
@@ -74,6 +75,13 @@ export interface EditorState {
     readonly error: StructuredError | null;
   };
   readonly selection: { readonly clips: readonly ClipRef[] };
+  /**
+   * Edits shown optimistically but not yet confirmed by the service. `project.snapshot`
+   * is the last confirmed snapshot with these edits applied on top.
+   */
+  readonly pendingEdits: number;
+  /** Outcome of the latest undo, redo, or rolled-back edit, for assistive technology. */
+  readonly editAnnouncement: string | null;
   readonly playheadUs: number;
   /** Timeline zoom (an index into ZOOM_LEVELS_PX_PER_SECOND) and snapping. */
   readonly timelineView: { readonly zoomIndex: number; readonly snapping: boolean };
@@ -171,6 +179,8 @@ export const INITIAL_EDITOR_STATE: EditorState = {
   projects: { status: "idle", items: [], error: null },
   project: { status: "idle", requestedProjectId: null, snapshot: null, error: null },
   selection: { clips: [] },
+  pendingEdits: 0,
+  editAnnouncement: null,
   playheadUs: 0,
   timelineView: { zoomIndex: DEFAULT_ZOOM_INDEX, snapping: true },
   media: { importing: false, lastImport: null },
@@ -208,12 +218,17 @@ export function activeVariant(snapshot: ProjectSnapshotV1 | null) {
 
 export function canUndo(state: EditorState): boolean {
   const snapshot = state.project.snapshot;
-  return snapshot !== null && snapshot.history.cursor > 0;
+  return snapshot !== null && (snapshot.history.cursor > 0 || state.pendingEdits > 0);
 }
 
+/** A pending edit will discard the redo branch, so redo waits until none are pending. */
 export function canRedo(state: EditorState): boolean {
   const snapshot = state.project.snapshot;
-  return snapshot !== null && snapshot.history.cursor < snapshot.history.entries.length;
+  return (
+    snapshot !== null &&
+    state.pendingEdits === 0 &&
+    snapshot.history.cursor < snapshot.history.entries.length
+  );
 }
 
 export function isSaving(state: EditorState): boolean {
@@ -222,7 +237,28 @@ export function isSaving(state: EditorState): boolean {
 
 export function hasUnsavedChanges(state: EditorState): boolean {
   const snapshot = state.project.snapshot;
-  return snapshot !== null && snapshot.revision !== state.save.lastSavedRevision;
+  return (
+    snapshot !== null &&
+    (state.pendingEdits > 0 || snapshot.revision !== state.save.lastSavedRevision)
+  );
+}
+
+const COMMAND_LABELS: Readonly<Record<EditCommandV1["type"], string>> = {
+  add_clip: "add clip",
+  trim_clip: "trim clip",
+  split_clip: "split clip",
+  move_clip: "move clip",
+  duplicate_clip: "duplicate clip",
+  delete_clip: "delete clip",
+  remove_timeline_range: "remove range",
+  update_caption: "caption edit",
+  set_aspect_ratio: "aspect ratio change",
+  apply_layout_template: "layout change",
+  create_variant: "new variant",
+};
+
+export function commandLabel(type: EditCommandV1["type"]): string {
+  return COMMAND_LABELS[type];
 }
 
 function pruneSelection(
@@ -280,41 +316,66 @@ export function createEditorStore(options: EditorStoreOptions): EditorStore {
     }));
   }
 
-  function acceptSnapshot(snapshot: ProjectSnapshotV1): void {
-    const frozen = deepFreeze(snapshot);
-    const latest = state.project.snapshot;
-    if (
-      latest === null ||
-      latest.projectId !== frozen.projectId ||
-      latest.revision <= frozen.revision
-    ) {
-      mediaUrls.setSnapshot(frozen);
-    }
-    setState((current) => {
-      const previous = current.project.snapshot;
-      if (
-        previous !== null &&
-        previous.projectId === frozen.projectId &&
-        previous.revision > frozen.revision
-      ) {
-        // An older response arrived after a newer one; keep the newer authoritative state.
-        return current;
+  /** The latest snapshot confirmed by the service, without optimistic edits. */
+  let confirmed: ProjectSnapshotV1 | null = null;
+  /** Optimistic edits in the order they will be sent. */
+  let pending: { readonly id: string; readonly command: EditCommandV1 }[] = [];
+
+  /** Confirmed state plus pending edits. Edits the reducer rejects are left out. */
+  function displayedSnapshot(base: ProjectSnapshotV1): ProjectSnapshotV1 {
+    let display = base;
+    for (const edit of pending) {
+      try {
+        display = reduceEditCommand(display, edit.command);
+      } catch {
+        // The service will reject it too; the failure is reported then.
       }
-      const duration = activeVariant(frozen)?.durationUs ?? 0;
-      const changed = previous === null || previous.revision !== frozen.revision;
+    }
+    return display === base ? base : deepFreeze(display);
+  }
+
+  /** Shows confirmed state plus pending edits. */
+  function publish(announcement?: string | null): void {
+    if (confirmed === null) return;
+    const display = displayedSnapshot(confirmed);
+    setState((current) => {
+      const duration = activeVariant(display)?.durationUs ?? 0;
+      const changed = current.project.snapshot !== display;
       return {
         ...current,
         project: {
           status: "ready",
-          requestedProjectId: frozen.projectId,
-          snapshot: frozen,
+          requestedProjectId: display.projectId,
+          snapshot: display,
           error: null,
         },
-        selection: { clips: pruneSelection(current.selection.clips, frozen) },
+        pendingEdits: pending.length,
+        selection: { clips: pruneSelection(current.selection.clips, display) },
         playheadUs: Math.min(current.playheadUs, duration),
         previewEpoch: changed ? current.previewEpoch + 1 : current.previewEpoch,
+        editAnnouncement: announcement === undefined ? current.editAnnouncement : announcement,
       };
     });
+  }
+
+  function acceptSnapshot(snapshot: ProjectSnapshotV1, announcement?: string | null): void {
+    const frozen = deepFreeze(snapshot);
+    if (
+      confirmed !== null &&
+      confirmed.projectId === frozen.projectId &&
+      confirmed.revision > frozen.revision
+    ) {
+      // An older response arrived after a newer one; keep the newer authoritative state.
+      return;
+    }
+    confirmed = frozen;
+    mediaUrls.setSnapshot(frozen);
+    publish(announcement);
+  }
+
+  function resetOptimistic(): void {
+    confirmed = null;
+    pending = [];
   }
 
   function reportError(error: unknown): StructuredError {
@@ -403,10 +464,13 @@ export function createEditorStore(options: EditorStoreOptions): EditorStore {
     sessionGeneration += 1;
     const generation = sessionGeneration;
     ownCommandIds.clear();
+    resetOptimistic();
     setState((current) => ({
       ...current,
       project: { status: "loading", requestedProjectId, snapshot: null, error: null },
       selection: { clips: [] },
+      pendingEdits: 0,
+      editAnnouncement: null,
       playheadUs: 0,
       media: INITIAL_EDITOR_STATE.media,
       preview: INITIAL_EDITOR_STATE.preview,
@@ -460,7 +524,7 @@ export function createEditorStore(options: EditorStoreOptions): EditorStore {
     return enqueueMutation(async () => {
       const allowed = action === "undo" ? canUndo(state) : canRedo(state);
       if (!allowed) return false;
-      const snapshot = requireOpenProject();
+      const snapshot = confirmed ?? requireOpenProject();
       const generation = sessionGeneration;
       const operationId = beginOperation(action, action === "undo" ? "Undo" : "Redo");
       try {
@@ -470,7 +534,11 @@ export function createEditorStore(options: EditorStoreOptions): EditorStore {
             ? await client.undo(snapshot.projectId, input)
             : await client.redo(snapshot.projectId, input);
         if (generation !== sessionGeneration) return false;
-        acceptSnapshot(next);
+        const entries = snapshot.history.entries;
+        const entry =
+          entries[action === "undo" ? snapshot.history.cursor - 1 : snapshot.history.cursor];
+        const label = entry === undefined ? "edit" : commandLabel(entry.envelope.command.type);
+        acceptSnapshot(next, `${action === "undo" ? "Undid" : "Redid"} ${label}.`);
         return true;
       } catch (error) {
         await handleMutationFailure(error, generation);
@@ -532,6 +600,7 @@ export function createEditorStore(options: EditorStoreOptions): EditorStore {
       connection = null;
       sessionGeneration += 1;
       ownCommandIds.clear();
+      resetOptimistic();
       setState((current) => ({
         ...INITIAL_EDITOR_STATE,
         projects: current.projects,
@@ -544,12 +613,22 @@ export function createEditorStore(options: EditorStoreOptions): EditorStore {
     },
 
     dispatchCommand(command) {
+      // Reversible edits show at once and are reconciled with the service's answer.
+      const edit = { id: createId(), command };
+      const optimistic = confirmed !== null && state.project.status === "ready";
+      if (optimistic) {
+        pending = [...pending, edit];
+        publish();
+      }
+      const dropEdit = () => {
+        pending = pending.filter((item) => item !== edit);
+      };
       return enqueueMutation(async () => {
         const generation = sessionGeneration;
         let operationId: string | null = null;
         let commandId: string | null = null;
         try {
-          const snapshot = requireOpenProject();
+          const snapshot = confirmed ?? requireOpenProject();
           const envelope: CommandEnvelopeV1 = {
             id: createId(),
             idempotencyKey: createId(),
@@ -562,9 +641,14 @@ export function createEditorStore(options: EditorStoreOptions): EditorStore {
           operationId = beginOperation("command", command.type);
           const next = await client.applyCommand(snapshot.projectId, envelope);
           if (generation !== sessionGeneration) return false;
+          dropEdit();
           acceptSnapshot(next);
           return true;
         } catch (error) {
+          if (generation === sessionGeneration && optimistic) {
+            dropEdit();
+            publish(`The ${commandLabel(command.type)} was not applied and has been undone.`);
+          }
           await handleMutationFailure(error, generation);
           return false;
         } finally {
