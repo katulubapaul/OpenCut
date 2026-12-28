@@ -7,6 +7,8 @@
     "prebuild": "npm run build --workspace=@opencut/contracts && npm run build --workspace=@opencut/timeline-core && npm run build --workspace=@opencut/preview-engine",
     "build": "tsc --project tsconfig.build.json",
     "dev": "vite",
+    "prebuild:app": "npm run build --workspace=@opencut/contracts && npm run build --workspace=@opencut/timeline-core && npm run build --workspace=@opencut/preview-engine",
+    "build:app": "vite build",
     "test": "vitest run --root ../.. apps/editor-web/src",
     "pretest": "npm run build --workspace=@opencut/test-fixtures",
     "pretypecheck": "npm run build --workspace=@opencut/test-fixtures",
