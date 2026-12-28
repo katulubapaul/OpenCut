@@ -229,8 +229,29 @@ export const EditPlanDecisionRequestV1Schema = z
           })
           .strict(),
       )
-      .min(1),
+      .min(1)
+      .max(100),
     expectedRevision: ProjectRevisionSchema,
+    idempotencyKey: z.string().min(1).max(512),
+  })
+  .strict();
+
+/** What happened to each decided item. `stale` means it can no longer be applied. */
+export const EditPlanDecisionResponseV1Schema = z
+  .object({
+    plan: EditPlanV1Schema,
+    results: z.array(
+      z
+        .object({
+          itemId: IdSchema,
+          outcome: z.enum(["applied", "rejected", "stale"]),
+          /** Plain-language explanation for `stale`. */
+          message: z.string().min(1).nullable(),
+        })
+        .strict(),
+    ),
+    /** Project revision after the decisions. */
+    revision: ProjectRevisionSchema,
   })
   .strict();
 
@@ -287,6 +308,8 @@ export type CreateTranscriptionConsentRequestV1 = z.infer<
   typeof CreateTranscriptionConsentRequestV1Schema
 >;
 export type TranscriptionConsentResponseV1 = z.infer<typeof TranscriptionConsentResponseV1Schema>;
+export type EditPlanDecisionRequestV1 = z.infer<typeof EditPlanDecisionRequestV1Schema>;
+export type EditPlanDecisionResponseV1 = z.infer<typeof EditPlanDecisionResponseV1Schema>;
 export type CreateEditPlanRequestV1 = z.infer<typeof CreateEditPlanRequestV1Schema>;
 export type CreateAiDisclosureRequestV1 = z.infer<typeof CreateAiDisclosureRequestV1Schema>;
 export type AiDisclosureResponseV1 = z.infer<typeof AiDisclosureResponseV1Schema>;

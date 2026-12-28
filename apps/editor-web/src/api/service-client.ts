@@ -6,12 +6,24 @@ import {
   ImportAssetsRequestV1Schema,
   ImportAssetsResponseV1Schema,
   MediaUrlResponseV1Schema,
+  AiDisclosureResponseV1Schema,
+  AiProvidersResponseV1Schema,
+  CreateAiDisclosureRequestV1Schema,
+  CreateEditPlanRequestV1Schema,
+  EditPlanDecisionRequestV1Schema,
+  EditPlanDecisionResponseV1Schema,
+  EditPlanListResponseV1Schema,
+  EditPlanResponseV1Schema,
   CreateTranscriptionConsentRequestV1Schema,
   CreateTranscriptionRequestV1Schema,
   TranscriptionConsentResponseV1Schema,
   TranscriptionListResponseV1Schema,
   TranscriptionProvidersResponseV1Schema,
   TranscriptionResponseV1Schema,
+  type AiDisclosureResponseV1,
+  type AiProviderInfoV1,
+  type EditPlanDecisionResponseV1,
+  type EditPlanV1,
   type TimeRange,
   type TranscriptionConsentResponseV1,
   type TranscriptionProviderInfoV1,
@@ -80,6 +92,26 @@ export interface TranscriptionConsentInput {
   idempotencyKey: string;
 }
 
+export interface AiDisclosureInput {
+  providerId: string;
+  selectedRanges: TimeRange[];
+  idempotencyKey: string;
+}
+
+export interface CreateAiPlanInput {
+  request: string;
+  expectedRevision: number;
+  selectedRanges: TimeRange[];
+  disclosureRecordId: string;
+  idempotencyKey: string;
+}
+
+export interface AiDecisionInput {
+  decisions: { itemId: string; decision: "approved" | "rejected" }[];
+  expectedRevision: number;
+  idempotencyKey: string;
+}
+
 export interface StartTranscriptionInput {
   assetId: string;
   ranges: TimeRange[];
@@ -109,6 +141,16 @@ export interface ServiceClient {
   ): Promise<TranscriptionConsentResponseV1>;
   startTranscription(projectId: string, input: StartTranscriptionInput): Promise<TranscriptionV1>;
   listTranscriptions(projectId: string): Promise<TranscriptionV1[]>;
+  listAiProviders(): Promise<AiProviderInfoV1[]>;
+  /** Records what would be sent to an AI service. Nothing is sent. */
+  createAiDisclosure(projectId: string, input: AiDisclosureInput): Promise<AiDisclosureResponseV1>;
+  createAiPlan(projectId: string, input: CreateAiPlanInput): Promise<EditPlanV1>;
+  listAiPlans(projectId: string): Promise<EditPlanV1[]>;
+  decideAiPlan(
+    projectId: string,
+    planId: string,
+    input: AiDecisionInput,
+  ): Promise<EditPlanDecisionResponseV1>;
   applyCommand(projectId: string, envelope: CommandEnvelopeV1): Promise<ProjectSnapshotV1>;
   undo(projectId: string, input: HistoryInput): Promise<ProjectSnapshotV1>;
   redo(projectId: string, input: HistoryInput): Promise<ProjectSnapshotV1>;
@@ -302,6 +344,63 @@ export function createServiceClient(options: ServiceClientOptions): ServiceClien
         input.idempotencyKey,
       );
       return result.transcription;
+    },
+
+    async listAiProviders() {
+      const result = await request("GET", "/api/ai/providers", AiProvidersResponseV1Schema);
+      return result.providers;
+    },
+
+    async createAiDisclosure(projectId, input) {
+      const body = validateRequest(CreateAiDisclosureRequestV1Schema, {
+        schemaVersion: CONTRACT_SCHEMA_VERSION,
+        ...input,
+      });
+      return request(
+        "POST",
+        projectPath(projectId, "/ai/disclosures"),
+        AiDisclosureResponseV1Schema,
+        body,
+        input.idempotencyKey,
+      );
+    },
+
+    async createAiPlan(projectId, input) {
+      const body = validateRequest(CreateEditPlanRequestV1Schema, {
+        schemaVersion: CONTRACT_SCHEMA_VERSION,
+        ...input,
+      });
+      const result = await request(
+        "POST",
+        projectPath(projectId, "/ai/plans"),
+        EditPlanResponseV1Schema,
+        body,
+        input.idempotencyKey,
+      );
+      return result.plan;
+    },
+
+    async listAiPlans(projectId) {
+      const result = await request(
+        "GET",
+        projectPath(projectId, "/ai/plans"),
+        EditPlanListResponseV1Schema,
+      );
+      return result.plans;
+    },
+
+    async decideAiPlan(projectId, planId, input) {
+      const body = validateRequest(EditPlanDecisionRequestV1Schema, {
+        schemaVersion: CONTRACT_SCHEMA_VERSION,
+        ...input,
+      });
+      return request(
+        "POST",
+        projectPath(projectId, `/ai/plans/${encodeURIComponent(planId)}/decisions`),
+        EditPlanDecisionResponseV1Schema,
+        body,
+        input.idempotencyKey,
+      );
     },
 
     async listTranscriptions(projectId) {

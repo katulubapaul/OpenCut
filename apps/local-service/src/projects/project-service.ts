@@ -317,6 +317,8 @@ export class ProjectService {
     projectId: string,
     body: ApplyCommandRequestV1,
     idempotencyKey: string,
+    /** Runs inside the same transaction when the command is newly applied. */
+    alsoInTransaction: (snapshot: ProjectSnapshotV1) => void = () => undefined,
   ): MutationResult<SnapshotResponseBody> {
     this.#assertProjectId(projectId);
     const fingerprint = requestFingerprint("command", projectId, body);
@@ -383,6 +385,7 @@ export class ProjectService {
         })),
       ]);
 
+      alsoInTransaction(next);
       changed = true;
       return { status: 200, body: { snapshot: next } };
     });

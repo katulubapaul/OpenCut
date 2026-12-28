@@ -9,6 +9,9 @@ import {
   type AiProviderInfoV1,
   type CreateAiDisclosureRequestV1,
   type CreateEditPlanRequestV1,
+  type EditPlanDecisionRequestV1,
+  type EditPlanDecisionResponseV1,
+  type EditPlanItemV1,
   type EditPlanV1,
   type ProjectSnapshotV1,
   type TimeRange,
@@ -20,7 +23,9 @@ import {
   buildPlanningContext,
   compileDraft,
   DRAFT_OPERATIONS,
+  mergeRemoved,
   normalizeRanges,
+  rebaseItem,
   rangesEqual,
   type AiPlanningProvider,
   type DraftItem,
@@ -57,7 +62,14 @@ export const AI_SERVICE_ERROR_CODES = {
   disclosureMismatch: "AI_DISCLOSURE_MISMATCH",
   contextChanged: "AI_CONTEXT_CHANGED",
   planNotFound: "AI_PLAN_NOT_FOUND",
+  planNotReady: "AI_PLAN_NOT_READY",
+  itemNotFound: "AI_ITEM_NOT_FOUND",
+  itemDecided: "AI_ITEM_ALREADY_DECIDED",
+  itemStale: "AI_ITEM_STALE",
 } as const;
+
+export const STALE_MESSAGE =
+  "The timeline changed after this plan was made, so this change can no longer be applied. Ask for a new plan.";
 
 export const DEFAULT_AI_TIMEOUT_MS = 120_000;
 
@@ -65,10 +77,20 @@ export const DEFAULT_AI_TIMEOUT_MS = 120_000;
 export interface PlanState {
   /** Compiled operations by item ID, with real Track and Clip IDs. */
   readonly operations: Readonly<Record<string, DraftItem>>;
-  /** Revision the pending items currently apply to. */
+  /** Project revision the plan was made for. */
   readonly revision: number;
   /** Timeline ranges removed by applied items, in the plan's original time. */
   readonly removed: readonly TimeRange[];
+  /** The variant the plan edits and a fingerprint of it as the plan last left it. */
+  readonly variantId: string;
+  readonly variantHash: string;
+}
+
+/** A fingerprint of the active Timeline variant; changes when anything in it changes. */
+export function variantFingerprint(snapshot: ProjectSnapshotV1, variantId: string): string {
+  return createHash("sha256")
+    .update(JSON.stringify(snapshot.variants[variantId] ?? null))
+    .digest("hex");
 }
 
 export interface AiPlanServiceOptions {
@@ -278,7 +300,13 @@ export class AiPlanService {
       createdAt: at,
       updatedAt: at,
     };
-    const state: PlanState = { operations: {}, revision: snapshot.revision, removed: [] };
+    const state: PlanState = {
+      operations: {},
+      revision: snapshot.revision,
+      removed: [],
+      variantId: snapshot.activeVariantId,
+      variantHash: variantFingerprint(snapshot, snapshot.activeVariantId),
+    };
     this.#transaction(() => {
       if (
         !this.#repository.useDisclosure(
@@ -303,12 +331,225 @@ export class AiPlanService {
   }
 
   public list(projectId: string): EditPlanV1[] {
-    this.#projects.loadProject(projectId);
-    return this.#repository.listPlans(projectId).map((row) => this.#parsePlan(row));
+    const snapshot = this.#projects.loadProject(projectId);
+    return this.#repository.listPlans(projectId).map((row) => this.#refreshStale(row, snapshot));
   }
 
   public get(projectId: string, planId: string): EditPlanV1 {
-    return this.#parsePlan(this.#requireRow(projectId, planId));
+    return this.#refreshStale(
+      this.#requireRow(projectId, planId),
+      this.#projects.loadProject(projectId),
+    );
+  }
+
+  /**
+   * Approves or rejects items. Rejected items change nothing. Each approved item is
+   * re-anchored to the Timeline as it is now and applied as its own edit with the actor
+   * `ai`, so each one is a separate Edit History entry that can be undone. Items that can
+   * no longer be applied become `stale` and are reported; the Project is never changed by
+   * a stale item.
+   */
+  public decide(
+    projectId: string,
+    planId: string,
+    body: EditPlanDecisionRequestV1,
+  ): EditPlanDecisionResponseV1 {
+    const snapshot = this.#projects.loadProject(projectId);
+    if (body.expectedRevision !== snapshot.revision) {
+      throw new ServiceError(
+        409,
+        SERVICE_ERROR_CODES.revisionConflict,
+        "The project changed. Reload it and try again.",
+        { currentRevision: snapshot.revision },
+      );
+    }
+    const row = this.#requireRow(projectId, planId);
+    let plan = this.#refreshStale(row, snapshot);
+    let state = this.#parseState(this.#requireRow(projectId, planId));
+    if (plan.status === "draft" || plan.status === "failed") {
+      throw new ServiceError(
+        409,
+        AI_SERVICE_ERROR_CODES.planNotReady,
+        "This plan is not ready to be decided.",
+      );
+    }
+    const seen = new Set<string>();
+    for (const decision of body.decisions) {
+      if (!plan.items.some((item) => item.id === decision.itemId)) {
+        throw new ServiceError(
+          404,
+          AI_SERVICE_ERROR_CODES.itemNotFound,
+          "A change in the request is not part of this plan.",
+        );
+      }
+      if (seen.has(decision.itemId)) {
+        throw new ServiceError(
+          422,
+          SERVICE_ERROR_CODES.invalidRequest,
+          "Each change can be decided once per request.",
+        );
+      }
+      seen.add(decision.itemId);
+    }
+
+    const results: EditPlanDecisionResponseV1["results"][number][] = [];
+    const record = (
+      itemId: string,
+      outcome: "applied" | "rejected" | "stale",
+      message: string | null,
+    ) => {
+      results.push({ itemId, outcome, message });
+    };
+    const setItem = (
+      current: EditPlanV1,
+      itemId: string,
+      decision: EditPlanItemV1["decision"],
+    ): EditPlanV1 => ({
+      ...current,
+      items: current.items.map((item) => (item.id === itemId ? { ...item, decision } : item)),
+    });
+    const settle = (current: EditPlanV1): EditPlanV1["status"] => {
+      const pending = current.items.some((item) => item.decision === "pending");
+      const applied = current.items.some((item) => item.decision === "applied");
+      if (pending) return applied ? "partially_applied" : "ready";
+      return applied ? "applied" : "cancelled";
+    };
+
+    const approved: { item: EditPlanItemV1 }[] = [];
+    for (const decision of body.decisions) {
+      const item = plan.items.find((candidate) => candidate.id === decision.itemId);
+      if (item === undefined) continue;
+      if (decision.decision === "rejected") {
+        if (item.decision === "pending" || item.decision === "stale") {
+          plan = setItem(plan, item.id, "rejected");
+          record(item.id, "rejected", null);
+        } else if (item.decision === "rejected") {
+          record(item.id, "rejected", null);
+        } else {
+          throw new ServiceError(
+            409,
+            AI_SERVICE_ERROR_CODES.itemDecided,
+            "This change was already applied and cannot be rejected. Undo it instead.",
+          );
+        }
+        continue;
+      }
+      if (item.decision === "applied") {
+        record(item.id, "applied", null);
+      } else if (item.decision === "stale") {
+        record(item.id, "stale", STALE_MESSAGE);
+      } else if (item.decision === "rejected") {
+        throw new ServiceError(
+          409,
+          AI_SERVICE_ERROR_CODES.itemDecided,
+          "This change was already rejected. Ask for a new plan to reconsider it.",
+        );
+      } else {
+        approved.push({ item });
+      }
+    }
+    if (results.some((result) => result.outcome === "rejected")) {
+      this.#transaction(() => {
+        plan = this.#writePlan(plan, state, { items: plan.items, status: settle(plan) });
+      });
+    }
+
+    // Removals first, latest first; everything else keeps the plan's order.
+    const removalStart = (item: EditPlanItemV1) =>
+      state.operations[item.id]?.op === "remove_range" ? (item.affectedRange?.startUs ?? 0) : null;
+    const ordered = [...approved].sort((a, b) => {
+      const left = removalStart(a.item);
+      const right = removalStart(b.item);
+      if (left !== null && right !== null) return right - left;
+      if (left !== null) return -1;
+      if (right !== null) return 1;
+      return 0;
+    });
+
+    for (const { item } of ordered) {
+      const operation = state.operations[item.id];
+      const current = this.#projects.loadProject(projectId);
+      const rebased =
+        operation === undefined
+          ? ({ ok: false, reason: STALE_MESSAGE } as const)
+          : rebaseItem(current, item, operation, state.removed);
+      if (!rebased.ok) {
+        plan = this.#markStale(plan, state, item.id);
+        record(item.id, "stale", rebased.reason);
+        continue;
+      }
+      try {
+        this.#projects.applyCommand(
+          projectId,
+          {
+            schemaVersion: CONTRACT_SCHEMA_VERSION,
+            envelope: {
+              id: `ai-${item.id}`,
+              idempotencyKey: `ai-${item.id}`,
+              expectedRevision: current.revision,
+              actor: "ai",
+              command: rebased.command,
+            },
+          },
+          `ai-${item.id}`,
+          (next) => {
+            // Same transaction as the edit: the item is applied exactly when its edit is.
+            state = {
+              ...state,
+              revision: next.revision,
+              variantHash: variantFingerprint(next, state.variantId),
+              removed:
+                rebased.removal === null
+                  ? state.removed
+                  : mergeRemoved(state.removed, rebased.removal),
+            };
+            const updated = setItem(plan, item.id, "applied");
+            plan = this.#writePlan(plan, state, { items: updated.items, status: settle(updated) });
+          },
+        );
+        record(item.id, "applied", null);
+      } catch (error) {
+        if (!(error instanceof ServiceError) || error.status >= 500) throw error;
+        plan = this.#markStale(plan, state, item.id);
+        record(item.id, "stale", "The timeline no longer accepts this change.");
+      }
+    }
+    return { plan, results, revision: this.#projects.loadProject(projectId).revision };
+  }
+
+  /** Marks one item stale and updates the plan status. */
+  #markStale(plan: EditPlanV1, state: PlanState, itemId: string): EditPlanV1 {
+    const items = plan.items.map((item) =>
+      item.id === itemId ? { ...item, decision: "stale" as const } : item,
+    );
+    const pending = items.some((item) => item.decision === "pending");
+    const applied = items.some((item) => item.decision === "applied");
+    const status: EditPlanV1["status"] = pending
+      ? applied
+        ? "partially_applied"
+        : "ready"
+      : applied
+        ? "applied"
+        : "cancelled";
+    return this.#transaction(() => this.#writePlan(plan, state, { items, status }));
+  }
+
+  /**
+   * Pending items of a plan whose Timeline was changed some other way (an edit, undo, or
+   * redo) become stale, since their positions no longer mean what they did.
+   */
+  #refreshStale(row: AiPlanRow, snapshot: ProjectSnapshotV1): EditPlanV1 {
+    const plan = this.#parsePlan(row);
+    if (!plan.items.some((item) => item.decision === "pending")) return plan;
+    const state = this.#parseState(row);
+    if (variantFingerprint(snapshot, state.variantId) === state.variantHash) return plan;
+    const items = plan.items.map((item) =>
+      item.decision === "pending" ? { ...item, decision: "stale" as const } : item,
+    );
+    const applied = items.some((item) => item.decision === "applied");
+    return this.#transaction(() =>
+      this.#writePlan(plan, state, { items, status: applied ? "applied" : "cancelled" }),
+    );
   }
 
   // Planning -------------------------------------------------------------------------

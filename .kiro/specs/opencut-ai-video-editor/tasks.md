@@ -109,7 +109,7 @@ Implement the focused OpenCut MVP as a local-first TypeScript workspace. Build t
 - [x] 7.2 Implement Education Edit proposal builders for silence and filler removal, jump cuts, chapter markers, title cards, Caption styling, emphasis overlays, and B-roll search suggestions.
   - _Requirements: 4.1, 4.2_
 
-- [ ] 7.3 Build the Edit Plan drawer with affected ranges, reasons, per-item approve and reject actions, stale-revision handling, status feedback, and application through the normal command pipeline.
+- [x] 7.3 Build the Edit Plan drawer with affected ranges, reasons, per-item approve and reject actions, stale-revision handling, status feedback, and application through the normal command pipeline.
   - _Requirements: 4.2, 4.3, 4.4, 4.5, 4.6, 10.6_
 
 - [ ] 7.4 Write and run the PBT for Design Property 5, AI Decisions Apply Exactly the Approved Subset.

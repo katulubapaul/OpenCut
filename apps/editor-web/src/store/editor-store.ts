@@ -3,6 +3,9 @@ import type {
   EditCommandV1,
   ImportAssetsResponseV1,
   ProjectSnapshotV1,
+  AiDisclosureResponseV1,
+  AiProviderInfoV1,
+  EditPlanV1,
   TimeRange,
   TranscriptionConsentResponseV1,
   TranscriptionProviderInfoV1,
@@ -58,6 +61,15 @@ export interface TranscriptionState {
   readonly proposal: TranscriptProposal | null;
 }
 
+export interface AiState {
+  readonly providers: {
+    readonly status: LoadStatus;
+    readonly items: readonly AiProviderInfoV1[];
+  };
+  /** Edit Plans of the open Project, oldest first. */
+  readonly plans: readonly EditPlanV1[];
+}
+
 export interface PreviewState {
   /** Requested and reported playback state. Commands set it; the Preview reports `ended`. */
   readonly status: PreviewPlaybackStatus;
@@ -80,7 +92,9 @@ export type PendingOperationKind =
   | "resync"
   | "recovery"
   | "import_assets"
-  | "transcription";
+  | "transcription"
+  | "ai_plan"
+  | "ai_decision";
 
 export interface PendingOperation {
   readonly id: string;
@@ -120,6 +134,7 @@ export interface EditorState {
   readonly timelineView: { readonly zoomIndex: number; readonly snapping: boolean };
   readonly preview: PreviewState;
   readonly transcription: TranscriptionState;
+  readonly ai: AiState;
   /** Media bin import state. */
   readonly media: {
     readonly importing: boolean;
@@ -187,6 +202,19 @@ export interface EditorStore {
   newId(): string;
   setZoom(zoomIndex: number): void;
   setPreviewStatus(status: PreviewPlaybackStatus): void;
+  loadAiProviders(): Promise<void>;
+  /** Records what an AI request would send. Nothing is sent. Null on failure. */
+  prepareAiPlan(
+    providerId: string,
+    ranges: readonly TimeRange[],
+  ): Promise<AiDisclosureResponseV1 | null>;
+  /** Sends the reviewed context and asks for a plan. Call only after the Creator confirmed. */
+  startAiPlan(
+    disclosure: AiDisclosureResponseV1["disclosure"],
+    request: string,
+  ): Promise<EditPlanV1 | null>;
+  /** Approves or rejects one plan item. Approval applies it as its own undoable edit. */
+  decideAiItem(planId: string, itemId: string, decision: "approved" | "rejected"): Promise<boolean>;
   loadTranscriptionProviders(): Promise<void>;
   /**
    * Records what transcription would send. Nothing is sent. Returns null on failure, with
@@ -256,6 +284,7 @@ export const INITIAL_EDITOR_STATE: EditorState = {
     operations: [],
     proposal: null,
   },
+  ai: { providers: { status: "idle", items: [] }, plans: [] },
   preview: {
     status: "paused",
     quality: "full",
@@ -447,6 +476,25 @@ export function createEditorStore(options: EditorStoreOptions): EditorStore {
     publish(announcement);
   }
 
+  function upsertPlan(plan: EditPlanV1): void {
+    setState((current) => {
+      const plans = current.ai.plans;
+      const index = plans.findIndex((item) => item.id === plan.id);
+      if (
+        index >= 0 &&
+        plans[index]?.updatedAt === plan.updatedAt &&
+        plans[index]?.status === plan.status
+      ) {
+        return current;
+      }
+      const next =
+        index >= 0
+          ? plans.map((item, position) => (position === index ? plan : item))
+          : [...plans, plan];
+      return { ...current, ai: { ...current.ai, plans: deepFreeze(next) } };
+    });
+  }
+
   function upsertTranscription(operation: TranscriptionV1): void {
     setState((current) => {
       const operations = current.transcription.operations;
@@ -488,6 +536,9 @@ export function createEditorStore(options: EditorStoreOptions): EditorStore {
         return;
       case "transcription.changed":
         upsertTranscription(event.payload);
+        return;
+      case "ai.plan_changed":
+        upsertPlan(event.payload);
         return;
       case "project.autosave_changed":
         setState((current) => ({
@@ -571,6 +622,7 @@ export function createEditorStore(options: EditorStoreOptions): EditorStore {
         ...INITIAL_EDITOR_STATE.transcription,
         providers: current.transcription.providers,
       },
+      ai: { ...INITIAL_EDITOR_STATE.ai, providers: current.ai.providers },
       save: INITIAL_EDITOR_STATE.save,
       autosave: INITIAL_EDITOR_STATE.autosave,
       connection: "idle",
@@ -587,6 +639,13 @@ export function createEditorStore(options: EditorStoreOptions): EditorStore {
         preview: { ...current.preview, quality: snapshot.settings.previewQuality },
       }));
       connect(snapshot.projectId);
+      void client.listAiPlans(snapshot.projectId).then(
+        (plans) => {
+          if (generation !== sessionGeneration) return;
+          for (const plan of plans) upsertPlan(plan);
+        },
+        () => undefined,
+      );
       void client.listTranscriptions(snapshot.projectId).then(
         (operations) => {
           if (generation !== sessionGeneration) return;
@@ -812,6 +871,116 @@ export function createEditorStore(options: EditorStoreOptions): EditorStore {
           ? current
           : { ...current, timelineView: { ...current.timelineView, zoomIndex: next } },
       );
+    },
+
+    async loadAiProviders() {
+      if (state.ai.providers.status === "loading") return;
+      setState((current) => ({
+        ...current,
+        ai: { ...current.ai, providers: { ...current.ai.providers, status: "loading" } },
+      }));
+      try {
+        const items = deepFreeze(await client.listAiProviders());
+        setState((current) => ({
+          ...current,
+          ai: { ...current.ai, providers: { status: "ready", items } },
+        }));
+      } catch (error) {
+        reportError(error);
+        setState((current) => ({
+          ...current,
+          ai: { ...current.ai, providers: { ...current.ai.providers, status: "error" } },
+        }));
+      }
+    },
+
+    async prepareAiPlan(providerId, ranges) {
+      const snapshot = state.project.snapshot;
+      if (snapshot === null) return null;
+      try {
+        return await client.createAiDisclosure(snapshot.projectId, {
+          providerId,
+          selectedRanges: [...ranges],
+          idempotencyKey: createId(),
+        });
+      } catch (error) {
+        reportError(error);
+        return null;
+      }
+    },
+
+    async startAiPlan(disclosure, request) {
+      const snapshot = state.project.snapshot;
+      if (snapshot === null || snapshot.projectId !== disclosure.projectId) return null;
+      if (state.pendingEdits > 0) {
+        setState((current) => ({
+          ...current,
+          editAnnouncement: "Wait for your edits to finish saving, then ask for a plan.",
+        }));
+        return null;
+      }
+      const operationId = beginOperation("ai_plan", "Asking for a plan");
+      try {
+        const plan = await client.createAiPlan(snapshot.projectId, {
+          request,
+          expectedRevision: snapshot.revision,
+          selectedRanges: [...disclosure.selectedRanges],
+          disclosureRecordId: disclosure.id,
+          idempotencyKey: createId(),
+        });
+        upsertPlan(plan);
+        return plan;
+      } catch (error) {
+        reportError(error);
+        return null;
+      } finally {
+        endOperation(operationId);
+      }
+    },
+
+    async decideAiItem(planId, itemId, decision) {
+      const snapshot = state.project.snapshot;
+      if (snapshot === null) return false;
+      if (state.pendingEdits > 0) {
+        setState((current) => ({
+          ...current,
+          editAnnouncement: "Wait for your edits to finish saving, then decide on this change.",
+        }));
+        return false;
+      }
+      const summary = state.ai.plans
+        .find((plan) => plan.id === planId)
+        ?.items.find((item) => item.id === itemId)?.summary;
+      const operationId = beginOperation(
+        "ai_decision",
+        decision === "approved" ? "Applying change" : "Rejecting change",
+      );
+      try {
+        const response = await client.decideAiPlan(snapshot.projectId, planId, {
+          decisions: [{ itemId, decision }],
+          expectedRevision: snapshot.revision,
+          idempotencyKey: createId(),
+        });
+        upsertPlan(response.plan);
+        const outcome = response.results.find((result) => result.itemId === itemId);
+        setState((current) => ({
+          ...current,
+          editAnnouncement:
+            outcome?.outcome === "applied"
+              ? `Applied: ${summary ?? "change"}. You can undo it.`
+              : outcome?.outcome === "rejected"
+                ? `Rejected: ${summary ?? "change"}. The project is unchanged.`
+                : `Not applied: ${outcome?.message ?? "this change is out of date"}`,
+        }));
+        // Applied items change the project; fetch the authoritative snapshot.
+        await resync("revision_gap");
+        return outcome?.outcome !== "stale";
+      } catch (error) {
+        await handleMutationFailure(error, sessionGeneration);
+        return false;
+      } finally {
+        endOperation(operationId);
+      }
     },
 
     async loadTranscriptionProviders() {

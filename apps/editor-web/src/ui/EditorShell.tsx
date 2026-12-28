@@ -7,6 +7,7 @@ import { CaptionInspector } from "./CaptionInspector.js";
 import { CommandBar } from "./CommandBar.js";
 import { useEditorState } from "./editor-context.js";
 import { MediaBin } from "./MediaBin.js";
+import { PlanDrawer } from "./PlanDrawer.js";
 import { PreviewMonitor } from "./PreviewMonitor.js";
 import { Timeline } from "./Timeline.js";
 import { TranscriptPanel } from "./TranscriptPanel.js";
@@ -114,6 +115,7 @@ export function EditorShell({
 
         <TranscriptPanel />
         <CaptionInspector />
+        <PlanDrawer />
       </main>
     </div>
   );

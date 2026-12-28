@@ -2,6 +2,10 @@ import type {
   CommandEnvelopeV1,
   ImportAssetsResponseV1,
   MediaUrlResponseV1,
+  AiDisclosureResponseV1,
+  AiProviderInfoV1,
+  EditPlanDecisionResponseV1,
+  EditPlanV1,
   TranscriptionConsentResponseV1,
   TranscriptionProviderInfoV1,
   TranscriptionV1,
@@ -22,6 +26,9 @@ import type {
 import type {
   CreateProjectInput,
   HistoryInput,
+  AiDecisionInput,
+  AiDisclosureInput,
+  CreateAiPlanInput,
   ImportAssetsInput,
   StartTranscriptionInput,
   TranscriptionConsentInput,
@@ -170,6 +177,111 @@ export class FakeServiceClient implements ServiceClient {
       source,
       mimeType: "video/mp4",
     };
+  }
+
+  public aiProviders: AiProviderInfoV1[] = [];
+  public aiPlans: EditPlanV1[] = [];
+  public firstAiTransfer = false;
+  /** Items the next created plan holds; the plan is returned as `ready`. */
+  public aiPlanItems: EditPlanV1["items"] = [];
+
+  public async listAiProviders(): Promise<AiProviderInfoV1[]> {
+    this.record("listAiProviders", []);
+    return structuredClone(this.aiProviders);
+  }
+
+  public async createAiDisclosure(
+    projectId: string,
+    input: AiDisclosureInput,
+  ): Promise<AiDisclosureResponseV1> {
+    this.record("createAiDisclosure", [projectId, input]);
+    const provider = this.aiProviders.find((item) => item.id === input.providerId);
+    return {
+      firstTransfer: this.firstAiTransfer,
+      disclosure: {
+        id: `disclosure-${input.idempotencyKey}`,
+        projectId,
+        providerId: input.providerId,
+        destination: provider?.destination ?? "unknown",
+        contentCategories: provider?.contentCategories ?? ["project_structure"],
+        selectedRanges: input.selectedRanges,
+        contextPreview: '{"timeline":{"durationUs":0}}',
+        createdAt: "2025-01-01T00:00:00.000Z",
+        usedByPlanId: null,
+      },
+    };
+  }
+
+  public async createAiPlan(projectId: string, input: CreateAiPlanInput): Promise<EditPlanV1> {
+    this.record("createAiPlan", [projectId, input]);
+    const plan: EditPlanV1 = {
+      schemaVersion: 1,
+      id: `plan-${input.idempotencyKey}`,
+      projectId,
+      request: input.request,
+      status: "draft",
+      baseRevision: this.snapshot.revision,
+      items: [],
+      omittedItems: [],
+      suggestions: [],
+      error: null,
+      disclosureRecordId: input.disclosureRecordId,
+      providerMetadata: { provider: "fake", model: null, requestId: null, details: {} },
+      createdAt: "2025-01-01T00:00:00.000Z",
+      updatedAt: "2025-01-01T00:00:00.000Z",
+    };
+    this.aiPlans = [...this.aiPlans, plan];
+    return structuredClone(plan);
+  }
+
+  public async listAiPlans(projectId: string): Promise<EditPlanV1[]> {
+    this.record("listAiPlans", [projectId]);
+    return structuredClone(this.aiPlans);
+  }
+
+  public async decideAiPlan(
+    projectId: string,
+    planId: string,
+    input: AiDecisionInput,
+  ): Promise<EditPlanDecisionResponseV1> {
+    this.record("decideAiPlan", [projectId, planId, input]);
+    this.checkRevision(input.expectedRevision);
+    const plan = this.aiPlans.find((item) => item.id === planId);
+    if (plan === undefined) throw new Error("Unknown plan");
+    const results: EditPlanDecisionResponseV1["results"] = [];
+    for (const { itemId, decision } of input.decisions) {
+      const item = plan.items.find((candidate) => candidate.id === itemId);
+      if (item === undefined) continue;
+      if (decision === "rejected") {
+        item.decision = "rejected";
+        results.push({ itemId, outcome: "rejected", message: null });
+        continue;
+      }
+      if (item.decision === "stale") {
+        results.push({ itemId, outcome: "stale", message: "This can no longer be applied." });
+        continue;
+      }
+      const envelope = {
+        id: `ai-${itemId}`,
+        idempotencyKey: `ai-${itemId}`,
+        expectedRevision: this.snapshot.revision,
+        actor: "ai" as const,
+        command: item.command,
+      };
+      await this.applyCommand(projectId, envelope);
+      item.decision = "applied";
+      results.push({ itemId, outcome: "applied", message: null });
+    }
+    const pending = plan.items.some((item) => item.decision === "pending");
+    const applied = plan.items.some((item) => item.decision === "applied");
+    plan.status = pending
+      ? applied
+        ? "partially_applied"
+        : "ready"
+      : applied
+        ? "applied"
+        : "cancelled";
+    return structuredClone({ plan, results, revision: this.snapshot.revision });
   }
 
   public transcriptionProviders: TranscriptionProviderInfoV1[] = [];

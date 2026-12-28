@@ -1,8 +1,10 @@
 import {
   CreateAiDisclosureRequestV1Schema,
   CreateEditPlanRequestV1Schema,
+  EditPlanDecisionRequestV1Schema,
   type CreateAiDisclosureRequestV1,
   type CreateEditPlanRequestV1,
+  type EditPlanDecisionRequestV1,
 } from "@opencut/contracts";
 
 import {
@@ -24,6 +26,7 @@ import type { AiPlanService } from "./ai-plan-service.js";
  *   POST /api/projects/:projectId/ai/plans          -> { plan } (202, status "draft")
  *   GET  /api/projects/:projectId/ai/plans          -> { plans }
  *   GET  /api/projects/:projectId/ai/plans/:planId  -> { plan }
+ *   POST /api/projects/:projectId/ai/plans/:planId/decisions -> { plan, results, revision }
  */
 export function aiRoutes(service: AiPlanService): LocalServiceRoute[] {
   const replayHeaders = (replayed: boolean) =>
@@ -61,6 +64,22 @@ export function aiRoutes(service: AiPlanService): LocalServiceRoute[] {
         status: 200,
         body: { plans: service.list(requireParam(params, "projectId")) },
       }),
+    }),
+    defineRoute<LocalServiceContext, EditPlanDecisionRequestV1>({
+      method: "POST",
+      path: "/api/projects/:projectId/ai/plans/:planId/decisions",
+      bodySchema: EditPlanDecisionRequestV1Schema,
+      handler: ({ request, params, body }) => {
+        assertKeysMatch(readIdempotencyKey(request), body.idempotencyKey, "idempotencyKey");
+        return {
+          status: 200,
+          body: service.decide(
+            requireParam(params, "projectId"),
+            requireParam(params, "planId"),
+            body,
+          ),
+        };
+      },
     }),
     defineRoute<LocalServiceContext>({
       method: "GET",

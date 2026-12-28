@@ -212,3 +212,35 @@
   background: #f6aea9;
   text-decoration: line-through;
 }
+
+.plan-items {
+  padding-left: 0;
+  list-style: none;
+}
+
+.plan-item {
+  margin: 6px 0;
+  padding: 6px 8px;
+  border: 1px solid #aaa;
+  border-left-width: 4px;
+}
+
+.plan-item[data-decision="applied"] {
+  border-left-color: #188038;
+}
+
+.plan-item[data-decision="rejected"] {
+  border-left-color: #777;
+  color: #555;
+}
+
+.plan-item[data-decision="stale"] {
+  border-left-color: #b3261e;
+}
+
+.plan-context {
+  max-height: 200px;
+  overflow: auto;
+  white-space: pre-wrap;
+  word-break: break-all;
+}
