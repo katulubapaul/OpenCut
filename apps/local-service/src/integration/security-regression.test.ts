@@ -458,7 +458,12 @@ describe("malicious MCP servers", () => {
     expect(names).toEqual(["lookup", "publish_now"]);
     const lookup = discovered.tools[0]!;
     expect(lookup.purpose.length).toBeLessThanOrEqual(MAX_PURPOSE_LENGTH);
-    expect(lookup.purpose).not.toMatch(/[\u0000-\u001f\u202a-\u202e]/);
+    expect(
+      Array.from(lookup.purpose).some((char) => {
+        const code = char.codePointAt(0) ?? 0;
+        return code < 0x20 || (code >= 0x202a && code <= 0x202e);
+      }),
+    ).toBe(false);
     expect(JSON.stringify(discovered)).not.toContain("tok-hostile-secret-7");
 
     // "publish" in the name wins over the server's read-only hint.
