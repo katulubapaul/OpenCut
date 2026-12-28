@@ -393,3 +393,33 @@
   max-height: 360px;
   margin-top: 6px;
 }
+
+.panel-navigation ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin: 4px 0;
+  padding: 0;
+  list-style: none;
+}
+
+.keyboard-help dl div {
+  display: flex;
+  gap: 8px;
+}
+
+.keyboard-help dd {
+  margin: 0;
+  font-family: monospace;
+}
+
+.media-jobs {
+  margin: 2px 0 0;
+  padding-left: 16px;
+  font-size: 0.9em;
+}
+
+:focus-visible {
+  outline: 3px solid #1a73e8;
+  outline-offset: 2px;
+}

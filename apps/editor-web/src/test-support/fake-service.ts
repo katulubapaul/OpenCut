@@ -16,6 +16,7 @@ import type {
   ExportOptionsResponseV1,
   RenderFileUrlResponseV1,
   RenderJobV1,
+  MediaJobV1,
 } from "@opencut/contracts";
 import { ProjectBuilder } from "@opencut/test-fixtures/builders";
 import {
@@ -525,6 +526,32 @@ export class FakeServiceClient implements ServiceClient {
         409,
       );
     }
+  }
+
+  public mediaJobs: MediaJobV1[] = [];
+
+  public async listMediaJobs(projectId: string): Promise<MediaJobV1[]> {
+    this.record("listMediaJobs", [projectId]);
+    return structuredClone(this.mediaJobs);
+  }
+
+  public async mediaJobAction(
+    projectId: string,
+    jobId: string,
+    action: "retry" | "cancel",
+  ): Promise<MediaJobV1> {
+    this.record("mediaJobAction", [projectId, jobId, action]);
+    const job = this.mediaJobs.find((item) => item.id === jobId);
+    if (job === undefined) throw new Error("Unknown job");
+    const next: MediaJobV1 = {
+      ...job,
+      status: action === "retry" ? "queued" : "cancelled",
+      errorCode: action === "retry" ? null : job.errorCode,
+      errorMessage: action === "retry" ? null : job.errorMessage,
+      updatedAt: "2025-01-01T00:00:09.000Z",
+    };
+    this.mediaJobs = this.mediaJobs.map((item) => (item.id === jobId ? next : item));
+    return structuredClone(next);
   }
 
   public renders: RenderJobV1[] = [];

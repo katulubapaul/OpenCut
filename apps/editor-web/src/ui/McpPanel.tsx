@@ -41,11 +41,26 @@ function ServerCard({ entry }: { entry: McpProjectServerV1 }) {
   const [confirming, setConfirming] = useState<"allow" | "remove" | null>(null);
   const [busy, setBusy] = useState(false);
   const confirmRef = useRef<HTMLButtonElement>(null);
+  const cardRef = useRef<HTMLLIElement>(null);
+  const opened = useRef<"allow" | "remove" | null>(null);
   const { server } = entry;
   const granted = entry.consent === "granted";
 
   useEffect(() => {
-    if (confirming !== null) confirmRef.current?.focus();
+    if (confirming !== null) {
+      opened.current = confirming;
+      confirmRef.current?.focus();
+      return;
+    }
+    // A confirmation closed: give focus back to the button that opened it (or the
+    // card's first control when that button is gone), never to the page body.
+    if (opened.current === null) return;
+    const card = cardRef.current;
+    const opener = card?.querySelector<HTMLButtonElement>(
+      opened.current === "remove" ? "[data-opener=remove]" : "[data-opener=allow]",
+    );
+    (opener ?? card?.querySelector<HTMLButtonElement>("button:not([disabled])"))?.focus();
+    opened.current = null;
   }, [confirming]);
 
   const run = (work: () => Promise<boolean>) => {
@@ -57,7 +72,12 @@ function ServerCard({ entry }: { entry: McpProjectServerV1 }) {
   };
 
   return (
-    <li className="mcp-server" data-testid={`mcp-server-${server.id}`} data-consent={entry.consent}>
+    <li
+      ref={cardRef}
+      className="mcp-server"
+      data-testid={`mcp-server-${server.id}`}
+      data-consent={entry.consent}
+    >
       <strong>{server.name}</strong>{" "}
       <span className="hint">({server.location === "local" ? "on this computer" : "remote"})</span>
       <p>{destinationSentence(entry)}</p>
@@ -126,6 +146,7 @@ function ServerCard({ entry }: { entry: McpProjectServerV1 }) {
           ) : (
             <button
               type="button"
+              data-opener="allow"
               aria-label={`Allow ${server.name} for this project…`}
               onClick={() => setConfirming("allow")}
             >
@@ -134,6 +155,7 @@ function ServerCard({ entry }: { entry: McpProjectServerV1 }) {
           )}{" "}
           <button
             type="button"
+            data-opener="remove"
             aria-label={`Remove ${server.name}…`}
             onClick={() => setConfirming("remove")}
           >
@@ -309,9 +331,14 @@ function ToolCallItem({ call }: { call: ToolCallRecordV1 }) {
   const { store } = useEditor();
   const [busy, setBusy] = useState(false);
   const status = toolCallStatusView(call.status);
+  const statusRef = useRef<HTMLParagraphElement>(null);
   const run = (work: () => Promise<boolean>) => {
     setBusy(true);
-    void work().then(() => setBusy(false));
+    void work().then(() => {
+      setBusy(false);
+      // The buttons that had focus are gone; keep focus on this call's new status.
+      statusRef.current?.focus();
+    });
   };
   const statusId = useId();
   const waiting = call.status === "awaiting_approval";
@@ -331,7 +358,14 @@ function ToolCallItem({ call }: { call: ToolCallRecordV1 }) {
         Destination: {call.destination}. Risk:{" "}
         <span data-testid="tool-call-risk">{toolRiskText(call.risk)}</span>. {call.riskReason}
       </p>
-      <p role="status" aria-live="polite" id={statusId} data-testid="tool-call-status">
+      <p
+        ref={statusRef}
+        tabIndex={-1}
+        role="status"
+        aria-live="polite"
+        id={statusId}
+        data-testid="tool-call-status"
+      >
         {status.label}. {status.description}
       </p>
       {call.failureMessage === null ? null : <p role="alert">{call.failureMessage}</p>}

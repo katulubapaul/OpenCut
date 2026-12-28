@@ -269,10 +269,10 @@ describe("AI plan drawer: deciding on changes", () => {
     ).toEqual([
       "Clarify the caption" +
         "Names the whole." +
-        "Affects 00:01.000 to 00:02.000. Waiting for your decisionApprove Reject",
+        "Affects 00:01.000 to 00:02.000. Waiting for your decision. Approve to apply this change, or reject it.Approve Reject",
       "Add a title" +
         "Introduces the topic." +
-        "Affects 00:00.000 to 00:01.000. Waiting for your decisionApprove Reject",
+        "Affects 00:00.000 to 00:01.000. Waiting for your decision. Approve to apply this change, or reject it.Approve Reject",
     ]);
     expect(screen.getByTestId("plan-status").textContent).toBe(
       "Plan ready: 2 proposed changes waiting for your decision.",

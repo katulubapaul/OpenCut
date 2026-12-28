@@ -29,6 +29,10 @@ import {
   type TranscriptionProviderInfoV1,
   type TranscriptionV1,
   ReframeClipRequestV1Schema,
+  MediaJobActionRequestV1Schema,
+  MediaJobListResponseV1Schema,
+  MediaJobResponseV1Schema,
+  type MediaJobV1,
   CreateRenderRequestV1Schema,
   ExportOptionsResponseV1Schema,
   RenderFileUrlResponseV1Schema,
@@ -216,6 +220,9 @@ export interface ServiceClient {
     callId: string,
     idempotencyKey: string,
   ): Promise<ToolCallRecordV1>;
+  listMediaJobs(projectId: string): Promise<MediaJobV1[]>;
+  /** Retries or cancels a derived-media job (preview copy, thumbnail, waveform). */
+  mediaJobAction(projectId: string, jobId: string, action: "retry" | "cancel"): Promise<MediaJobV1>;
   getExportOptions(projectId: string): Promise<ExportOptionsResponseV1>;
   /** Queues an export of the revision the Creator saw. */
   createRender(projectId: string, input: CreateRenderInput): Promise<RenderJobV1>;
@@ -605,6 +612,31 @@ export function createServiceClient(options: ServiceClientOptions): ServiceClien
         idempotencyKey,
       );
       return result.toolCall;
+    },
+
+    async listMediaJobs(projectId) {
+      const result = await request(
+        "GET",
+        projectPath(projectId, "/media-jobs"),
+        MediaJobListResponseV1Schema,
+      );
+      return result.jobs;
+    },
+
+    async mediaJobAction(projectId, jobId, action) {
+      const idempotencyKey = createId();
+      const body = validateRequest(MediaJobActionRequestV1Schema, {
+        schemaVersion: CONTRACT_SCHEMA_VERSION,
+        idempotencyKey,
+      });
+      const result = await request(
+        "POST",
+        projectPath(projectId, `/media-jobs/${encodeURIComponent(jobId)}/${action}`),
+        MediaJobResponseV1Schema,
+        body,
+        idempotencyKey,
+      );
+      return result.job;
     },
 
     async getExportOptions(projectId) {
