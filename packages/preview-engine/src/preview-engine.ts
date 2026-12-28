@@ -243,7 +243,8 @@ export class PreviewEngine {
       this.#stats.record(late);
       this.#options.onStats?.(this.#stats.snapshot(this.#quality));
     }
-    this.#options.onTimeUpdate?.(this.#controller.currentTimeUs(), this.#controller.state);
+    // Report the time that was drawn, not a later clock reading.
+    this.#options.onTimeUpdate?.(timeUs, this.#controller.state);
     if (this.#controller.state === "ended") this.#options.live?.syncPlayback(composition, false);
   }
 }

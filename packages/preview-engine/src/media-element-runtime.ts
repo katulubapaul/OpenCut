@@ -229,7 +229,11 @@ export class MediaElementRuntime implements FrameDecoder<DrawableFrame> {
       if (!live.ready) continue;
       if (element.paused) void element.play().catch(() => undefined);
       if (element.seeking) continue;
-      const action = syncAction(want.sourceTimeUs, Math.round(element.currentTime * 1_000_000));
+      const action = syncAction(
+        want.sourceTimeUs,
+        Math.round(element.currentTime * 1_000_000),
+        element.playbackRate,
+      );
       if (element.playbackRate !== action.playbackRate) element.playbackRate = action.playbackRate;
       if (action.kind === "seek") element.currentTime = action.sourceTimeUs / 1_000_000;
     }

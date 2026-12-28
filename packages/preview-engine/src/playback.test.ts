@@ -76,10 +76,13 @@ describe("PlaybackController", () => {
 
   it("corrects media elements only beyond the sync tolerance", () => {
     expect(syncAction(2_000_000, 2_030_000)).toEqual({ kind: "none", playbackRate: 1 });
-    // Ahead by 60 ms: slow down by 6 %.
-    expect(syncAction(2_000_000, 2_060_000)).toEqual({ kind: "rate", playbackRate: 0.94 });
+    // Ahead by 45 ms: slow down by 9 %.
+    expect(syncAction(2_000_000, 2_045_000)).toEqual({ kind: "rate", playbackRate: 0.91 });
     // Behind by 200 ms: speed up, capped at 10 %.
     expect(syncAction(2_000_000, 1_800_000)).toEqual({ kind: "rate", playbackRate: 1.1 });
+    // While correcting, keep going until within 10 ms, then return to normal speed.
+    expect(syncAction(2_000_000, 2_030_000, 0.91)).toEqual({ kind: "rate", playbackRate: 0.94 });
+    expect(syncAction(2_000_000, 2_008_000, 0.94)).toEqual({ kind: "none", playbackRate: 1 });
     expect(syncAction(2_000_000, 2_400_000)).toEqual({
       kind: "seek",
       sourceTimeUs: 2_000_000,

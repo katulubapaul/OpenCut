@@ -80,8 +80,9 @@ Implement the focused OpenCut MVP as a local-first TypeScript workspace. Build t
 - [x] 5.3 Connect optimistic reversible commands, authoritative revision reconciliation, undo and redo controls, keyboard commands, and visible unavailable-asset markers.
   - _Requirements: 2.4, 2.5, 2.6, 7.4, 10.4_
 
-- [ ] 5.4 Add Preview integration tests for playhead start, Track ordering, audio/video/Caption timing tolerance, invalidation, quality fallback, dropped-frame reporting, and missing assets.
+- [x] 5.4 Add Preview integration tests for playhead start, Track ordering, audio/video/Caption timing tolerance, invalidation, quality fallback, dropped-frame reporting, and missing assets.
   - _Requirements: 2.3, 2.6, 7.1, 7.2, 7.3, 7.4_
+  - Note: `apps/editor-web/src/integration/preview.browser.test.ts` runs only when FFmpeg is on PATH and Chromium is available (set `OPENCUT_CHROMIUM_PATH`).
 
 ### 6. Implement Transcripts and Captions
 

@@ -192,6 +192,29 @@ describe("PreviewEngine", () => {
     ).toEqual(["late"]);
   });
 
+  it("reports the time of the frame it drew, even if the clock moved while drawing", () => {
+    const harness = engineHarness(instantDecoder);
+    const reported: number[] = [];
+    const engine = new PreviewEngine({
+      surface: harness.surface,
+      context: {
+        ...harness.context,
+        // Drawing takes 5 ms of clock time.
+        setTransform: () => harness.clock.advance(5_000),
+      },
+      clock: harness.clock,
+      decoder: instantDecoder,
+      requestFrame: (callback) => harness.frames.push(callback),
+      cancelFrame: () => undefined,
+      onTimeUpdate: (timeUs) => reported.push(timeUs),
+    });
+    engine.setSnapshot(lessonSnapshot());
+    engine.play(495_000);
+    harness.tick(0);
+    expect(reported).toEqual([495_000]);
+    expect(engine.lastComposition?.timeUs).toBe(495_000);
+  });
+
   it("stops at the end of the timeline", () => {
     const harness = engineHarness(instantDecoder);
     harness.engine.setSnapshot(lessonSnapshot());
@@ -285,6 +308,13 @@ describe("MediaElementRuntime", () => {
     video.currentTime = 3.2;
     runtime.syncPlayback(composeAt(snapshot, 2_100_000), true);
     expect([video.currentTime, video.playbackRate]).toEqual([3.2, 0.9]);
+    // Correction continues below the 40 ms tolerance until within 10 ms.
+    video.currentTime = 3.13;
+    runtime.syncPlayback(composeAt(snapshot, 2_100_000), true);
+    expect(video.playbackRate).toBe(0.94);
+    video.currentTime = 3.105;
+    runtime.syncPlayback(composeAt(snapshot, 2_100_000), true);
+    expect(video.playbackRate).toBe(1);
     // Drift is not corrected while the element is seeking.
     video.currentTime = 3.9;
     video.seeking = true;
