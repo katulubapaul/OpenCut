@@ -22,7 +22,8 @@ export function ProjectBrowser() {
   const trimmedName = name.trim();
 
   useEffect(() => {
-    if (store.getState().projects.status === "idle") void store.loadProjects();
+    // Reload on every visit, so projects created or renamed since the last visit appear.
+    if (store.getState().projects.status !== "loading") void store.loadProjects();
     headingRef.current?.focus();
   }, [store]);
 

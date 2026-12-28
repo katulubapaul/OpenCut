@@ -78,6 +78,8 @@ export class FakeServiceClient implements ServiceClient {
   /** Called after a command commits and before its response is returned. */
   public beforeApplyResponse: ((envelope: CommandEnvelopeV1, revision: number) => void) | null =
     null;
+  /** When set, applyCommand() waits for this promise before answering. */
+  public applyGate: Promise<void> | null = null;
   /** When set, save() waits for this promise before answering. */
   public saveGate: Promise<void> | null = null;
   /** Crash-recovery offers returned by getRecovery(); decisions remove them. */
@@ -184,6 +186,7 @@ export class FakeServiceClient implements ServiceClient {
     envelope: CommandEnvelopeV1,
   ): Promise<ProjectSnapshotV1> {
     this.record("applyCommand", [projectId, envelope]);
+    if (this.applyGate !== null) await this.applyGate;
     this.checkRevision(envelope.expectedRevision);
     let edited = this.snapshot;
     if (this.applyEdits) {

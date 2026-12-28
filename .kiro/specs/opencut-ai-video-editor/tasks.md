@@ -77,7 +77,7 @@ Implement the focused OpenCut MVP as a local-first TypeScript workspace. Build t
   - _Requirements: 2.3, 2.6, 7.1, 7.2_
   - Note: Preview currently always uses the media-element path. The WebCodecs decoder needs an MP4 demuxer (for example mp4box.js); the capability detection, decode scheduler, and worker protocol are in place for it.
 
-- [ ] 5.3 Connect optimistic reversible commands, authoritative revision reconciliation, undo and redo controls, keyboard commands, and visible unavailable-asset markers.
+- [x] 5.3 Connect optimistic reversible commands, authoritative revision reconciliation, undo and redo controls, keyboard commands, and visible unavailable-asset markers.
   - _Requirements: 2.4, 2.5, 2.6, 7.4, 10.4_
 
 - [ ] 5.4 Add Preview integration tests for playhead start, Track ordering, audio/video/Caption timing tolerance, invalidation, quality fallback, dropped-frame reporting, and missing assets.

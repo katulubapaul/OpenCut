@@ -144,3 +144,18 @@
   height: 480px;
   aspect-ratio: 9 / 16;
 }
+
+.timeline-clip-badge {
+  margin-left: 6px;
+  padding: 0 4px;
+  border-radius: 2px;
+  background: #b3261e;
+  color: #fff;
+  font-size: 11px;
+}
+
+.timeline-unavailable {
+  border-left: 4px solid #b3261e;
+  padding: 2px 8px;
+  margin: 4px 0;
+}
