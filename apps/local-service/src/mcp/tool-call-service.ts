@@ -12,6 +12,7 @@ import {
 import {
   canTransition,
   checkToolInputs,
+  prototypeKeyProblem,
   classifyToolCall,
   containsSecret,
   failureMessage,
@@ -197,6 +198,11 @@ export class ToolCallService {
         TOOL_CALL_ERROR_CODES.inputContainsCredential,
         "The proposed call contains a saved Credential, so OpenCut refused it. Nothing was sent or recorded.",
       );
+    }
+    // Checked after Credentials, so a call carrying a Credential is always refused as such.
+    const prototypeProblem = prototypeKeyProblem(inputs);
+    if (prototypeProblem !== null) {
+      throw new ServiceError(422, TOOL_CALL_ERROR_CODES.inputInvalid, prototypeProblem);
     }
     // State may have changed while the secret store answered.
     const raced = this.#repository.getToolCall(id);

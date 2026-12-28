@@ -75,6 +75,14 @@ export function failureMessage(code: string): string {
  * JavaScript treats that key specially, and OpenCut's schemas drop it, so a call that
  * uses it would be stored and sent without it. Such calls are refused instead.
  */
+export function prototypeKeyProblem(value: unknown): string | null {
+  const path = findPrototypeKey(value);
+  return path === null
+    ? null
+    : `The input ${path} uses the reserved name "__proto__", which OpenCut cannot send unchanged.`;
+}
+
+/** The path of the first "__proto__" object key in a JSON value, or null. */
 export function findPrototypeKey(value: unknown, path = "inputs"): string | null {
   if (typeof value !== "object" || value === null) return null;
   if (Array.isArray(value)) {
@@ -96,10 +104,6 @@ export function checkToolInputs(
   schema: JsonValue,
   inputs: Readonly<Record<string, JsonValue>>,
 ): string | null {
-  const prototypeKey = findPrototypeKey(inputs);
-  if (prototypeKey !== null) {
-    return `The input ${prototypeKey} uses the reserved name "__proto__", which OpenCut cannot send unchanged.`;
-  }
   if (typeof schema !== "object" || schema === null || Array.isArray(schema)) return null;
   const properties =
     typeof schema["properties"] === "object" &&
