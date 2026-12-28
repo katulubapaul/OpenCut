@@ -1,0 +1,179 @@
+import { z } from "zod";
+
+import type { RenderGraph } from "./graph.js";
+
+/*
+ * Runtime schema of a render graph, for the process boundary: the Render Worker accepts a
+ * graph only if it matches this shape, then runs validateRenderGraph on it as well.
+ */
+
+const Id = z.string().min(1).max(512);
+const Us = z.number().int().nonnegative().safe();
+const Finite = z.number().finite();
+
+const Style = z
+  .object({
+    fontFamily: z.string().min(1).max(200),
+    fontSizePx: z.number().positive().finite(),
+    color: z.string().min(1).max(64),
+    backgroundColor: z.string().min(1).max(64).nullable(),
+    align: z.enum(["left", "center", "right"]),
+  })
+  .strict();
+
+const Transform = z
+  .object({
+    x: Finite,
+    y: Finite,
+    scale: z.number().positive().finite(),
+    rotationDeg: Finite,
+    cropTop: z.number().min(0).max(1),
+    cropRight: z.number().min(0).max(1),
+    cropBottom: z.number().min(0).max(1),
+    cropLeft: z.number().min(0).max(1),
+  })
+  .strict();
+
+const Preset = z
+  .object({
+    id: z.enum(["youtube", "tiktok"]),
+    name: z.string().min(1),
+    aspectRatio: z.enum(["16:9", "9:16"]),
+    width: z.number().int().positive(),
+    height: z.number().int().positive(),
+    fps: z.number().int().positive(),
+    container: z.literal("mp4"),
+    video: z
+      .object({
+        encoder: z.literal("libx264"),
+        profile: z.literal("high"),
+        pixelFormat: z.literal("yuv420p"),
+        crf: z.number().int().min(0).max(51),
+        speed: z.enum(["medium", "fast", "veryfast", "ultrafast"]),
+        maxBitrateKbps: z.number().int().positive(),
+      })
+      .strict(),
+    audio: z
+      .object({
+        encoder: z.literal("aac"),
+        sampleRate: z.literal(48_000),
+        channels: z.literal(2),
+        bitrateKbps: z.number().int().positive(),
+      })
+      .strict(),
+    summary: z.string().min(1),
+  })
+  .strict();
+
+const Node = z.discriminatedUnion("type", [
+  z
+    .object({
+      id: Id,
+      type: z.literal("source"),
+      clipId: Id,
+      assetId: Id,
+      uri: z.string().min(1).max(32_767).startsWith("file:"),
+      mediaKind: z.enum(["video", "image", "audio"]),
+      sourceWidth: z.number().int().positive().nullable(),
+      sourceHeight: z.number().int().positive().nullable(),
+      hasAudio: z.boolean(),
+    })
+    .strict(),
+  z
+    .object({
+      id: Id,
+      type: z.literal("trim"),
+      input: Id,
+      sourceStartUs: Us,
+      sourceDurationUs: Us.positive(),
+      timelineDurationUs: Us.positive(),
+    })
+    .strict(),
+  z
+    .object({
+      id: Id,
+      type: z.literal("place"),
+      input: Id,
+      crop: z
+        .object({
+          x: z.number().int().nonnegative(),
+          y: z.number().int().nonnegative(),
+          width: z.number().int().positive(),
+          height: z.number().int().positive(),
+        })
+        .strict(),
+      width: z.number().int().positive(),
+      height: z.number().int().positive(),
+      centerX: Finite,
+      centerY: Finite,
+      rotationDeg: Finite,
+    })
+    .strict(),
+  z
+    .object({
+      id: Id,
+      type: z.literal("canvas"),
+      width: z.number().int().positive(),
+      height: z.number().int().positive(),
+      fps: z.number().int().positive(),
+      durationUs: Us,
+      color: z.literal("black"),
+    })
+    .strict(),
+  z
+    .object({ id: Id, type: z.literal("overlay"), base: Id, layer: Id, startUs: Us, endUs: Us })
+    .strict(),
+  z
+    .object({
+      id: Id,
+      type: z.literal("text"),
+      base: Id,
+      items: z.array(
+        z
+          .object({
+            clipId: Id,
+            kind: z.enum(["caption", "text", "emphasis"]),
+            text: z.string().max(10_000),
+            style: Style,
+            bold: z.boolean(),
+            transform: Transform.nullable(),
+            startUs: Us,
+            endUs: Us,
+          })
+          .strict(),
+      ),
+    })
+    .strict(),
+  z
+    .object({
+      id: Id,
+      type: z.literal("audio"),
+      input: Id,
+      gain: z.number().nonnegative().finite(),
+      delayUs: Us,
+    })
+    .strict(),
+  z.object({ id: Id, type: z.literal("mix"), inputs: z.array(Id), durationUs: Us }).strict(),
+  z
+    .object({
+      id: Id,
+      type: z.literal("encode"),
+      video: Id,
+      audio: Id,
+      preset: Preset,
+      outputPath: z.string().min(1).max(32_767),
+    })
+    .strict(),
+]);
+
+export const RenderGraphSchema: z.ZodType<RenderGraph> = z
+  .object({
+    projectId: Id,
+    revision: z.number().int().nonnegative().safe(),
+    variantId: Id,
+    durationUs: Us,
+    preset: Preset,
+    nodes: z.array(Node).max(20_000),
+    outputNodeId: Id,
+  })
+  .strict() as unknown as z.ZodType<RenderGraph>;

@@ -160,7 +160,7 @@ Implement the focused OpenCut MVP as a local-first TypeScript workspace. Build t
 - [x] 10.1 Implement normalized render-graph compilation for source ranges, trims, transforms, overlays, Captions, audio mixing, and encoding with cycle, asset, dimension, and path validation.
   - _Requirements: 2.3, 3.5, 6.2, 8.2_
 
-- [ ] 10.2 Implement the isolated Render Worker, persistent Render Job queue, pinned Project revisions, progress events, cancellation escalation, temporary-output cleanup, and output probing.
+- [x] 10.2 Implement the isolated Render Worker, persistent Render Job queue, pinned Project revisions, progress events, cancellation escalation, temporary-output cleanup, and output probing.
   - _Requirements: 8.2, 8.3, 8.4, 8.5, 8.6_
 
 - [ ] 10.3 Build the export panel and YouTube and TikTok MP4 presets with displayed dimensions, Aspect Ratio, frame rate, format, destination, progress, completion, and actionable failure states.

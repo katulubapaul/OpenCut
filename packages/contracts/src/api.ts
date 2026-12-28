@@ -25,7 +25,7 @@ import {
   TranscriptionProviderInfoV1Schema,
   TranscriptionV1Schema,
 } from "./transcripts.js";
-import { MediaJobV1Schema } from "./jobs.js";
+import { MediaJobV1Schema, RenderJobV1Schema } from "./jobs.js";
 import { ToolCallRecordV1Schema } from "./mcp.js";
 import { SourceAssetV1Schema, SourcePointSchema } from "./timeline.js";
 
@@ -361,15 +361,28 @@ export const CreateRenderRequestV1Schema = z
     projectRevision: ProjectRevisionSchema,
     variantId: IdSchema,
     preset: z.enum(["youtube", "tiktok"]),
-    destinationUri: z.string().min(1),
+    /**
+     * File name in the project's export folder, without folders; ".mp4" is added when
+     * missing. Null picks a name from the project, preset, and revision.
+     */
+    fileName: z
+      .string()
+      .trim()
+      .min(1)
+      .max(120)
+      .regex(/^[^/\\\0:*?"<>|]+$/, "Use a file name without folders or special characters.")
+      .refine(
+        (name) => name !== "." && name !== ".." && !name.startsWith("."),
+        "Use a file name that does not start with a dot.",
+      )
+      .nullable(),
+    idempotencyKey: z.string().min(1).max(512),
   })
   .strict();
 
-export const CancelRenderRequestV1Schema = z
-  .object({
-    ...versionedRequest,
-    reason: z.string().min(1).nullable(),
-  })
+export const RenderJobResponseV1Schema = z.object({ render: RenderJobV1Schema }).strict();
+export const RenderJobListResponseV1Schema = z
+  .object({ renders: z.array(RenderJobV1Schema) })
   .strict();
 
 export type CreateProjectRequestV1 = z.infer<typeof CreateProjectRequestV1Schema>;
@@ -401,3 +414,5 @@ export type ToolCallResponseV1 = z.infer<typeof ToolCallResponseV1Schema>;
 export type ToolCallListResponseV1 = z.infer<typeof ToolCallListResponseV1Schema>;
 export type ReframeClipRequestV1 = z.infer<typeof ReframeClipRequestV1Schema>;
 export type CreateRenderRequestV1 = z.infer<typeof CreateRenderRequestV1Schema>;
+export type RenderJobResponseV1 = z.infer<typeof RenderJobResponseV1Schema>;
+export type RenderJobListResponseV1 = z.infer<typeof RenderJobListResponseV1Schema>;

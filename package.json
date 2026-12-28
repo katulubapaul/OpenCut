@@ -13,7 +13,7 @@
   ],
   "scripts": {
     "build": "npm run build --workspaces --if-present",
-    "build:deps": "npm run build --workspace=@opencut/contracts && npm run build --workspace=@opencut/timeline-core && npm run build --workspace=@opencut/preview-engine && npm run build --workspace=@opencut/render-graph && npm run build --workspace=@opencut/ai-orchestrator && npm run build --workspace=@opencut/mcp-host && npm run build --workspace=@opencut/test-fixtures && npm run build --workspace=@opencut/project-store && npm run build --workspace=@opencut/media-process && npm run build --workspace=@opencut/media-worker",
+    "build:deps": "npm run build --workspace=@opencut/contracts && npm run build --workspace=@opencut/timeline-core && npm run build --workspace=@opencut/preview-engine && npm run build --workspace=@opencut/render-graph && npm run build --workspace=@opencut/ai-orchestrator && npm run build --workspace=@opencut/mcp-host && npm run build --workspace=@opencut/test-fixtures && npm run build --workspace=@opencut/project-store && npm run build --workspace=@opencut/media-process && npm run build --workspace=@opencut/media-worker && npm run build --workspace=@opencut/render-worker",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "lint": "eslint . --max-warnings 0",

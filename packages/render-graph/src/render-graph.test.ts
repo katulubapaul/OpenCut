@@ -589,3 +589,23 @@ describe.skipIf(!ffmpeg)("rendering with real FFmpeg", () => {
     }
   }, 60_000);
 });
+
+describe("RenderGraphSchema", () => {
+  it("accepts compiled graphs after a JSON round trip and rejects altered ones", async () => {
+    const { RenderGraphSchema } = await import("./schema.js");
+    const graph = JSON.parse(JSON.stringify(compile(lesson()))) as RenderGraph;
+    expect(RenderGraphSchema.parse(graph)).toEqual(graph);
+    const tampered = {
+      ...graph,
+      nodes: [...graph.nodes, { id: "x", type: "shell", command: "rm" }],
+    };
+    expect(RenderGraphSchema.safeParse(tampered).success).toBe(false);
+    const remote = {
+      ...graph,
+      nodes: graph.nodes.map((node) =>
+        node.type === "source" ? { ...node, uri: "http://example.com/a.mp4" } : node,
+      ),
+    };
+    expect(RenderGraphSchema.safeParse(remote).success).toBe(false);
+  });
+});

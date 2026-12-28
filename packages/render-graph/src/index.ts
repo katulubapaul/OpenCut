@@ -5,3 +5,4 @@ export * from "./ffmpeg-plan.js";
 export * from "./graph.js";
 export * from "./presets.js";
 export * from "./validate.js";
+export * from "./schema.js";

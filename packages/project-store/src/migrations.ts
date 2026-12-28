@@ -371,6 +371,25 @@ const migrations: readonly Migration[] = [
       CREATE INDEX mcp_tool_calls_status ON mcp_tool_calls (status);
     `,
   },
+  {
+    version: 10,
+    name: "render_jobs",
+    sql: `
+      -- Render Jobs. graph_json is the render graph compiled when the job was created, so
+      -- the job renders the pinned revision even if the Project changes afterwards.
+      CREATE TABLE render_jobs (
+        job_id TEXT PRIMARY KEY,
+        project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+        status TEXT NOT NULL,
+        job_json TEXT NOT NULL CHECK (json_valid(job_json)),
+        graph_json TEXT NOT NULL CHECK (json_valid(graph_json)),
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      ) STRICT;
+      CREATE INDEX render_jobs_project ON render_jobs (project_id, created_at);
+      CREATE INDEX render_jobs_status ON render_jobs (status);
+    `,
+  },
 ];
 
 function checksum(migration: Migration): string {
