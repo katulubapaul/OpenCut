@@ -6,6 +6,16 @@
   "scripts": {
     "build": "tsc --project tsconfig.build.json"
   },
+  "dependencies": {
+    "@opencut/contracts": "0.0.0",
+    "@opencut/preview-engine": "0.0.0"
+  },
+  "devDependencies": {
+    "@opencut/test-fixtures": "0.0.0",
+    "@types/node": "^22.10.0",
+    "fast-check": "^4.0.0",
+    "vitest": "^4.0.0"
+  },
   "exports": {
     ".": "./dist/index.js"
   },

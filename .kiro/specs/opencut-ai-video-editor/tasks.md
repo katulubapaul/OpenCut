@@ -157,7 +157,7 @@ Implement the focused OpenCut MVP as a local-first TypeScript workspace. Build t
 
 ### 10. Implement Render Jobs and Platform Exports
 
-- [ ] 10.1 Implement normalized render-graph compilation for source ranges, trims, transforms, overlays, Captions, audio mixing, and encoding with cycle, asset, dimension, and path validation.
+- [x] 10.1 Implement normalized render-graph compilation for source ranges, trims, transforms, overlays, Captions, audio mixing, and encoding with cycle, asset, dimension, and path validation.
   - _Requirements: 2.3, 3.5, 6.2, 8.2_
 
 - [ ] 10.2 Implement the isolated Render Worker, persistent Render Job queue, pinned Project revisions, progress events, cancellation escalation, temporary-output cleanup, and output probing.
