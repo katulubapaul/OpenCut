@@ -94,6 +94,8 @@ export function createForkedRenderWorkerLauncher(
           stdio: ["ignore", "ignore", "ignore", "ipc"],
           serialization: "json",
           windowsHide: true,
+          // Its own process group on POSIX, so FFmpeg can be stopped with the worker.
+          detached: process.platform !== "win32",
         });
       } catch {
         resolveOutcome(failed(RENDER_ERROR_CODES.startFailed));
@@ -102,9 +104,21 @@ export function createForkedRenderWorkerLauncher(
       let result: RenderWorkerOutcome | null = null;
       let cancelRequested = false;
       let killTimer: NodeJS.Timeout | null = null;
+      /** Kills the worker and anything it started (FFmpeg), so nothing is orphaned. */
+      const killGroup = () => {
+        if (child.pid !== undefined && process.platform !== "win32") {
+          try {
+            process.kill(-child.pid, "SIGKILL");
+            return;
+          } catch {
+            // The group is already gone.
+          }
+        }
+        child.kill("SIGKILL");
+      };
       const killLater = (delayMs: number) => {
         if (killTimer !== null) return;
-        killTimer = setTimeout(() => child.kill("SIGKILL"), delayMs);
+        killTimer = setTimeout(killGroup, delayMs);
         killTimer.unref();
       };
       const finish = (value: RenderWorkerOutcome) => {
@@ -120,7 +134,7 @@ export function createForkedRenderWorkerLauncher(
         const parsed = RenderWorkerToHostSchema.safeParse(raw);
         if (!parsed.success || parsed.data.jobId !== job.jobId) {
           finish(failed(RENDER_ERROR_CODES.protocolError));
-          child.kill("SIGKILL");
+          killGroup();
           return;
         }
         const message = parsed.data;
@@ -151,6 +165,14 @@ export function createForkedRenderWorkerLauncher(
       });
       child.once("exit", () => {
         if (killTimer !== null) clearTimeout(killTimer);
+        // A worker that crashed or was killed may leave FFmpeg running; stop it too.
+        if (process.platform !== "win32" && child.pid !== undefined) {
+          try {
+            process.kill(-child.pid, "SIGKILL");
+          } catch {
+            // Nothing left in the group.
+          }
+        }
         if (result === null)
           result = cancelRequested ? { status: "cancelled" } : failed(RENDER_ERROR_CODES.crashed);
         resolveOutcome(result);
