@@ -4,10 +4,19 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "build": "tsc --project tsconfig.build.json"
+    "build": "tsc --project tsconfig.build.json",
+    "typecheck": "tsc --project tsconfig.json --noEmit"
   },
   "dependencies": {
-    "@opencut/media-process": "0.0.0"
+    "@opencut/contracts": "0.0.0",
+    "@opencut/media-process": "0.0.0",
+    "@opencut/render-graph": "0.0.0",
+    "zod": "^3.25.76"
+  },
+  "devDependencies": {
+    "@opencut/test-fixtures": "0.0.0",
+    "@types/node": "^22.10.0",
+    "vitest": "^4.0.0"
   },
   "exports": {
     ".": "./dist/index.js"

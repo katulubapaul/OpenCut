@@ -15,7 +15,8 @@
     "./transaction": "./dist/transaction.js",
     "./transcriptions": "./dist/transcription-repository.js",
     "./ai-plans": "./dist/ai-plan-repository.js",
-    "./mcp": "./dist/mcp-repository.js"
+    "./mcp": "./dist/mcp-repository.js",
+    "./renders": "./dist/render-repository.js"
   },
   "types": "./dist/index.d.ts",
   "scripts": {

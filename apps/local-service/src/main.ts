@@ -8,6 +8,7 @@ import {
 } from "@opencut/ai-orchestrator";
 import { KeyringSecretStore, MemorySecretStore } from "@opencut/mcp-host";
 import { createMediaProcessAdapters, trackSubjectWithFfmpeg } from "@opencut/media-process";
+import { createForkedRenderWorkerLauncher } from "@opencut/render-worker";
 import { createForkedMediaWorkerLauncher } from "@opencut/media-worker";
 
 import { startProjectService } from "./projects/project-api.js";
@@ -72,6 +73,15 @@ async function main(): Promise<void> {
         // imports fail with MEDIA_BINARY_MISSING and the rest of the service keeps working.
         media,
         mediaRoots,
+      },
+      // Each export runs in its own Render Worker process.
+      renders: {
+        launcher: createForkedRenderWorkerLauncher({
+          tools: {
+            ffmpegPath: process.env.OPENCUT_FFMPEG_PATH || null,
+            ffprobePath: process.env.OPENCUT_FFPROBE_PATH || null,
+          },
+        }),
       },
       // Automatic reframing follows subjects with FFmpeg on this computer.
       reframe: { tracker: (request) => trackSubjectWithFfmpeg(media, request) },

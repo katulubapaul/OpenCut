@@ -221,8 +221,14 @@ describe("transcript, plan, MCP, and job schemas", () => {
         processedDurationUs: 1_000_000,
         estimatedCompletionAt: null,
       },
+      fileName: "lesson-youtube.mp4",
+      durationUs: 4_000_000,
       outputUri: null,
+      outputSizeBytes: null,
       errorCode: null,
+      errorMessage: null,
+      createdAt: "2025-01-01T00:00:00.000Z",
+      updatedAt: "2025-01-01T00:00:00.000Z",
     };
 
     expect(JobV1Schema.safeParse(renderJob).success).toBe(true);

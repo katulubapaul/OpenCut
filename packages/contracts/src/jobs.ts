@@ -97,8 +97,18 @@ export const RenderJobV1Schema = z
       "cancelled",
     ]),
     progress: JobProgressV1Schema,
+    /** Name of the MP4 in the project's export folder. */
+    fileName: z.string().min(1).max(160),
+    /** Length of the pinned Timeline. */
+    durationUs: TimeUsSchema,
+    /** file: URI of the finished video; set only when completed. */
     outputUri: z.string().min(1).nullable(),
+    outputSizeBytes: NonNegativeIntegerSchema.nullable(),
     errorCode: z.string().min(1).nullable(),
+    /** Plain-language, redacted explanation of `errorCode`, saying what to do. */
+    errorMessage: z.string().min(1).nullable(),
+    createdAt: IsoDateTimeSchema,
+    updatedAt: IsoDateTimeSchema,
   })
   .strict();
 

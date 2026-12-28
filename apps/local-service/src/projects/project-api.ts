@@ -9,6 +9,12 @@ import { mcpRoutes } from "../mcp/mcp-routes.js";
 import { ToolCallService } from "../mcp/tool-call-service.js";
 import { ReframeService, type SubjectTracker } from "../reframe/reframe-service.js";
 import { reframeRoutes } from "../reframe/reframe-routes.js";
+import { RenderJobService } from "../renders/render-job-service.js";
+import { renderRoutes } from "../renders/render-routes.js";
+import {
+  createForkedRenderWorkerLauncher,
+  type RenderWorkerLauncher,
+} from "@opencut/render-worker";
 import { createMediaProcessAdapters, trackSubjectWithFfmpeg } from "@opencut/media-process";
 import { MediaAccess } from "../media/media-access.js";
 import { mediaRoutes } from "../media/media-routes.js";
@@ -51,6 +57,8 @@ export interface ProjectApiOptions {
   readonly autosave?: ProjectAutosaveOptions;
   /** FFprobe adapter and importable directories for Source Asset import. */
   readonly assetImport?: AssetImportOptions;
+  /** Render Jobs. The launcher defaults to forked Render Workers using FFmpeg on PATH. */
+  readonly renders?: { readonly launcher?: RenderWorkerLauncher; readonly timeoutMs?: number };
   /** Subject tracking for automatic reframing. Defaults to FFmpeg found on PATH. */
   readonly reframe?: { readonly tracker?: SubjectTracker; readonly timeoutMs?: number };
   /**
@@ -110,6 +118,7 @@ export interface ProjectApi {
   readonly aiPlans: AiPlanService;
   readonly mcp: McpService;
   readonly toolCalls: ToolCallService;
+  readonly renders: RenderJobService;
 }
 
 /** Wires the Project REST routes, the outbox publisher, and the events WebSocket together. */
@@ -123,6 +132,7 @@ export function createProjectApi(options: ProjectApiOptions = {}): ProjectApi {
   let aiPlans: AiPlanService | undefined;
   let mcp: McpService | undefined;
   let toolCalls: ToolCallService | undefined;
+  let renders: RenderJobService | undefined;
   let stream: ProjectEventStream | undefined;
 
   function requireCreated<T>(value: T | undefined): T {
@@ -278,6 +288,23 @@ export function createProjectApi(options: ProjectApiOptions = {}): ProjectApi {
       toolCallService.start();
       // Registered after the MCP service so it runs first: calls stop before connections close.
       context.registerShutdownHook(() => toolCallService.close());
+      const renderService = new RenderJobService({
+        storage: context.storage,
+        publisher,
+        projects: projectService,
+        launcher: options.renders?.launcher ?? createForkedRenderWorkerLauncher(),
+        mediaRoots: options.assetImport?.mediaRoots ?? [],
+        logger: context.logger,
+        ...(options.renders?.timeoutMs === undefined
+          ? {}
+          : { timeoutMs: options.renders.timeoutMs }),
+        ...(options.now === undefined ? {} : { now: options.now }),
+        ...(options.createId === undefined ? {} : { createId: options.createId }),
+      });
+      renders = renderService;
+      renderService.start();
+      // Registered late so it runs early: workers stop before storage closes.
+      context.registerShutdownHook(() => renderService.close());
       const media = new MediaAccess({
         storagePaths: context.storage.paths,
         mediaRoots: options.assetImport?.mediaRoots ?? [],
@@ -292,6 +319,7 @@ export function createProjectApi(options: ProjectApiOptions = {}): ProjectApi {
         ...transcriptionRoutes(transcriptions),
         ...aiRoutes(plans),
         ...mcpRoutes(mcpService, toolCallService),
+        ...renderRoutes(renderService),
         ...reframeRoutes(
           new ReframeService({
             storage: context.storage,
@@ -359,6 +387,9 @@ export function createProjectApi(options: ProjectApiOptions = {}): ProjectApi {
     },
     get toolCalls() {
       return requireCreated(toolCalls);
+    },
+    get renders() {
+      return requireCreated(renders);
     },
   };
 }
