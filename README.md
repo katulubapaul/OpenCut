@@ -46,6 +46,9 @@ To add media, click **Browse for media…** in the media bin and tick the files.
 also paste full paths into **Files to import**, including the quotes that Windows
 **Copy as path** adds.
 
+OpenCut follows your system's light or dark setting. The sun and moon button in the
+top bar switches theme, and OpenCut remembers your choice.
+
 ## Settings
 
 | Variable                                      | What it does                                                                                        |

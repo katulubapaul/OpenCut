@@ -6,6 +6,7 @@ import { EditorProvider, useEditorState } from "./editor-context.js";
 import { EditorShell } from "./EditorShell.js";
 import { ErrorBanner } from "./ErrorBanner.js";
 import { ProjectBrowser } from "./ProjectBrowser.js";
+import { ThemeToggle } from "./theme.js";
 import { useKeyboardShortcuts } from "./use-keyboard-shortcuts.js";
 
 export interface AppProps {
@@ -36,6 +37,9 @@ function AppShell({
                 <span className="brand-mark" aria-hidden="true" />
                 OpenCut
               </h1>
+            </div>
+            <div className="topbar-end">
+              <ThemeToggle />
             </div>
           </header>
           <ProjectBrowser />

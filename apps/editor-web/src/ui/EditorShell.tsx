@@ -8,6 +8,7 @@ import { CommandBar } from "./CommandBar.js";
 import { useEditorState } from "./editor-context.js";
 import { ExportPanel } from "./ExportPanel.js";
 import { Inspector, InspectorProvider } from "./Inspector.js";
+import { ThemeToggle } from "./theme.js";
 import { LayoutPanel } from "./LayoutPanel.js";
 import { McpPanel } from "./McpPanel.js";
 import { MediaBin } from "./MediaBin.js";
@@ -130,6 +131,7 @@ export function EditorShell({
               {CONNECTION_TEXT[state.connection]}
             </p>
             <KeyboardHelp />
+            <ThemeToggle />
           </div>
         </header>
 
