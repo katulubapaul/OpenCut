@@ -212,3 +212,85 @@
   background: #f6aea9;
   text-decoration: line-through;
 }
+
+.plan-items {
+  padding-left: 0;
+  list-style: none;
+}
+
+.plan-item {
+  margin: 6px 0;
+  padding: 6px 8px;
+  border: 1px solid #aaa;
+  border-left-width: 4px;
+}
+
+.plan-item[data-decision="applied"] {
+  border-left-color: #188038;
+}
+
+.plan-item[data-decision="rejected"] {
+  border-left-color: #777;
+  color: #555;
+}
+
+.plan-item[data-decision="stale"] {
+  border-left-color: #b3261e;
+}
+
+.plan-context {
+  max-height: 200px;
+  overflow: auto;
+  white-space: pre-wrap;
+  word-break: break-all;
+}
+
+.mcp-servers,
+.tool-calls {
+  list-style: none;
+  padding: 0;
+}
+
+.mcp-server,
+.tool-call {
+  margin: 6px 0;
+  padding: 6px 8px;
+  border: 1px solid #aaa;
+  border-left-width: 4px;
+}
+
+.tool-call[data-status="awaiting_approval"] {
+  border-left-color: #b06000;
+}
+
+.tool-call[data-status="succeeded"] {
+  border-left-color: #188038;
+}
+
+.tool-call[data-status="failed"] {
+  border-left-color: #b3261e;
+}
+
+.tool-call[data-status="denied"],
+.tool-call[data-status="cancelled"] {
+  border-left-color: #777;
+}
+
+.tool-call-inputs,
+.tool-call-result {
+  max-height: 12rem;
+  overflow: auto;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.mcp-add form {
+  display: grid;
+  gap: 0.25rem;
+  max-width: 32rem;
+}
+
+.mcp-tools li,
+.tool-call p {
+  overflow-wrap: anywhere;
+}

@@ -109,24 +109,24 @@ Implement the focused OpenCut MVP as a local-first TypeScript workspace. Build t
 - [x] 7.2 Implement Education Edit proposal builders for silence and filler removal, jump cuts, chapter markers, title cards, Caption styling, emphasis overlays, and B-roll search suggestions.
   - _Requirements: 4.1, 4.2_
 
-- [ ] 7.3 Build the Edit Plan drawer with affected ranges, reasons, per-item approve and reject actions, stale-revision handling, status feedback, and application through the normal command pipeline.
+- [x] 7.3 Build the Edit Plan drawer with affected ranges, reasons, per-item approve and reject actions, stale-revision handling, status feedback, and application through the normal command pipeline.
   - _Requirements: 4.2, 4.3, 4.4, 4.5, 4.6, 10.6_
 
-- [ ] 7.4 Write and run the PBT for Design Property 5, AI Decisions Apply Exactly the Approved Subset.
+- [x] 7.4 Write and run the PBT for Design Property 5, AI Decisions Apply Exactly the Approved Subset.
   - _Requirements: 4.3, 4.4, 4.5, 4.6_
 
-- [ ] 7.5 Write and run the PBT for Design Property 6, AI Mutations Are Plan-Gated and Explainable.
+- [x] 7.5 Write and run the PBT for Design Property 6, AI Mutations Are Plan-Gated and Explainable.
   - _Requirements: 4.1, 4.2_
 
 ### 8. Add MCP Connectivity and Approval Controls
 
-- [ ] 8.1 Implement the MCP Server Registry with local stdio and remote HTTPS transports, project-scoped consent, operating-system secret references, connection lifecycle, and tool discovery.
+- [x] 8.1 Implement the MCP Server Registry with local stdio and remote HTTPS transports, project-scoped consent, operating-system secret references, connection lifecycle, and tool discovery.
   - _Requirements: 5.1, 5.2, 5.8_
 
-- [ ] 8.2 Build MCP Server settings and activity UI for consent, discovered tool names and purposes, enablement, revocation, proposed inputs, risk, decisions, and current status.
+- [x] 8.2 Build MCP Server settings and activity UI for consent, discovered tool names and purposes, enablement, revocation, proposed inputs, risk, decisions, and current status.
   - _Requirements: 5.1, 5.2, 5.3, 10.3, 10.6_
 
-- [ ] 8.3 Implement Tool Call risk classification, state transitions, Sensitive Tool Call Approval Gates, exact-input execution, timeout handling, cancellation, revocation, dependency blocking, and recursive redaction.
+- [x] 8.3 Implement Tool Call risk classification, state transitions, Sensitive Tool Call Approval Gates, exact-input execution, timeout handling, cancellation, revocation, dependency blocking, and recursive redaction.
   - _Requirements: 5.3, 5.4, 5.5, 5.6, 5.7, 5.8, 10.3_
 
 - [ ] 8.4 Write and run the PBT for Design Property 7, MCP Invocation Matches Authorization.

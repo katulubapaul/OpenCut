@@ -3,7 +3,12 @@ import type {
   EditCommandV1,
   ImportAssetsResponseV1,
   ProjectSnapshotV1,
+  AiDisclosureResponseV1,
+  AiProviderInfoV1,
+  EditPlanV1,
+  McpProjectServerV1,
   TimeRange,
+  ToolCallRecordV1,
   TranscriptionConsentResponseV1,
   TranscriptionProviderInfoV1,
   TranscriptionV1,
@@ -19,7 +24,7 @@ import {
 } from "../api/errors.js";
 import type { ConnectionStatus, EventClientHandlers, ResyncReason } from "../api/event-client.js";
 import type { ProjectSummary, RecoveryOffer } from "../api/responses.js";
-import type { ServiceClient } from "../api/service-client.js";
+import type { CreateMcpServerInput, ServiceClient } from "../api/service-client.js";
 import {
   generateCaptionClips,
   proposeTranscriptRemoval,
@@ -58,6 +63,27 @@ export interface TranscriptionState {
   readonly proposal: TranscriptProposal | null;
 }
 
+export interface AiState {
+  readonly providers: {
+    readonly status: LoadStatus;
+    readonly items: readonly AiProviderInfoV1[];
+  };
+  /** Edit Plans of the open Project, oldest first. */
+  readonly plans: readonly EditPlanV1[];
+}
+
+export interface McpState {
+  /** Configured MCP Servers as seen by the open Project. */
+  readonly servers: {
+    readonly status: LoadStatus;
+    readonly items: readonly McpProjectServerV1[];
+  };
+  /** Tool Calls of the open Project, oldest first. */
+  readonly toolCalls: readonly ToolCallRecordV1[];
+  /** Outcome of the latest MCP action, for assistive technology. */
+  readonly announcement: string | null;
+}
+
 export interface PreviewState {
   /** Requested and reported playback state. Commands set it; the Preview reports `ended`. */
   readonly status: PreviewPlaybackStatus;
@@ -80,7 +106,10 @@ export type PendingOperationKind =
   | "resync"
   | "recovery"
   | "import_assets"
-  | "transcription";
+  | "transcription"
+  | "ai_plan"
+  | "ai_decision"
+  | "mcp";
 
 export interface PendingOperation {
   readonly id: string;
@@ -120,6 +149,8 @@ export interface EditorState {
   readonly timelineView: { readonly zoomIndex: number; readonly snapping: boolean };
   readonly preview: PreviewState;
   readonly transcription: TranscriptionState;
+  readonly ai: AiState;
+  readonly mcp: McpState;
   /** Media bin import state. */
   readonly media: {
     readonly importing: boolean;
@@ -187,6 +218,31 @@ export interface EditorStore {
   newId(): string;
   setZoom(zoomIndex: number): void;
   setPreviewStatus(status: PreviewPlaybackStatus): void;
+  loadAiProviders(): Promise<void>;
+  /** Records what an AI request would send. Nothing is sent. Null on failure. */
+  prepareAiPlan(
+    providerId: string,
+    ranges: readonly TimeRange[],
+  ): Promise<AiDisclosureResponseV1 | null>;
+  /** Sends the reviewed context and asks for a plan. Call only after the Creator confirmed. */
+  startAiPlan(
+    disclosure: AiDisclosureResponseV1["disclosure"],
+    request: string,
+  ): Promise<EditPlanV1 | null>;
+  /** Approves or rejects one plan item. Approval applies it as its own undoable edit. */
+  decideAiItem(planId: string, itemId: string, decision: "approved" | "rejected"): Promise<boolean>;
+  loadMcpServers(): Promise<void>;
+  /** Adds an MCP Server for this computer. It stays off in every Project until allowed. */
+  addMcpServer(input: Omit<CreateMcpServerInput, "idempotencyKey">): Promise<boolean>;
+  /** Forgets a server and deletes its Credentials. Open calls to it fail. */
+  removeMcpServer(serverId: string): Promise<boolean>;
+  /** Allows (after the Creator saw the destination) or turns off a server for this Project. */
+  setMcpConsent(serverId: string, decision: "grant" | "revoke"): Promise<boolean>;
+  /** Connects to an allowed server and lists its tools. */
+  discoverMcpTools(serverId: string): Promise<boolean>;
+  /** The Approval Gate: sends exactly the shown inputs on approval; nothing on denial. */
+  decideToolCall(callId: string, decision: "approved" | "denied"): Promise<boolean>;
+  cancelToolCall(callId: string): Promise<boolean>;
   loadTranscriptionProviders(): Promise<void>;
   /**
    * Records what transcription would send. Nothing is sent. Returns null on failure, with
@@ -256,6 +312,8 @@ export const INITIAL_EDITOR_STATE: EditorState = {
     operations: [],
     proposal: null,
   },
+  ai: { providers: { status: "idle", items: [] }, plans: [] },
+  mcp: { servers: { status: "idle", items: [] }, toolCalls: [], announcement: null },
   preview: {
     status: "paused",
     quality: "full",
@@ -447,6 +505,60 @@ export function createEditorStore(options: EditorStoreOptions): EditorStore {
     publish(announcement);
   }
 
+  function upsertPlan(plan: EditPlanV1): void {
+    setState((current) => {
+      const plans = current.ai.plans;
+      const index = plans.findIndex((item) => item.id === plan.id);
+      if (
+        index >= 0 &&
+        plans[index]?.updatedAt === plan.updatedAt &&
+        plans[index]?.status === plan.status
+      ) {
+        return current;
+      }
+      const next =
+        index >= 0
+          ? plans.map((item, position) => (position === index ? plan : item))
+          : [...plans, plan];
+      return { ...current, ai: { ...current.ai, plans: deepFreeze(next) } };
+    });
+  }
+
+  function upsertToolCall(call: ToolCallRecordV1): void {
+    setState((current) => {
+      const calls = current.mcp.toolCalls;
+      const index = calls.findIndex((item) => item.id === call.id);
+      const existing = index >= 0 ? calls[index] : undefined;
+      // Events and responses can arrive out of order; never go back to an older state.
+      if (existing !== undefined && existing.updatedAt > call.updatedAt) return current;
+      if (existing?.updatedAt === call.updatedAt && existing.status === call.status) return current;
+      const next =
+        index >= 0
+          ? calls.map((item, position) => (position === index ? call : item))
+          : [...calls, call];
+      return { ...current, mcp: { ...current.mcp, toolCalls: deepFreeze(next) } };
+    });
+  }
+
+  function upsertMcpServer(server: McpProjectServerV1): void {
+    setState((current) => {
+      const items = current.mcp.servers.items;
+      const index = items.findIndex((item) => item.server.id === server.server.id);
+      const next =
+        index >= 0
+          ? items.map((item, position) => (position === index ? server : item))
+          : [...items, server];
+      return {
+        ...current,
+        mcp: { ...current.mcp, servers: { ...current.mcp.servers, items: deepFreeze(next) } },
+      };
+    });
+  }
+
+  function announceMcp(announcement: string): void {
+    setState((current) => ({ ...current, mcp: { ...current.mcp, announcement } }));
+  }
+
   function upsertTranscription(operation: TranscriptionV1): void {
     setState((current) => {
       const operations = current.transcription.operations;
@@ -489,6 +601,12 @@ export function createEditorStore(options: EditorStoreOptions): EditorStore {
       case "transcription.changed":
         upsertTranscription(event.payload);
         return;
+      case "ai.plan_changed":
+        upsertPlan(event.payload);
+        return;
+      case "mcp.tool_call_changed":
+        upsertToolCall(event.payload);
+        return;
       case "project.autosave_changed":
         setState((current) => ({
           ...current,
@@ -501,7 +619,7 @@ export function createEditorStore(options: EditorStoreOptions): EditorStore {
         }));
         return;
       default:
-        // AI plan, Tool Call, and job events are consumed by later feature panels.
+        // Job and render events are consumed by later feature panels.
         return;
     }
   }
@@ -571,6 +689,8 @@ export function createEditorStore(options: EditorStoreOptions): EditorStore {
         ...INITIAL_EDITOR_STATE.transcription,
         providers: current.transcription.providers,
       },
+      ai: { ...INITIAL_EDITOR_STATE.ai, providers: current.ai.providers },
+      mcp: INITIAL_EDITOR_STATE.mcp,
       save: INITIAL_EDITOR_STATE.save,
       autosave: INITIAL_EDITOR_STATE.autosave,
       connection: "idle",
@@ -587,6 +707,20 @@ export function createEditorStore(options: EditorStoreOptions): EditorStore {
         preview: { ...current.preview, quality: snapshot.settings.previewQuality },
       }));
       connect(snapshot.projectId);
+      void client.listAiPlans(snapshot.projectId).then(
+        (plans) => {
+          if (generation !== sessionGeneration) return;
+          for (const plan of plans) upsertPlan(plan);
+        },
+        () => undefined,
+      );
+      void client.listToolCalls(snapshot.projectId).then(
+        (calls) => {
+          if (generation !== sessionGeneration) return;
+          for (const call of calls) upsertToolCall(call);
+        },
+        () => undefined,
+      );
       void client.listTranscriptions(snapshot.projectId).then(
         (operations) => {
           if (generation !== sessionGeneration) return;
@@ -676,7 +810,7 @@ export function createEditorStore(options: EditorStoreOptions): EditorStore {
     }
   }
 
-  return {
+  const store: EditorStore = {
     getState: () => state,
 
     subscribe(listener) {
@@ -812,6 +946,278 @@ export function createEditorStore(options: EditorStoreOptions): EditorStore {
           ? current
           : { ...current, timelineView: { ...current.timelineView, zoomIndex: next } },
       );
+    },
+
+    async loadAiProviders() {
+      if (state.ai.providers.status === "loading") return;
+      setState((current) => ({
+        ...current,
+        ai: { ...current.ai, providers: { ...current.ai.providers, status: "loading" } },
+      }));
+      try {
+        const items = deepFreeze(await client.listAiProviders());
+        setState((current) => ({
+          ...current,
+          ai: { ...current.ai, providers: { status: "ready", items } },
+        }));
+      } catch (error) {
+        reportError(error);
+        setState((current) => ({
+          ...current,
+          ai: { ...current.ai, providers: { ...current.ai.providers, status: "error" } },
+        }));
+      }
+    },
+
+    async prepareAiPlan(providerId, ranges) {
+      const snapshot = state.project.snapshot;
+      if (snapshot === null) return null;
+      try {
+        return await client.createAiDisclosure(snapshot.projectId, {
+          providerId,
+          selectedRanges: [...ranges],
+          idempotencyKey: createId(),
+        });
+      } catch (error) {
+        reportError(error);
+        return null;
+      }
+    },
+
+    async startAiPlan(disclosure, request) {
+      const snapshot = state.project.snapshot;
+      if (snapshot === null || snapshot.projectId !== disclosure.projectId) return null;
+      if (state.pendingEdits > 0) {
+        setState((current) => ({
+          ...current,
+          editAnnouncement: "Wait for your edits to finish saving, then ask for a plan.",
+        }));
+        return null;
+      }
+      const operationId = beginOperation("ai_plan", "Asking for a plan");
+      try {
+        const plan = await client.createAiPlan(snapshot.projectId, {
+          request,
+          expectedRevision: snapshot.revision,
+          selectedRanges: [...disclosure.selectedRanges],
+          disclosureRecordId: disclosure.id,
+          idempotencyKey: createId(),
+        });
+        upsertPlan(plan);
+        return plan;
+      } catch (error) {
+        reportError(error);
+        return null;
+      } finally {
+        endOperation(operationId);
+      }
+    },
+
+    async decideAiItem(planId, itemId, decision) {
+      const snapshot = state.project.snapshot;
+      if (snapshot === null) return false;
+      if (state.pendingEdits > 0) {
+        setState((current) => ({
+          ...current,
+          editAnnouncement: "Wait for your edits to finish saving, then decide on this change.",
+        }));
+        return false;
+      }
+      const summary = state.ai.plans
+        .find((plan) => plan.id === planId)
+        ?.items.find((item) => item.id === itemId)?.summary;
+      const operationId = beginOperation(
+        "ai_decision",
+        decision === "approved" ? "Applying change" : "Rejecting change",
+      );
+      try {
+        const response = await client.decideAiPlan(snapshot.projectId, planId, {
+          decisions: [{ itemId, decision }],
+          expectedRevision: snapshot.revision,
+          idempotencyKey: createId(),
+        });
+        upsertPlan(response.plan);
+        const outcome = response.results.find((result) => result.itemId === itemId);
+        setState((current) => ({
+          ...current,
+          editAnnouncement:
+            outcome?.outcome === "applied"
+              ? `Applied: ${summary ?? "change"}. You can undo it.`
+              : outcome?.outcome === "rejected"
+                ? `Rejected: ${summary ?? "change"}. The project is unchanged.`
+                : `Not applied: ${outcome?.message ?? "this change is out of date"}`,
+        }));
+        // Applied items change the project; fetch the authoritative snapshot.
+        await resync("revision_gap");
+        return outcome?.outcome !== "stale";
+      } catch (error) {
+        await handleMutationFailure(error, sessionGeneration);
+        return false;
+      } finally {
+        endOperation(operationId);
+      }
+    },
+
+    async loadMcpServers() {
+      const snapshot = state.project.snapshot;
+      if (snapshot === null) return;
+      const generation = sessionGeneration;
+      setState((current) => ({
+        ...current,
+        mcp: { ...current.mcp, servers: { ...current.mcp.servers, status: "loading" } },
+      }));
+      try {
+        const items = deepFreeze(await client.listMcpServers(snapshot.projectId));
+        if (generation !== sessionGeneration) return;
+        setState((current) => ({
+          ...current,
+          mcp: { ...current.mcp, servers: { status: "ready", items } },
+        }));
+      } catch (error) {
+        if (generation !== sessionGeneration) return;
+        reportError(error);
+        setState((current) => ({
+          ...current,
+          mcp: { ...current.mcp, servers: { ...current.mcp.servers, status: "error" } },
+        }));
+      }
+    },
+
+    async addMcpServer(input) {
+      if (state.project.snapshot === null) return false;
+      const operationId = beginOperation("mcp", "Adding MCP server");
+      try {
+        const server = await client.createMcpServer({ ...input, idempotencyKey: createId() });
+        announceMcp(`Added ${server.name}. It is off for this project until you allow it.`);
+        await store.loadMcpServers();
+        return true;
+      } catch (error) {
+        reportError(error);
+        return false;
+      } finally {
+        endOperation(operationId);
+      }
+    },
+
+    async removeMcpServer(serverId) {
+      const name = state.mcp.servers.items.find((item) => item.server.id === serverId)?.server.name;
+      const operationId = beginOperation("mcp", "Removing MCP server");
+      try {
+        await client.removeMcpServer(serverId, createId());
+        setState((current) => ({
+          ...current,
+          mcp: {
+            ...current.mcp,
+            servers: {
+              ...current.mcp.servers,
+              items: current.mcp.servers.items.filter((item) => item.server.id !== serverId),
+            },
+          },
+        }));
+        announceMcp(`Removed ${name ?? "the server"} and deleted its saved credentials.`);
+        return true;
+      } catch (error) {
+        reportError(error);
+        return false;
+      } finally {
+        endOperation(operationId);
+      }
+    },
+
+    async setMcpConsent(serverId, decision) {
+      const snapshot = state.project.snapshot;
+      if (snapshot === null) return false;
+      const operationId = beginOperation(
+        "mcp",
+        decision === "grant" ? "Allowing MCP server" : "Turning off MCP server",
+      );
+      try {
+        const server = await client.decideMcpConsent(snapshot.projectId, serverId, {
+          decision,
+          idempotencyKey: createId(),
+        });
+        upsertMcpServer(server);
+        announceMcp(
+          decision === "grant"
+            ? `${server.server.name} is allowed for this project.`
+            : `${server.server.name} is off for this project. No further tool calls will be sent to it.`,
+        );
+        if (decision === "revoke") {
+          // Open calls to the server were failed by the service; show their final states.
+          for (const call of await client.listToolCalls(snapshot.projectId)) upsertToolCall(call);
+        }
+        return true;
+      } catch (error) {
+        reportError(error);
+        return false;
+      } finally {
+        endOperation(operationId);
+      }
+    },
+
+    async discoverMcpTools(serverId) {
+      const snapshot = state.project.snapshot;
+      if (snapshot === null) return false;
+      const operationId = beginOperation("mcp", "Finding tools");
+      try {
+        const server = await client.discoverMcpTools(snapshot.projectId, serverId, createId());
+        upsertMcpServer(server);
+        const count = server.server.tools.length;
+        announceMcp(`${server.server.name} offers ${String(count)} tool${count === 1 ? "" : "s"}.`);
+        return true;
+      } catch (error) {
+        reportError(error);
+        // The server record holds the latest failure; show it.
+        await store.loadMcpServers();
+        return false;
+      } finally {
+        endOperation(operationId);
+      }
+    },
+
+    async decideToolCall(callId, decision) {
+      const snapshot = state.project.snapshot;
+      if (snapshot === null) return false;
+      const call = state.mcp.toolCalls.find((item) => item.id === callId);
+      const operationId = beginOperation(
+        "mcp",
+        decision === "approved" ? "Approving tool call" : "Denying tool call",
+      );
+      try {
+        const updated = await client.decideToolCall(snapshot.projectId, callId, {
+          decision,
+          idempotencyKey: createId(),
+        });
+        upsertToolCall(updated);
+        announceMcp(
+          decision === "approved"
+            ? `Approved ${call?.toolName ?? "the tool call"}. It is being sent to ${call?.destination ?? "the server"}.`
+            : `Denied ${call?.toolName ?? "the tool call"}. Nothing was sent.`,
+        );
+        return true;
+      } catch (error) {
+        reportError(error);
+        return false;
+      } finally {
+        endOperation(operationId);
+      }
+    },
+
+    async cancelToolCall(callId) {
+      const snapshot = state.project.snapshot;
+      if (snapshot === null) return false;
+      const operationId = beginOperation("mcp", "Cancelling tool call");
+      try {
+        const updated = await client.cancelToolCall(snapshot.projectId, callId, createId());
+        upsertToolCall(updated);
+        announceMcp(`Cancelled ${updated.toolName}.`);
+        return true;
+      } catch (error) {
+        reportError(error);
+        return false;
+      } finally {
+        endOperation(operationId);
+      }
     },
 
     async loadTranscriptionProviders() {
@@ -1197,4 +1603,5 @@ export function createEditorStore(options: EditorStoreOptions): EditorStore {
       listeners.clear();
     },
   };
+  return store;
 }

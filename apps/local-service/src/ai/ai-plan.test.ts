@@ -11,6 +11,7 @@ import {
   AiDisclosureResponseV1Schema,
   AiProvidersResponseV1Schema,
   CONTRACT_SCHEMA_VERSION,
+  EditPlanDecisionResponseV1Schema,
   EditPlanListResponseV1Schema,
   EditPlanResponseV1Schema,
   type EditPlanV1,
@@ -451,5 +452,294 @@ describe("AI Edit Plans", () => {
       status: "failed",
       error: { code: AI_PLAN_ERROR_CODES.interrupted },
     });
+  });
+});
+
+describe("Edit Plan decisions", () => {
+  const explained = { summary: "Change", reason: "Because it helps." };
+
+  /** The caption project and a plan of four items. */
+  async function readyPlan() {
+    const provider = new FakePlanningProvider({
+      respond: () => ({
+        items: [
+          { op: "update_caption", clip: "track-3-clip-1", text: "Halves of a whole", ...explained },
+          { op: "add_title_card", startUs: 0, endUs: 1_000_000, text: "Fractions", ...explained },
+          { op: "remove_range", startUs: 0, endUs: 500_000, ...explained },
+          { op: "add_emphasis", startUs: 1_500_000, endUs: 2_000_000, label: "Key", ...explained },
+        ],
+      }),
+    });
+    const service = await launch([provider]);
+    const snapshot = await project(service);
+    const { disclosure } = await disclose(service, snapshot, "fake-planner");
+    const created = EditPlanResponseV1Schema.parse(
+      (await plan(service, snapshot, disclosure.id)).json,
+    ).plan;
+    const ready = await finished(service, snapshot.projectId, created.id);
+    expect(ready.items).toHaveLength(4);
+    return { service, snapshot, ready };
+  }
+
+  async function decide(
+    service: Service,
+    snapshot: ProjectSnapshotV1,
+    planId: string,
+    decisions: { itemId: string; decision: "approved" | "rejected" }[],
+    expectedRevision?: number,
+  ) {
+    return call(
+      service,
+      "POST",
+      `/api/projects/${snapshot.projectId}/ai/plans/${planId}/decisions`,
+      {
+        decisions,
+        expectedRevision: expectedRevision ?? (await load(service, snapshot.projectId)).revision,
+      },
+    );
+  }
+
+  const clipsOf = (snapshot: ProjectSnapshotV1, trackId: string) =>
+    snapshot.variants[snapshot.activeVariantId]?.tracks.find((track) => track.id === trackId)
+      ?.clips ?? [];
+
+  it("applies only approved items, each as its own edit, re-anchored after removals", async () => {
+    const { service, snapshot, ready } = await readyPlan();
+    const [caption, title, removal, emphasis] = ready.items;
+    if (
+      caption === undefined ||
+      title === undefined ||
+      removal === undefined ||
+      emphasis === undefined
+    )
+      throw new Error("Expected four items");
+
+    // Approving the removal, the title card, and the emphasis in one request; the caption item is rejected.
+    const response = await decide(service, snapshot, ready.id, [
+      { itemId: title.id, decision: "approved" },
+      { itemId: emphasis.id, decision: "approved" },
+      { itemId: removal.id, decision: "approved" },
+      { itemId: caption.id, decision: "rejected" },
+    ]);
+    expect(response.status).toBe(200);
+    const decided = EditPlanDecisionResponseV1Schema.parse(response.json);
+    expect(
+      decided.results.map((item) => [
+        item.itemId === caption.id
+          ? "caption"
+          : item.itemId === title.id
+            ? "title"
+            : item.itemId === removal.id
+              ? "removal"
+              : "emphasis",
+        item.outcome,
+      ]),
+    ).toEqual([
+      ["caption", "rejected"],
+      ["removal", "applied"],
+      ["title", "applied"],
+      ["emphasis", "applied"],
+    ]);
+    expect(decided.plan.status).toBe("applied");
+    expect(decided.plan.items.map((item) => item.decision)).toEqual([
+      "rejected",
+      "applied",
+      "applied",
+      "applied",
+    ]);
+
+    const after = await load(service, snapshot.projectId);
+    // The removal ripples the caption from 1 s to 0.5 s; the rejected caption text is unchanged.
+    expect(
+      clipsOf(after, "track-caption-1").map((clip) => [
+        clip.timelineStartUs,
+        clip.generatedContent?.type === "caption" ? clip.generatedContent.text : "",
+      ]),
+    ).toEqual([[500_000, "Halves"]]);
+    // The title card (plan time 0-1 s) and emphasis (1.5-2 s) are mapped through the removal.
+    expect(
+      clipsOf(after, "track-graphic-1")
+        .map((clip) => [clip.generatedContent?.type, clip.timelineStartUs, clip.timelineDurationUs])
+        .sort(),
+    ).toEqual([
+      ["emphasis", 1_000_000, 500_000],
+      ["text", 0, 500_000],
+    ]);
+    // One Edit History entry per applied item, all by the AI, in the order applied.
+    const entries = after.history.entries.slice(snapshot.history.entries.length);
+    expect(entries.map((entry) => [entry.envelope.actor, entry.envelope.command.type])).toEqual([
+      ["ai", "remove_timeline_range"],
+      ["ai", "add_clip"],
+      ["ai", "add_clip"],
+    ]);
+    expect(after.history.cursor).toBe(snapshot.history.cursor + 3);
+
+    // Each applied item can be undone like any edit.
+    const undone = await call(service, "POST", `/api/projects/${snapshot.projectId}/history/undo`, {
+      expectedRevision: after.revision,
+    });
+    expect(
+      clipsOf(ProjectSnapshotResponseSchema.parse(undone.json).snapshot, "track-graphic-1"),
+    ).toHaveLength(1);
+  });
+
+  it("tracks status as items are decided and treats repeats as replays", async () => {
+    const { service, snapshot, ready } = await readyPlan();
+    const [caption, title, removal, emphasis] = ready.items;
+    if (
+      caption === undefined ||
+      title === undefined ||
+      removal === undefined ||
+      emphasis === undefined
+    )
+      throw new Error("Expected four items");
+    const status = async (decisions: { itemId: string; decision: "approved" | "rejected" }[]) =>
+      EditPlanDecisionResponseV1Schema.parse(
+        (await decide(service, snapshot, ready.id, decisions)).json,
+      ).plan.status;
+
+    expect(await status([{ itemId: caption.id, decision: "approved" }])).toBe("partially_applied");
+    expect(await status([{ itemId: title.id, decision: "rejected" }])).toBe("partially_applied");
+    // Approving an applied item again is a replay, not a second edit.
+    const entriesBefore = (await load(service, snapshot.projectId)).history.entries.length;
+    const replay = EditPlanDecisionResponseV1Schema.parse(
+      (await decide(service, snapshot, ready.id, [{ itemId: caption.id, decision: "approved" }]))
+        .json,
+    );
+    expect(replay.results).toEqual([{ itemId: caption.id, outcome: "applied", message: null }]);
+    expect((await load(service, snapshot.projectId)).history.entries).toHaveLength(entriesBefore);
+    // Contradicting an earlier decision is refused.
+    expect(
+      (await decide(service, snapshot, ready.id, [{ itemId: caption.id, decision: "rejected" }]))
+        .json.error?.code,
+    ).toBe(AI_SERVICE_ERROR_CODES.itemDecided);
+    expect(
+      (await decide(service, snapshot, ready.id, [{ itemId: title.id, decision: "approved" }])).json
+        .error?.code,
+    ).toBe(AI_SERVICE_ERROR_CODES.itemDecided);
+    expect(
+      await status([
+        { itemId: removal.id, decision: "rejected" },
+        { itemId: emphasis.id, decision: "rejected" },
+      ]),
+    ).toBe("applied");
+    expect((await load(service, snapshot.projectId)).variants).not.toEqual(snapshot.variants);
+  });
+
+  it("rejecting everything leaves the project unchanged and cancels the plan", async () => {
+    const { service, snapshot, ready } = await readyPlan();
+    const before = await load(service, snapshot.projectId);
+    const decided = EditPlanDecisionResponseV1Schema.parse(
+      (
+        await decide(
+          service,
+          snapshot,
+          ready.id,
+          ready.items.map((item) => ({ itemId: item.id, decision: "rejected" as const })),
+        )
+      ).json,
+    );
+    expect(decided.plan.status).toBe("cancelled");
+    expect(decided.results.every((item) => item.outcome === "rejected")).toBe(true);
+    expect(await load(service, snapshot.projectId)).toEqual(before);
+  });
+
+  it("marks items stale when the timeline changed another way and never applies them", async () => {
+    const { service, snapshot, ready } = await readyPlan();
+    const current = await load(service, snapshot.projectId);
+    const manual = await call(
+      service,
+      "POST",
+      `/api/projects/${snapshot.projectId}/commands`,
+      {
+        envelope: {
+          id: "manual",
+          idempotencyKey: `manual-${snapshot.projectId}`,
+          expectedRevision: current.revision,
+          actor: "creator",
+          command: {
+            type: "delete_clip",
+            variantId: current.activeVariantId,
+            trackId: "track-caption-1",
+            clipId: "caption-1",
+          },
+        },
+      },
+      false,
+    );
+    const changed = ProjectSnapshotResponseSchema.parse(manual.json).snapshot;
+
+    // Reading the plan shows its pending items as out of date.
+    const read = EditPlanResponseV1Schema.parse(
+      (await call(service, "GET", `/api/projects/${snapshot.projectId}/ai/plans/${ready.id}`)).json,
+    ).plan;
+    expect(read.items.map((item) => item.decision)).toEqual(["stale", "stale", "stale", "stale"]);
+    expect(read.status).toBe("cancelled");
+
+    const first = ready.items[0];
+    if (first === undefined) throw new Error("No item");
+    const response = EditPlanDecisionResponseV1Schema.parse(
+      (await decide(service, changed, ready.id, [{ itemId: first.id, decision: "approved" }])).json,
+    );
+    expect(response.results).toEqual([
+      {
+        itemId: first.id,
+        outcome: "stale",
+        message: expect.stringContaining("Ask for a new plan") as string,
+      },
+    ]);
+    expect(await load(service, snapshot.projectId)).toEqual(changed);
+  });
+
+  it("re-anchors items approved in later requests after a removal was applied", async () => {
+    const { service, snapshot, ready } = await readyPlan();
+    const [caption, title] = ready.items;
+    if (caption === undefined || title === undefined) throw new Error("Expected items");
+    // The removal is approved first, in its own request.
+    const removal = await decide(service, snapshot, ready.id, [
+      { itemId: ready.items[2]?.id ?? "", decision: "approved" },
+    ]);
+    expect(removal.status).toBe(200);
+    const result = EditPlanDecisionResponseV1Schema.parse(
+      (
+        await decide(service, snapshot, ready.id, [
+          { itemId: caption.id, decision: "approved" },
+          { itemId: title.id, decision: "approved" },
+        ])
+      ).json,
+    );
+    expect(result.results.map((item) => item.outcome)).toEqual(["applied", "applied"]);
+    expect(result.plan.items.map((item) => item.decision)).toEqual([
+      "applied",
+      "applied",
+      "applied",
+      "pending",
+    ]);
+  });
+
+  it("refuses stale revisions, unknown items, and plans that are not ready", async () => {
+    const { service, snapshot, ready } = await readyPlan();
+    const item = ready.items[0];
+    if (item === undefined) throw new Error("No item");
+    expect(
+      (await decide(service, snapshot, ready.id, [{ itemId: item.id, decision: "approved" }], 999))
+        .json.error?.code,
+    ).toBe("REVISION_CONFLICT");
+    expect(
+      (await decide(service, snapshot, ready.id, [{ itemId: "nope", decision: "approved" }])).json
+        .error?.code,
+    ).toBe(AI_SERVICE_ERROR_CODES.itemNotFound);
+    expect(
+      (
+        await decide(service, snapshot, ready.id, [
+          { itemId: item.id, decision: "approved" },
+          { itemId: item.id, decision: "rejected" },
+        ])
+      ).status,
+    ).toBe(422);
+    expect(
+      (await decide(service, snapshot, "plan-nope", [{ itemId: item.id, decision: "approved" }]))
+        .json.error?.code,
+    ).toBe(AI_SERVICE_ERROR_CODES.planNotFound);
   });
 });

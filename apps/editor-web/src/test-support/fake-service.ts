@@ -2,10 +2,17 @@ import type {
   CommandEnvelopeV1,
   ImportAssetsResponseV1,
   MediaUrlResponseV1,
+  AiDisclosureResponseV1,
+  AiProviderInfoV1,
+  EditPlanDecisionResponseV1,
+  EditPlanV1,
   TranscriptionConsentResponseV1,
   TranscriptionProviderInfoV1,
   TranscriptionV1,
   ProjectSnapshotV1,
+  McpProjectServerV1,
+  McpServerV1,
+  ToolCallRecordV1,
 } from "@opencut/contracts";
 import { ProjectBuilder } from "@opencut/test-fixtures/builders";
 import { reduceEditCommand } from "@opencut/timeline-core";
@@ -22,6 +29,12 @@ import type {
 import type {
   CreateProjectInput,
   HistoryInput,
+  AiDecisionInput,
+  AiDisclosureInput,
+  CreateAiPlanInput,
+  CreateMcpServerInput,
+  McpConsentInput,
+  ToolCallDecisionInput,
   ImportAssetsInput,
   StartTranscriptionInput,
   TranscriptionConsentInput,
@@ -170,6 +183,255 @@ export class FakeServiceClient implements ServiceClient {
       source,
       mimeType: "video/mp4",
     };
+  }
+
+  public mcpServers: McpProjectServerV1[] = [];
+  public toolCalls: ToolCallRecordV1[] = [];
+  /** Tools a discovery returns, by server. */
+  public mcpTools: Record<string, McpServerV1["tools"]> = {};
+
+  public async listMcpServers(projectId: string): Promise<McpProjectServerV1[]> {
+    this.record("listMcpServers", [projectId]);
+    return structuredClone(this.mcpServers);
+  }
+
+  public async createMcpServer(input: CreateMcpServerInput): Promise<McpServerV1> {
+    this.record("createMcpServer", [input]);
+    const { transport } = input;
+    const server: McpServerV1 = {
+      schemaVersion: 1,
+      id: `mcp-${input.idempotencyKey}`,
+      name: input.name,
+      transport:
+        transport.type === "stdio"
+          ? {
+              ...transport,
+              secretEnv: Object.fromEntries(
+                Object.keys(transport.secretEnv).map((name) => [name, `secret:mcp-${name}`]),
+              ),
+            }
+          : {
+              ...transport,
+              secretHeaders: Object.fromEntries(
+                Object.keys(transport.secretHeaders).map((name) => [name, "secret:mcp-header"]),
+              ),
+            },
+      destination:
+        transport.type === "stdio" ? "This computer (server)" : new URL(transport.url).host,
+      location: transport.type === "stdio" ? "local" : "remote",
+      tools: [],
+      toolsDiscoveredAt: null,
+      lastError: null,
+      createdAt: "2025-01-01T00:00:00.000Z",
+      updatedAt: "2025-01-01T00:00:00.000Z",
+    };
+    this.mcpServers = [
+      ...this.mcpServers,
+      { server, consent: "not_granted", consentDecidedAt: null, connection: "disconnected" },
+    ];
+    return structuredClone(server);
+  }
+
+  public async removeMcpServer(serverId: string, idempotencyKey: string): Promise<void> {
+    this.record("removeMcpServer", [serverId, idempotencyKey]);
+    this.mcpServers = this.mcpServers.filter((item) => item.server.id !== serverId);
+  }
+
+  private mcpServer(serverId: string): McpProjectServerV1 {
+    const server = this.mcpServers.find((item) => item.server.id === serverId);
+    if (server === undefined) throw new Error("Unknown server");
+    return server;
+  }
+
+  public async decideMcpConsent(
+    projectId: string,
+    serverId: string,
+    input: McpConsentInput,
+  ): Promise<McpProjectServerV1> {
+    this.record("decideMcpConsent", [projectId, serverId, input]);
+    const server = this.mcpServer(serverId);
+    server.consent = input.decision === "grant" ? "granted" : "revoked";
+    server.consentDecidedAt = "2025-01-01T00:00:01.000Z";
+    if (input.decision === "revoke") {
+      server.connection = "disconnected";
+      this.toolCalls = this.toolCalls.map((call) =>
+        call.serverId === serverId &&
+        ["proposed", "awaiting_approval", "approved", "running"].includes(call.status)
+          ? {
+              ...call,
+              status: "failed",
+              failureCode: "MCP_CONSENT_REVOKED",
+              failureMessage: "Access to this server was turned off for the project.",
+              updatedAt: "2025-01-01T00:00:02.000Z",
+            }
+          : call,
+      );
+    }
+    return structuredClone(server);
+  }
+
+  public async discoverMcpTools(
+    projectId: string,
+    serverId: string,
+    idempotencyKey: string,
+  ): Promise<McpProjectServerV1> {
+    this.record("discoverMcpTools", [projectId, serverId, idempotencyKey]);
+    const server = this.mcpServer(serverId);
+    if (server.consent !== "granted") {
+      throw new ServiceError(
+        {
+          code: "MCP_CONSENT_REQUIRED",
+          message: "This project has not allowed this MCP server.",
+          details: null,
+          currentRevision: null,
+        },
+        403,
+      );
+    }
+    server.server.tools = this.mcpTools[serverId] ?? [];
+    server.server.toolsDiscoveredAt = "2025-01-01T00:00:01.000Z";
+    server.connection = "connected";
+    return structuredClone(server);
+  }
+
+  public async listToolCalls(projectId: string): Promise<ToolCallRecordV1[]> {
+    this.record("listToolCalls", [projectId]);
+    return structuredClone(this.toolCalls);
+  }
+
+  private updateCall(callId: string, changes: Partial<ToolCallRecordV1>): ToolCallRecordV1 {
+    const call = this.toolCalls.find((item) => item.id === callId);
+    if (call === undefined) throw new Error("Unknown call");
+    const next = { ...call, ...changes, updatedAt: "2025-01-01T00:00:03.000Z" };
+    this.toolCalls = this.toolCalls.map((item) => (item.id === callId ? next : item));
+    return structuredClone(next);
+  }
+
+  public async decideToolCall(
+    projectId: string,
+    callId: string,
+    input: ToolCallDecisionInput,
+  ): Promise<ToolCallRecordV1> {
+    this.record("decideToolCall", [projectId, callId, input]);
+    return this.updateCall(callId, { status: input.decision });
+  }
+
+  public async cancelToolCall(
+    projectId: string,
+    callId: string,
+    idempotencyKey: string,
+  ): Promise<ToolCallRecordV1> {
+    this.record("cancelToolCall", [projectId, callId, idempotencyKey]);
+    return this.updateCall(callId, {
+      status: "cancelled",
+      failureCode: "MCP_TOOL_CALL_CANCELLED",
+      failureMessage: "The call was cancelled.",
+    });
+  }
+
+  public aiProviders: AiProviderInfoV1[] = [];
+  public aiPlans: EditPlanV1[] = [];
+  public firstAiTransfer = false;
+  /** Items the next created plan holds; the plan is returned as `ready`. */
+  public aiPlanItems: EditPlanV1["items"] = [];
+
+  public async listAiProviders(): Promise<AiProviderInfoV1[]> {
+    this.record("listAiProviders", []);
+    return structuredClone(this.aiProviders);
+  }
+
+  public async createAiDisclosure(
+    projectId: string,
+    input: AiDisclosureInput,
+  ): Promise<AiDisclosureResponseV1> {
+    this.record("createAiDisclosure", [projectId, input]);
+    const provider = this.aiProviders.find((item) => item.id === input.providerId);
+    return {
+      firstTransfer: this.firstAiTransfer,
+      disclosure: {
+        id: `disclosure-${input.idempotencyKey}`,
+        projectId,
+        providerId: input.providerId,
+        destination: provider?.destination ?? "unknown",
+        contentCategories: provider?.contentCategories ?? ["project_structure"],
+        selectedRanges: input.selectedRanges,
+        contextPreview: '{"timeline":{"durationUs":0}}',
+        createdAt: "2025-01-01T00:00:00.000Z",
+        usedByPlanId: null,
+      },
+    };
+  }
+
+  public async createAiPlan(projectId: string, input: CreateAiPlanInput): Promise<EditPlanV1> {
+    this.record("createAiPlan", [projectId, input]);
+    const plan: EditPlanV1 = {
+      schemaVersion: 1,
+      id: `plan-${input.idempotencyKey}`,
+      projectId,
+      request: input.request,
+      status: "draft",
+      baseRevision: this.snapshot.revision,
+      items: [],
+      omittedItems: [],
+      suggestions: [],
+      error: null,
+      disclosureRecordId: input.disclosureRecordId,
+      providerMetadata: { provider: "fake", model: null, requestId: null, details: {} },
+      createdAt: "2025-01-01T00:00:00.000Z",
+      updatedAt: "2025-01-01T00:00:00.000Z",
+    };
+    this.aiPlans = [...this.aiPlans, plan];
+    return structuredClone(plan);
+  }
+
+  public async listAiPlans(projectId: string): Promise<EditPlanV1[]> {
+    this.record("listAiPlans", [projectId]);
+    return structuredClone(this.aiPlans);
+  }
+
+  public async decideAiPlan(
+    projectId: string,
+    planId: string,
+    input: AiDecisionInput,
+  ): Promise<EditPlanDecisionResponseV1> {
+    this.record("decideAiPlan", [projectId, planId, input]);
+    this.checkRevision(input.expectedRevision);
+    const plan = this.aiPlans.find((item) => item.id === planId);
+    if (plan === undefined) throw new Error("Unknown plan");
+    const results: EditPlanDecisionResponseV1["results"] = [];
+    for (const { itemId, decision } of input.decisions) {
+      const item = plan.items.find((candidate) => candidate.id === itemId);
+      if (item === undefined) continue;
+      if (decision === "rejected") {
+        item.decision = "rejected";
+        results.push({ itemId, outcome: "rejected", message: null });
+        continue;
+      }
+      if (item.decision === "stale") {
+        results.push({ itemId, outcome: "stale", message: "This can no longer be applied." });
+        continue;
+      }
+      const envelope = {
+        id: `ai-${itemId}`,
+        idempotencyKey: `ai-${itemId}`,
+        expectedRevision: this.snapshot.revision,
+        actor: "ai" as const,
+        command: item.command,
+      };
+      await this.applyCommand(projectId, envelope);
+      item.decision = "applied";
+      results.push({ itemId, outcome: "applied", message: null });
+    }
+    const pending = plan.items.some((item) => item.decision === "pending");
+    const applied = plan.items.some((item) => item.decision === "applied");
+    plan.status = pending
+      ? applied
+        ? "partially_applied"
+        : "ready"
+      : applied
+        ? "applied"
+        : "cancelled";
+    return structuredClone({ plan, results, revision: this.snapshot.revision });
   }
 
   public transcriptionProviders: TranscriptionProviderInfoV1[] = [];

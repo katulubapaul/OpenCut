@@ -10,6 +10,14 @@ import {
   TimeRangeSchema,
 } from "./common.js";
 import { CommandEnvelopeV1Schema } from "./commands.js";
+import {
+  EnvNameSchema,
+  HeaderNameSchema,
+  McpHttpTransportV1Schema,
+  McpProjectServerV1Schema,
+  McpServerV1Schema,
+  McpStdioTransportV1Schema,
+} from "./mcp.js";
 import { AiDisclosureV1Schema, AiProviderInfoV1Schema, EditPlanV1Schema } from "./plans.js";
 import {
   TranscriptionConsentV1Schema,
@@ -17,7 +25,7 @@ import {
   TranscriptionV1Schema,
 } from "./transcripts.js";
 import { MediaJobV1Schema } from "./jobs.js";
-import { ToolRiskSchema } from "./mcp.js";
+import { ToolCallRecordV1Schema } from "./mcp.js";
 import { SourceAssetV1Schema } from "./timeline.js";
 
 const versionedRequest = {
@@ -229,21 +237,91 @@ export const EditPlanDecisionRequestV1Schema = z
           })
           .strict(),
       )
-      .min(1),
+      .min(1)
+      .max(100),
     expectedRevision: ProjectRevisionSchema,
+    idempotencyKey: z.string().min(1).max(512),
   })
   .strict();
 
+/** What happened to each decided item. `stale` means it can no longer be applied. */
+export const EditPlanDecisionResponseV1Schema = z
+  .object({
+    plan: EditPlanV1Schema,
+    results: z.array(
+      z
+        .object({
+          itemId: IdSchema,
+          outcome: z.enum(["applied", "rejected", "stale"]),
+          /** Plain-language explanation for `stale`. */
+          message: z.string().min(1).nullable(),
+        })
+        .strict(),
+    ),
+    /** Project revision after the decisions. */
+    revision: ProjectRevisionSchema,
+  })
+  .strict();
+
+/**
+ * Body of `POST /api/mcp/servers`. Credentials are given once, in `secretEnv` or
+ * `secretHeaders`, stored in the secret store, and never returned; the stored server
+ * keeps only references.
+ */
+export const CreateMcpServerRequestV1Schema = z
+  .object({
+    ...versionedRequest,
+    name: z.string().trim().min(1).max(120),
+    transport: z.discriminatedUnion("type", [
+      McpStdioTransportV1Schema.omit({ secretEnv: true }).extend({
+        secretEnv: z.record(EnvNameSchema, z.string().min(1).max(8_192)),
+      }),
+      McpHttpTransportV1Schema.omit({ secretHeaders: true }).extend({
+        secretHeaders: z.record(HeaderNameSchema, z.string().min(1).max(8_192)),
+      }),
+    ]),
+    idempotencyKey: z.string().min(1).max(512),
+  })
+  .strict();
+
+export const McpConsentRequestV1Schema = z
+  .object({
+    ...versionedRequest,
+    decision: z.enum(["grant", "revoke"]),
+    idempotencyKey: z.string().min(1).max(512),
+  })
+  .strict();
+
+export const McpActionRequestV1Schema = z
+  .object({ ...versionedRequest, idempotencyKey: z.string().min(1).max(512) })
+  .strict();
+
+export const McpServerResponseV1Schema = z.object({ server: McpServerV1Schema }).strict();
+export const McpServerListResponseV1Schema = z
+  .object({ servers: z.array(McpServerV1Schema) })
+  .strict();
+export const McpProjectServerResponseV1Schema = z
+  .object({ server: McpProjectServerV1Schema })
+  .strict();
+export const McpProjectServerListResponseV1Schema = z
+  .object({ servers: z.array(McpProjectServerV1Schema) })
+  .strict();
+
+/**
+ * Body of `POST /api/projects/:projectId/mcp/tool-calls`: the AI Editing Agent proposes
+ * one Tool Call. OpenCut classifies the risk itself; a proposer cannot declare it.
+ */
 export const ProposeToolCallRequestV1Schema = z
   .object({
     ...versionedRequest,
-    projectId: IdSchema,
     serverId: IdSchema,
-    toolName: z.string().min(1),
-    purpose: z.string().min(1),
-    inputs: JsonValueSchema,
-    risk: ToolRiskSchema,
-    dependentPlanItemIds: z.array(IdSchema),
+    toolName: z.string().min(1).max(128),
+    purpose: z.string().trim().min(1).max(500),
+    inputs: z.record(z.string(), JsonValueSchema),
+    /** Plan items that may be applied only after this call succeeds. */
+    planId: IdSchema.nullable(),
+    dependentPlanItemIds: z.array(IdSchema).max(500),
+    idempotencyKey: z.string().min(1).max(512),
   })
   .strict();
 
@@ -251,7 +329,13 @@ export const ToolCallDecisionRequestV1Schema = z
   .object({
     ...versionedRequest,
     decision: z.enum(["approved", "denied"]),
+    idempotencyKey: z.string().min(1).max(512),
   })
+  .strict();
+
+export const ToolCallResponseV1Schema = z.object({ toolCall: ToolCallRecordV1Schema }).strict();
+export const ToolCallListResponseV1Schema = z
+  .object({ toolCalls: z.array(ToolCallRecordV1Schema) })
   .strict();
 
 export const CreateRenderRequestV1Schema = z
@@ -287,8 +371,15 @@ export type CreateTranscriptionConsentRequestV1 = z.infer<
   typeof CreateTranscriptionConsentRequestV1Schema
 >;
 export type TranscriptionConsentResponseV1 = z.infer<typeof TranscriptionConsentResponseV1Schema>;
+export type EditPlanDecisionRequestV1 = z.infer<typeof EditPlanDecisionRequestV1Schema>;
+export type EditPlanDecisionResponseV1 = z.infer<typeof EditPlanDecisionResponseV1Schema>;
 export type CreateEditPlanRequestV1 = z.infer<typeof CreateEditPlanRequestV1Schema>;
 export type CreateAiDisclosureRequestV1 = z.infer<typeof CreateAiDisclosureRequestV1Schema>;
 export type AiDisclosureResponseV1 = z.infer<typeof AiDisclosureResponseV1Schema>;
+export type CreateMcpServerRequestV1 = z.infer<typeof CreateMcpServerRequestV1Schema>;
+export type McpConsentRequestV1 = z.infer<typeof McpConsentRequestV1Schema>;
 export type ProposeToolCallRequestV1 = z.infer<typeof ProposeToolCallRequestV1Schema>;
+export type ToolCallDecisionRequestV1 = z.infer<typeof ToolCallDecisionRequestV1Schema>;
+export type ToolCallResponseV1 = z.infer<typeof ToolCallResponseV1Schema>;
+export type ToolCallListResponseV1 = z.infer<typeof ToolCallListResponseV1Schema>;
 export type CreateRenderRequestV1 = z.infer<typeof CreateRenderRequestV1Schema>;

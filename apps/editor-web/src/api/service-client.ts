@@ -6,16 +6,41 @@ import {
   ImportAssetsRequestV1Schema,
   ImportAssetsResponseV1Schema,
   MediaUrlResponseV1Schema,
+  AiDisclosureResponseV1Schema,
+  AiProvidersResponseV1Schema,
+  CreateAiDisclosureRequestV1Schema,
+  CreateEditPlanRequestV1Schema,
+  EditPlanDecisionRequestV1Schema,
+  EditPlanDecisionResponseV1Schema,
+  EditPlanListResponseV1Schema,
+  EditPlanResponseV1Schema,
   CreateTranscriptionConsentRequestV1Schema,
   CreateTranscriptionRequestV1Schema,
   TranscriptionConsentResponseV1Schema,
   TranscriptionListResponseV1Schema,
   TranscriptionProvidersResponseV1Schema,
   TranscriptionResponseV1Schema,
+  type AiDisclosureResponseV1,
+  type AiProviderInfoV1,
+  type EditPlanDecisionResponseV1,
+  type EditPlanV1,
   type TimeRange,
   type TranscriptionConsentResponseV1,
   type TranscriptionProviderInfoV1,
   type TranscriptionV1,
+  CreateMcpServerRequestV1Schema,
+  McpActionRequestV1Schema,
+  McpConsentRequestV1Schema,
+  McpProjectServerListResponseV1Schema,
+  McpProjectServerResponseV1Schema,
+  McpServerResponseV1Schema,
+  ToolCallDecisionRequestV1Schema,
+  ToolCallListResponseV1Schema,
+  ToolCallResponseV1Schema,
+  type CreateMcpServerRequestV1,
+  type McpProjectServerV1,
+  type McpServerV1,
+  type ToolCallRecordV1,
   RecoveryDecisionRequestV1Schema,
   SaveProjectRequestV1Schema,
   type CommandEnvelopeV1,
@@ -23,7 +48,7 @@ import {
   type MediaUrlResponseV1,
   type ProjectSnapshotV1,
 } from "@opencut/contracts";
-import type { z } from "zod";
+import { z } from "zod";
 
 import { CLIENT_ERROR_CODES, clientError, parseErrorBody, ServiceError } from "./errors.js";
 import {
@@ -80,11 +105,43 @@ export interface TranscriptionConsentInput {
   idempotencyKey: string;
 }
 
+export interface AiDisclosureInput {
+  providerId: string;
+  selectedRanges: TimeRange[];
+  idempotencyKey: string;
+}
+
+export interface CreateAiPlanInput {
+  request: string;
+  expectedRevision: number;
+  selectedRanges: TimeRange[];
+  disclosureRecordId: string;
+  idempotencyKey: string;
+}
+
+export interface AiDecisionInput {
+  decisions: { itemId: string; decision: "approved" | "rejected" }[];
+  expectedRevision: number;
+  idempotencyKey: string;
+}
+
 export interface StartTranscriptionInput {
   assetId: string;
   ranges: TimeRange[];
   language: string;
   consentRecordId: string;
+  idempotencyKey: string;
+}
+
+export type CreateMcpServerInput = Omit<CreateMcpServerRequestV1, "schemaVersion">;
+
+export interface McpConsentInput {
+  decision: "grant" | "revoke";
+  idempotencyKey: string;
+}
+
+export interface ToolCallDecisionInput {
+  decision: "approved" | "denied";
   idempotencyKey: string;
 }
 
@@ -109,6 +166,42 @@ export interface ServiceClient {
   ): Promise<TranscriptionConsentResponseV1>;
   startTranscription(projectId: string, input: StartTranscriptionInput): Promise<TranscriptionV1>;
   listTranscriptions(projectId: string): Promise<TranscriptionV1[]>;
+  listAiProviders(): Promise<AiProviderInfoV1[]>;
+  /** Records what would be sent to an AI service. Nothing is sent. */
+  createAiDisclosure(projectId: string, input: AiDisclosureInput): Promise<AiDisclosureResponseV1>;
+  createAiPlan(projectId: string, input: CreateAiPlanInput): Promise<EditPlanV1>;
+  listAiPlans(projectId: string): Promise<EditPlanV1[]>;
+  decideAiPlan(
+    projectId: string,
+    planId: string,
+    input: AiDecisionInput,
+  ): Promise<EditPlanDecisionResponseV1>;
+  /** Configured MCP Servers with this Project's consent and connection state. */
+  listMcpServers(projectId: string): Promise<McpProjectServerV1[]>;
+  /** Credentials in the input are stored in the system credential store, never returned. */
+  createMcpServer(input: CreateMcpServerInput): Promise<McpServerV1>;
+  removeMcpServer(serverId: string, idempotencyKey: string): Promise<void>;
+  decideMcpConsent(
+    projectId: string,
+    serverId: string,
+    input: McpConsentInput,
+  ): Promise<McpProjectServerV1>;
+  discoverMcpTools(
+    projectId: string,
+    serverId: string,
+    idempotencyKey: string,
+  ): Promise<McpProjectServerV1>;
+  listToolCalls(projectId: string): Promise<ToolCallRecordV1[]>;
+  decideToolCall(
+    projectId: string,
+    callId: string,
+    input: ToolCallDecisionInput,
+  ): Promise<ToolCallRecordV1>;
+  cancelToolCall(
+    projectId: string,
+    callId: string,
+    idempotencyKey: string,
+  ): Promise<ToolCallRecordV1>;
   applyCommand(projectId: string, envelope: CommandEnvelopeV1): Promise<ProjectSnapshotV1>;
   undo(projectId: string, input: HistoryInput): Promise<ProjectSnapshotV1>;
   redo(projectId: string, input: HistoryInput): Promise<ProjectSnapshotV1>;
@@ -156,7 +249,7 @@ export function createServiceClient(options: ServiceClientOptions): ServiceClien
   }
 
   async function request<S extends z.ZodTypeAny>(
-    method: "GET" | "POST",
+    method: "GET" | "POST" | "DELETE",
     path: string,
     responseSchema: S,
     body?: unknown,
@@ -304,6 +397,63 @@ export function createServiceClient(options: ServiceClientOptions): ServiceClien
       return result.transcription;
     },
 
+    async listAiProviders() {
+      const result = await request("GET", "/api/ai/providers", AiProvidersResponseV1Schema);
+      return result.providers;
+    },
+
+    async createAiDisclosure(projectId, input) {
+      const body = validateRequest(CreateAiDisclosureRequestV1Schema, {
+        schemaVersion: CONTRACT_SCHEMA_VERSION,
+        ...input,
+      });
+      return request(
+        "POST",
+        projectPath(projectId, "/ai/disclosures"),
+        AiDisclosureResponseV1Schema,
+        body,
+        input.idempotencyKey,
+      );
+    },
+
+    async createAiPlan(projectId, input) {
+      const body = validateRequest(CreateEditPlanRequestV1Schema, {
+        schemaVersion: CONTRACT_SCHEMA_VERSION,
+        ...input,
+      });
+      const result = await request(
+        "POST",
+        projectPath(projectId, "/ai/plans"),
+        EditPlanResponseV1Schema,
+        body,
+        input.idempotencyKey,
+      );
+      return result.plan;
+    },
+
+    async listAiPlans(projectId) {
+      const result = await request(
+        "GET",
+        projectPath(projectId, "/ai/plans"),
+        EditPlanListResponseV1Schema,
+      );
+      return result.plans;
+    },
+
+    async decideAiPlan(projectId, planId, input) {
+      const body = validateRequest(EditPlanDecisionRequestV1Schema, {
+        schemaVersion: CONTRACT_SCHEMA_VERSION,
+        ...input,
+      });
+      return request(
+        "POST",
+        projectPath(projectId, `/ai/plans/${encodeURIComponent(planId)}/decisions`),
+        EditPlanDecisionResponseV1Schema,
+        body,
+        input.idempotencyKey,
+      );
+    },
+
     async listTranscriptions(projectId) {
       const result = await request(
         "GET",
@@ -325,6 +475,109 @@ export function createServiceClient(options: ServiceClientOptions): ServiceClien
         body,
         input.idempotencyKey,
       );
+    },
+
+    async listMcpServers(projectId) {
+      const result = await request(
+        "GET",
+        projectPath(projectId, "/mcp/servers"),
+        McpProjectServerListResponseV1Schema,
+      );
+      return result.servers;
+    },
+
+    async createMcpServer(input) {
+      const body = validateRequest(CreateMcpServerRequestV1Schema, {
+        schemaVersion: CONTRACT_SCHEMA_VERSION,
+        ...input,
+      });
+      const result = await request(
+        "POST",
+        "/api/mcp/servers",
+        McpServerResponseV1Schema,
+        body,
+        input.idempotencyKey,
+      );
+      return result.server;
+    },
+
+    async removeMcpServer(serverId, idempotencyKey) {
+      await request(
+        "DELETE",
+        `/api/mcp/servers/${encodeURIComponent(serverId)}`,
+        z.null(),
+        undefined,
+        idempotencyKey,
+      );
+    },
+
+    async decideMcpConsent(projectId, serverId, input) {
+      const body = validateRequest(McpConsentRequestV1Schema, {
+        schemaVersion: CONTRACT_SCHEMA_VERSION,
+        ...input,
+      });
+      const result = await request(
+        "POST",
+        projectPath(projectId, `/mcp/servers/${encodeURIComponent(serverId)}/consent`),
+        McpProjectServerResponseV1Schema,
+        body,
+        input.idempotencyKey,
+      );
+      return result.server;
+    },
+
+    async discoverMcpTools(projectId, serverId, idempotencyKey) {
+      const body = validateRequest(McpActionRequestV1Schema, {
+        schemaVersion: CONTRACT_SCHEMA_VERSION,
+        idempotencyKey,
+      });
+      const result = await request(
+        "POST",
+        projectPath(projectId, `/mcp/servers/${encodeURIComponent(serverId)}/discover`),
+        McpProjectServerResponseV1Schema,
+        body,
+        idempotencyKey,
+      );
+      return result.server;
+    },
+
+    async listToolCalls(projectId) {
+      const result = await request(
+        "GET",
+        projectPath(projectId, "/mcp/tool-calls"),
+        ToolCallListResponseV1Schema,
+      );
+      return result.toolCalls;
+    },
+
+    async decideToolCall(projectId, callId, input) {
+      const body = validateRequest(ToolCallDecisionRequestV1Schema, {
+        schemaVersion: CONTRACT_SCHEMA_VERSION,
+        ...input,
+      });
+      const result = await request(
+        "POST",
+        projectPath(projectId, `/mcp/tool-calls/${encodeURIComponent(callId)}/decision`),
+        ToolCallResponseV1Schema,
+        body,
+        input.idempotencyKey,
+      );
+      return result.toolCall;
+    },
+
+    async cancelToolCall(projectId, callId, idempotencyKey) {
+      const body = validateRequest(McpActionRequestV1Schema, {
+        schemaVersion: CONTRACT_SCHEMA_VERSION,
+        idempotencyKey,
+      });
+      const result = await request(
+        "POST",
+        projectPath(projectId, `/mcp/tool-calls/${encodeURIComponent(callId)}/cancel`),
+        ToolCallResponseV1Schema,
+        body,
+        idempotencyKey,
+      );
+      return result.toolCall;
     },
 
     async applyCommand(projectId, envelope) {

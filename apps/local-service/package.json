@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "build:deps": "npm run build --workspace=@opencut/contracts && npm run build --workspace=@opencut/timeline-core && npm run build --workspace=@opencut/ai-orchestrator && npm run build --workspace=@opencut/test-fixtures && npm run build --workspace=@opencut/project-store && npm run build --workspace=@opencut/media-process && npm run build --workspace=@opencut/media-worker",
+    "build:deps": "npm run build --workspace=@opencut/contracts && npm run build --workspace=@opencut/timeline-core && npm run build --workspace=@opencut/ai-orchestrator && npm run build --workspace=@opencut/mcp-host && npm run build --workspace=@opencut/test-fixtures && npm run build --workspace=@opencut/project-store && npm run build --workspace=@opencut/media-process && npm run build --workspace=@opencut/media-worker",
     "prebuild": "npm run build:deps",
     "build": "tsc --project tsconfig.build.json",
     "start": "node dist/main.js",
@@ -17,6 +17,7 @@
   "dependencies": {
     "@opencut/ai-orchestrator": "0.0.0",
     "@opencut/contracts": "0.0.0",
+    "@opencut/mcp-host": "0.0.0",
     "@opencut/media-process": "0.0.0",
     "@opencut/media-worker": "0.0.0",
     "@opencut/project-store": "0.0.0",
@@ -28,6 +29,7 @@
     "@opencut/test-fixtures": "0.0.0",
     "@types/node": "^22.10.0",
     "@types/ws": "^8.18.2",
+    "fast-check": "^4.11.1",
     "vitest": "^4.0.0"
   },
   "exports": {

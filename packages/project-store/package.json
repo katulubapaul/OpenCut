@@ -14,7 +14,8 @@
     "./snapshots": "./dist/snapshots.js",
     "./transaction": "./dist/transaction.js",
     "./transcriptions": "./dist/transcription-repository.js",
-    "./ai-plans": "./dist/ai-plan-repository.js"
+    "./ai-plans": "./dist/ai-plan-repository.js",
+    "./mcp": "./dist/mcp-repository.js"
   },
   "types": "./dist/index.d.ts",
   "scripts": {

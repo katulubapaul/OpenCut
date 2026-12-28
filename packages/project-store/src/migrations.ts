@@ -312,6 +312,65 @@ const migrations: readonly Migration[] = [
       ALTER TABLE external_transfers_v7 RENAME TO external_transfers;
     `,
   },
+  {
+    version: 8,
+    name: "mcp_servers",
+    sql: `
+      -- Configured MCP Servers. server_json holds the public record: transport settings
+      -- with secret references only, never Credential values.
+      CREATE TABLE mcp_servers (
+        server_id TEXT PRIMARY KEY,
+        server_json TEXT NOT NULL CHECK (json_valid(server_json)),
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      ) STRICT;
+
+      -- Per-Project consent. A missing row means access was never granted.
+      CREATE TABLE mcp_project_consents (
+        project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+        server_id TEXT NOT NULL REFERENCES mcp_servers(server_id) ON DELETE CASCADE,
+        status TEXT NOT NULL CHECK (status IN ('granted', 'revoked')),
+        decided_at TEXT NOT NULL,
+        PRIMARY KEY (project_id, server_id)
+      ) STRICT;
+
+      -- First-transfer records now also cover MCP Servers.
+      CREATE TABLE external_transfers_v8 (
+        project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+        destination_kind TEXT NOT NULL
+          CHECK (destination_kind IN ('transcription_provider', 'ai_provider', 'mcp_server')),
+        destination_id TEXT NOT NULL,
+        first_transfer_at TEXT NOT NULL,
+        PRIMARY KEY (project_id, destination_kind, destination_id)
+      ) STRICT;
+      INSERT INTO external_transfers_v8 SELECT * FROM external_transfers;
+      DROP TABLE external_transfers;
+      ALTER TABLE external_transfers_v8 RENAME TO external_transfers;
+    `,
+  },
+  {
+    version: 9,
+    name: "mcp_tool_calls",
+    sql: `
+      -- Tool Calls and their history. record_json is the public, redacted record; inputs
+      -- that contain a Credential are refused, so it never holds one. server_id has no
+      -- foreign key so the history outlives a removed server.
+      CREATE TABLE mcp_tool_calls (
+        call_id TEXT PRIMARY KEY,
+        project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+        server_id TEXT NOT NULL,
+        plan_id TEXT,
+        status TEXT NOT NULL,
+        record_json TEXT NOT NULL CHECK (json_valid(record_json)),
+        -- Idempotency key of the approve or deny request, so a retry gets the same answer.
+        decision_key TEXT,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      ) STRICT;
+      CREATE INDEX mcp_tool_calls_project ON mcp_tool_calls (project_id, created_at);
+      CREATE INDEX mcp_tool_calls_status ON mcp_tool_calls (status);
+    `,
+  },
 ];
 
 function checksum(migration: Migration): string {
