@@ -813,33 +813,109 @@ dl {
 .media-bin form {
   display: grid;
   gap: 6px;
-  margin-bottom: 10px;
+  margin-bottom: 12px;
+  padding: 10px;
+  border: 1px dashed var(--border-strong);
+  border-radius: var(--radius);
+  background: var(--surface-2);
 }
 
 .media-bin form label {
-  font-weight: 500;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.media-bin form textarea {
+  min-height: 52px;
+  background: var(--bg);
 }
 
 .media-bin form .hint {
   margin: 0;
+  font-size: 11.5px;
 }
 
 .media-bin form button {
   justify-self: start;
 }
 
+.media-bin [data-testid="import-status"]:empty {
+  display: none;
+}
+
+.media-bin [data-testid="import-status"] {
+  color: var(--text-muted);
+  font-size: 12px;
+}
+
 .media-asset {
-  display: grid;
-  gap: 4px;
-  margin-bottom: 8px;
-  padding: 10px;
+  margin-bottom: 6px;
+  padding: 8px;
   border: 1px solid var(--border);
   border-radius: var(--radius);
   background: var(--surface-2);
 }
 
+.media-asset:hover {
+  border-color: var(--border-strong);
+}
+
 .media-asset[data-availability]:not([data-availability="available"]) {
   border-left: 3px solid var(--danger);
+}
+
+.media-asset-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.media-thumb {
+  position: relative;
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 72px;
+  height: 42px;
+  overflow: hidden;
+  border-radius: var(--radius-sm);
+  background: var(--surface-4);
+  color: var(--text-muted);
+}
+
+.media-thumb[data-kind="audio"] {
+  background: linear-gradient(135deg, #133d2d, #1a5a40);
+  color: #9fe3c1;
+}
+
+.media-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.media-thumb .icon {
+  width: 18px;
+  height: 18px;
+}
+
+.media-thumb-duration {
+  position: absolute;
+  right: 3px;
+  bottom: 3px;
+  padding: 0 4px;
+  border-radius: 3px;
+  background: rgb(0 0 0 / 75%);
+  color: #fff;
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  line-height: 14px;
+}
+
+.media-asset-text {
+  display: grid;
+  flex: 1;
+  min-width: 0;
 }
 
 .media-asset-name {
@@ -851,19 +927,92 @@ dl {
 
 .media-asset-meta {
   color: var(--text-muted);
-  font-size: 12px;
+  font-size: 11.5px;
+  line-height: 1.35;
 }
 
-.media-asset > button {
-  justify-self: start;
+.media-asset-problem {
+  display: block;
+  color: var(--danger);
+  white-space: normal;
+}
+
+.media-add {
+  flex: none;
+  gap: 4px;
+  min-height: 26px;
+  padding: 2px 8px;
+}
+
+.media-add .icon {
+  width: 14px;
+  height: 14px;
+}
+
+.media-asset > .hint {
+  display: block;
+  margin-top: 6px;
 }
 
 .media-jobs {
-  margin: 2px 0 0;
-  padding-left: 0;
+  margin: 6px 0 0;
+  padding: 0;
   color: var(--text-muted);
-  font-size: 12px;
+  font-size: 11.5px;
   list-style: none;
+}
+
+.media-jobs li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+}
+
+/* Finished jobs collapse to a quiet tick, so the card stays calm. */
+.media-jobs li[data-status="completed"] {
+  display: inline-flex;
+  margin-right: 8px;
+  color: var(--text-faint);
+}
+
+.media-jobs li:not([data-status="completed"]) {
+  margin-top: 4px;
+}
+
+.media-jobs li[data-status="completed"] .media-job-label::before {
+  content: "✓ ";
+  color: var(--success);
+}
+
+.media-jobs li[data-status="failed"] .media-job-label {
+  color: var(--danger);
+}
+
+.media-job-detail {
+  color: var(--text-muted);
+}
+
+.media-job-progress {
+  display: block;
+  flex: 1 0 100%;
+  height: 3px;
+  overflow: hidden;
+  border-radius: 2px;
+  background: var(--surface-4);
+}
+
+.media-job-progress span {
+  display: block;
+  height: 100%;
+  background: var(--accent-text);
+  transition: width 300ms ease;
+}
+
+.media-jobs button {
+  min-height: 22px;
+  padding: 1px 8px;
+  font-size: 11.5px;
 }
 
 .media-rejected {
@@ -871,6 +1020,27 @@ dl {
   border-radius: var(--radius);
   background: var(--danger-bg);
   color: var(--text);
+  overflow-wrap: anywhere;
+}
+
+.empty-state {
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  padding: 24px 12px;
+  color: var(--text-muted);
+  text-align: center;
+}
+
+.empty-state .icon {
+  width: 28px;
+  height: 28px;
+  opacity: 0.6;
+}
+
+.empty-state p {
+  margin: 0;
+  font-size: 12px;
 }
 
 /* ---------- Preview ---------- */

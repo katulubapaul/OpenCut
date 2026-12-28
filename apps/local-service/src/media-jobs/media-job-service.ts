@@ -329,6 +329,21 @@ export class MediaJobService {
     return toMediaJobV1(record);
   }
 
+  /** file: URI written by the newest completed job of this kind for the asset, if any. */
+  public latestOutputUri(
+    projectId: string,
+    assetId: string,
+    operation: MediaJobOperation,
+  ): string | undefined {
+    let latest: MediaJobV1 | undefined;
+    for (const job of this.list(projectId, assetId)) {
+      if (job.operation !== operation || job.status !== "completed" || job.output === null)
+        continue;
+      if (latest === undefined || latest.updatedAt <= job.updatedAt) latest = job;
+    }
+    return latest?.output?.uri;
+  }
+
   public list(projectId: string, assetId?: string): MediaJobV1[] {
     this.#assertProject(projectId);
     return this.#jobs.listForProject(projectId, assetId).map(toMediaJobV1);

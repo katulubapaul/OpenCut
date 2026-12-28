@@ -155,6 +155,53 @@ describe("operation feedback", () => {
   });
 });
 
+describe("media bin thumbnails", () => {
+  it("shows the generated thumbnail once it exists, and a placeholder before", async () => {
+    const { client, recorder, snapshot } = await open((fake, project) => {
+      fake.mediaJobs = [
+        mediaJob({
+          id: "job-thumb",
+          operation: "thumbnail",
+          status: "running",
+          projectId: project.projectId,
+        }),
+      ];
+    });
+    const card = () =>
+      screen.getByRole("region", { name: "Media bin" }).querySelector('[data-asset-id="slides"]');
+    // Still being made: an icon stands in, and nothing was requested.
+    expect(card()?.querySelector(".media-thumb img")).toBeNull();
+    expect(card()?.querySelector(".media-thumb svg")).not.toBeNull();
+    expect(client.callsTo("getThumbnailUrl")).toEqual([]);
+
+    client.thumbnails.add("slides");
+    act(() => {
+      recorder.connections[0]!.handlers.onEvent({
+        schemaVersion: CONTRACT_SCHEMA_VERSION,
+        eventId: "t1",
+        projectId: snapshot.projectId,
+        occurredAt: "2025-01-01T00:00:05.000Z",
+        type: "job.changed",
+        payload: mediaJob({
+          id: "job-thumb",
+          operation: "thumbnail",
+          projectId: snapshot.projectId,
+          status: "completed",
+          updatedAt: "2025-01-01T00:00:05.000Z",
+        }),
+      });
+    });
+    await waitFor(() =>
+      expect(card()?.querySelector(".media-thumb img")?.getAttribute("src")).toBe(
+        "/api/media/thumbnail-slides",
+      ),
+    );
+    // The image is decorative: the card's text and the Add button name the asset.
+    expect(card()?.querySelector(".media-thumb")?.getAttribute("aria-hidden")).toBe("true");
+    expect(screen.getByRole("button", { name: "Add slides.png to timeline" })).toBeTruthy();
+  });
+});
+
 describe("keyboard access", () => {
   it("moves focus to any panel and lists every keyboard shortcut", async () => {
     await open();

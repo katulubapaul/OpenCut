@@ -35,7 +35,7 @@ export const MEDIA_ERROR_CODES = {
 export const MEDIA_LINK_TTL_MS = 60 * 60 * 1_000;
 const MAX_TOKEN_LENGTH = 2_048;
 
-type MediaFileKind = "proxy" | "source" | "render";
+type MediaFileKind = "proxy" | "source" | "render" | "thumbnail";
 
 interface LinkPayload {
   readonly v: 1;
@@ -121,6 +121,8 @@ export interface MediaAccessOptions {
   readonly loadAsset: (projectId: string, assetId: string) => SourceAssetV1 | undefined;
   /** File name of a completed export in the project's export folder, if any. */
   readonly loadRenderFile?: (projectId: string, renderId: string) => string | undefined;
+  /** file: URI of the asset's latest completed thumbnail, if any. */
+  readonly loadThumbnail?: (projectId: string, assetId: string) => string | undefined;
   readonly now?: () => Date;
   /** Signing key. Defaults to 32 random bytes per instance. */
   readonly key?: Buffer;
@@ -190,6 +192,22 @@ export class MediaAccess {
     };
   }
 
+  /** Issues a link to the asset's generated thumbnail. 404 when it has none yet. */
+  public issueThumbnailLink(
+    projectId: string,
+    assetId: string,
+  ): { url: string; expiresAt: string } {
+    this.#requireAsset(projectId, assetId);
+    if (this.#options.loadThumbnail?.(projectId, assetId) === undefined) throw unavailable();
+    const expiresAtMs = this.#now().getTime() + this.#ttlMs;
+    const payload: LinkPayload = { v: 1, p: projectId, a: assetId, k: "thumbnail", e: expiresAtMs };
+    const encoded = base64url(Buffer.from(JSON.stringify(payload), "utf8"));
+    return {
+      url: `/api/media/${encoded}.${base64url(this.#sign(encoded))}`,
+      expiresAt: new Date(expiresAtMs).toISOString(),
+    };
+  }
+
   /** Serves the file a link names, honoring a byte range. */
   public async open(
     token: string,
@@ -200,7 +218,9 @@ export class MediaAccess {
     const path =
       payload.k === "render"
         ? await this.#resolveRender(payload)
-        : await this.#resolveFile(payload, this.#requireAsset(payload.p, payload.a));
+        : payload.k === "thumbnail"
+          ? await this.#resolveThumbnail(payload)
+          : await this.#resolveFile(payload, this.#requireAsset(payload.p, payload.a));
     let size: number;
     try {
       const info = await stat(path);
@@ -262,7 +282,8 @@ export class MediaAccess {
       typeof (payload as LinkPayload).a !== "string" ||
       ((payload as LinkPayload).k !== "proxy" &&
         (payload as LinkPayload).k !== "source" &&
-        (payload as LinkPayload).k !== "render") ||
+        (payload as LinkPayload).k !== "render" &&
+        (payload as LinkPayload).k !== "thumbnail") ||
       typeof (payload as LinkPayload).e !== "number"
     ) {
       throw invalid();
@@ -291,6 +312,15 @@ export class MediaAccess {
     if (fileName === undefined) throw unavailable();
     const { renderOutputRoot } = projectDirectoryPathsFor(this.#options.storagePaths, payload.p);
     return withinRoots([renderOutputRoot], join(renderOutputRoot, fileName));
+  }
+
+  async #resolveThumbnail(payload: LinkPayload): Promise<string> {
+    this.#requireAsset(payload.p, payload.a);
+    const uri = this.#options.loadThumbnail?.(payload.p, payload.a);
+    if (uri === undefined) throw unavailable();
+    // Thumbnails are written only inside the project's proxy folder.
+    const { proxyRoot } = projectDirectoryPathsFor(this.#options.storagePaths, payload.p);
+    return withinRoots([proxyRoot], uri);
   }
 
   async #resolveFile(payload: LinkPayload, asset: SourceAssetV1): Promise<string> {

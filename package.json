@@ -20,7 +20,8 @@
     "pretypecheck": "npm run build:deps",
     "typecheck": "tsc --project tsconfig.json --noEmit",
     "pretest": "npm run build:deps",
-    "test": "vitest run --passWithNoTests"
+    "test": "vitest run --passWithNoTests --exclude \"**/*.browser.test.ts\" && npm run test:browser",
+    "test:browser": "vitest run --passWithNoTests browser.test"
   },
   "devDependencies": {
     "@eslint/js": "^9.0.0",

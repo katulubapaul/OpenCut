@@ -50,7 +50,7 @@ npm run typecheck
 npm test
 ```
 
-`npm test` runs every unit, property, worker, integration and browser test. Tests that need
+`npm test` runs every unit, property, worker, integration and browser test. The browser tests run last, on their own (`npm run test:browser`), because their timing checks are unreliable on a machine busy with the rest of the suite. Tests that need
 FFmpeg, a Chromium binary or the compiled workers skip themselves when those are missing. Set
 `OPENCUT_CHROMIUM_PATH` to a Chromium or Chrome headless shell binary to run the browser
 tests, and put `ffmpeg` and `ffprobe` on `PATH` for the media, render and smoke tests. Setting

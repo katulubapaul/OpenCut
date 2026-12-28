@@ -192,7 +192,8 @@ describe("AI plan drawer: asking for a plan", () => {
     // Reviewing sends nothing.
     expect(client.callsTo("createAiPlan")).toEqual([]);
     const send = within(confirm).getByRole("button", { name: "Send and ask for a plan" });
-    expect(document.activeElement).toBe(send);
+    // The panel moves focus in an effect that runs just after the new controls appear.
+    await waitFor(() => expect(document.activeElement).toBe(send));
 
     fireEvent.click(send);
     await waitFor(() => expect(client.callsTo("createAiPlan")).toHaveLength(1));

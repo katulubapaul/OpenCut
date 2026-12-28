@@ -144,7 +144,8 @@ describe("MCP settings", () => {
     // Opening the confirmation decides nothing.
     expect(client.callsTo("decideMcpConsent")).toEqual([]);
     const allow = within(confirm).getByRole("button", { name: "Allow for this project" });
-    expect(document.activeElement).toBe(allow);
+    // The panel moves focus in an effect that runs just after the new controls appear.
+    await waitFor(() => expect(document.activeElement).toBe(allow));
     fireEvent.click(allow);
     await waitFor(() =>
       expect(within(card).getByTestId("mcp-consent").textContent).toBe("Allowed for this project"),

@@ -269,6 +269,11 @@ export interface EditorStore {
   cancelRender(renderId: string): Promise<boolean>;
   /** A link to a finished export, to play it or (with `download`) save it. Null on failure. */
   renderFileUrl(renderId: string, download: boolean): Promise<string | null>;
+  /**
+   * A link to an asset's generated thumbnail, or null when there is none yet. Failures
+   * are not reported: the media bin shows a placeholder instead.
+   */
+  thumbnailUrl(assetId: string): Promise<string | null>;
   loadMcpServers(): Promise<void>;
   /** Adds an MCP Server for this computer. It stays off in every Project until allowed. */
   addMcpServer(input: Omit<CreateMcpServerInput, "idempotencyKey">): Promise<boolean>;
@@ -1284,6 +1289,16 @@ export function createEditorStore(options: EditorStoreOptions): EditorStore {
         return (await client.getRenderFileUrl(snapshot.projectId, renderId, download)).url;
       } catch (error) {
         reportError(error);
+        return null;
+      }
+    },
+
+    async thumbnailUrl(assetId) {
+      const snapshot = state.project.snapshot;
+      if (snapshot === null) return null;
+      try {
+        return (await client.getThumbnailUrl(snapshot.projectId, assetId)).url;
+      } catch {
         return null;
       }
     },

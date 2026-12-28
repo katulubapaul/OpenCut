@@ -159,6 +159,27 @@ const ICONS: Readonly<Record<string, ReactNode>> = {
       <path d="M20 20l-4-4M8 11h6" />
     </>
   ),
+  plus: <path d="M12 5v14M5 12h14" />,
+  import: (
+    <>
+      <path d="M12 3v12" />
+      <path d="M7 10l5 5 5-5" />
+      <path d="M5 21h14" />
+    </>
+  ),
+  film: (
+    <>
+      <rect x="3" y="4" width="18" height="16" rx="2" />
+      <path d="M7 4v16M17 4v16M3 9h4M3 15h4M17 9h4M17 15h4" />
+    </>
+  ),
+  audio: (
+    <>
+      <path d="M9 18V6l10-2v12" />
+      <circle cx="6.5" cy="18" r="2.5" />
+      <circle cx="16.5" cy="16" r="2.5" />
+    </>
+  ),
   snapping: (
     <>
       <path d="M6 4v8a6 6 0 0 0 12 0V4" />

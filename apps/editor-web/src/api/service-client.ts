@@ -6,6 +6,7 @@ import {
   ImportAssetsRequestV1Schema,
   ImportAssetsResponseV1Schema,
   MediaUrlResponseV1Schema,
+  ThumbnailUrlResponseV1Schema,
   AiDisclosureResponseV1Schema,
   AiProvidersResponseV1Schema,
   CreateAiDisclosureRequestV1Schema,
@@ -61,6 +62,7 @@ import {
   type CommandEnvelopeV1,
   type ImportAssetsResponseV1,
   type MediaUrlResponseV1,
+  type ThumbnailUrlResponseV1,
   type ProjectSnapshotV1,
 } from "@opencut/contracts";
 import { z } from "zod";
@@ -176,6 +178,8 @@ export interface ServiceClient {
   importAssets(projectId: string, input: ImportAssetsInput): Promise<ImportAssetsResponseV1>;
   /** A short-lived, same-origin link that media elements can load for one asset. */
   getMediaUrl(projectId: string, assetId: string): Promise<MediaUrlResponseV1>;
+  /** A signed link to the asset's generated thumbnail; fails with 404 before it exists. */
+  getThumbnailUrl(projectId: string, assetId: string): Promise<ThumbnailUrlResponseV1>;
   listTranscriptionProviders(): Promise<TranscriptionProviderInfoV1[]>;
   /** Records what would be sent; nothing is sent until startTranscription. */
   createTranscriptionConsent(
@@ -390,6 +394,14 @@ export function createServiceClient(options: ServiceClientOptions): ServiceClien
         "GET",
         projectPath(projectId, `/assets/${encodeURIComponent(assetId)}/media-url`),
         MediaUrlResponseV1Schema,
+      );
+    },
+
+    async getThumbnailUrl(projectId, assetId) {
+      return request(
+        "GET",
+        projectPath(projectId, `/assets/${encodeURIComponent(assetId)}/thumbnail-url`),
+        ThumbnailUrlResponseV1Schema,
       );
     },
 
