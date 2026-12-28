@@ -4,6 +4,7 @@ import {
   ProjectSnapshotV1Schema,
   ProxyDescriptorSchema,
   SourceAssetV1Schema,
+  TranscriptV1Schema,
   type ProjectSnapshotV1,
   type SourceAssetV1,
 } from "@opencut/contracts";
@@ -17,6 +18,7 @@ import {
   registerSourceAssets,
   undo,
   updateSourceAssetProxy,
+  upsertTranscript,
   validateProject,
   type EditHistoryState,
 } from "@opencut/timeline-core";
@@ -143,6 +145,18 @@ const AssetProxyUpdateSchema = z
   .object({ assetId: IdSchema, proxy: ProxyDescriptorSchema.nullable() })
   .strict();
 
+const TranscriptUpdateSchema = z.object({ transcript: TranscriptV1Schema }).strict();
+
+function parseTranscriptUpdate(json: string | null) {
+  if (json === null) return null;
+  try {
+    const parsed = TranscriptUpdateSchema.safeParse(JSON.parse(json));
+    return parsed.success ? parsed.data.transcript : null;
+  } catch {
+    return null;
+  }
+}
+
 function parseAssetProxyUpdate(json: string | null) {
   if (json === null) return null;
   try {
@@ -224,6 +238,11 @@ export function replayCommands(
           snapshot: updateSourceAssetProxy(current, update.assetId, update.proxy),
           checkpoints: state.checkpoints,
         };
+      } else if (record.operation === "update_transcript") {
+        const transcript = parseTranscriptUpdate(record.envelopeJson);
+        if (transcript === null) return stop(record, "INVALID_ENVELOPE");
+        // Transcription results are outside the Edit History, like asset registration.
+        next = { snapshot: upsertTranscript(current, transcript), checkpoints: state.checkpoints };
       } else if (record.operation === "undo" || record.operation === "redo") {
         const allowed = record.operation === "undo" ? canUndo(state) : canRedo(state);
         if (!allowed) return stop(record, "HISTORY_UNAVAILABLE");

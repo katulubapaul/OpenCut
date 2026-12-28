@@ -16,6 +16,7 @@ import {
   type SourceAssetV1,
   type TimelineVariantV1,
   type TrackV1,
+  type TranscriptV1,
 } from "@opencut/contracts";
 import { createProjectMediaPathPolicy } from "@opencut/media-process";
 import type { ProjectStoreDatabase } from "@opencut/project-store/database";
@@ -42,6 +43,7 @@ import {
   registerSourceAssets,
   undo,
   updateSourceAssetProxy,
+  upsertTranscript,
   validateProject,
   type EditHistoryState,
   type PreviewInvalidation,
@@ -586,6 +588,59 @@ export class ProjectService {
       }
     }
     return result;
+  }
+
+  /**
+   * Stores a Transcript produced by transcription. Like asset registration and proxy
+   * updates, this creates a revision outside the Edit History (logged as
+   * `update_transcript`), so undo never removes transcription results. Clips are not
+   * changed, so Preview is not invalidated.
+   */
+  public updateTranscript(
+    projectId: string,
+    transcript: TranscriptV1,
+    alsoInTransaction: () => void = () => undefined,
+  ): ProjectSnapshotV1 {
+    let changed = false;
+    const snapshot = runInTransaction(this.#storage.database, () => {
+      const head = this.#readHead(projectId);
+      if (JSON.stringify(head.transcripts[transcript.id]) === JSON.stringify(transcript)) {
+        alsoInTransaction();
+        return head;
+      }
+      let next: ProjectSnapshotV1;
+      try {
+        next = upsertTranscript(head, transcript);
+      } catch (error) {
+        throw mapDomainError(error);
+      }
+      if (!validateProject(next).success) {
+        throw projectDataInvalid(head.revision);
+      }
+      const occurredAt = this.#now().toISOString();
+      const operationId = this.#createId();
+      this.#writeHead(head, next, occurredAt);
+      this.#appendCommand(
+        projectId,
+        next,
+        "update_transcript",
+        operationId,
+        JSON.stringify({ transcript }),
+        occurredAt,
+      );
+      this.#appendEvents(projectId, occurredAt, [
+        {
+          type: "project.revision_changed",
+          payload: { revision: next.revision, commandId: operationId },
+        },
+      ]);
+      alsoInTransaction();
+      changed = true;
+      return next;
+    });
+    this.#publisher.drain();
+    if (changed) this.#notifyChanged(snapshot);
+    return snapshot;
   }
 
   /**

@@ -210,6 +210,66 @@ const migrations: readonly Migration[] = [
       ALTER TABLE project_commands_v5 RENAME TO project_commands;
     `,
   },
+  {
+    version: 6,
+    name: "transcriptions",
+    sql: `
+      -- One record per Creator approval to send audio ranges of one asset to one
+      -- transcription provider. A record authorizes exactly one transcription.
+      CREATE TABLE transcription_consents (
+        consent_id TEXT PRIMARY KEY,
+        project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+        consent_json TEXT NOT NULL CHECK (json_valid(consent_json)),
+        used_by_transcription_id TEXT,
+        created_at TEXT NOT NULL
+      ) STRICT;
+      CREATE INDEX transcription_consents_project ON transcription_consents (project_id, created_at);
+
+      -- Destinations that have received content of a Project, for first-transfer notices.
+      CREATE TABLE external_transfers (
+        project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+        destination_kind TEXT NOT NULL CHECK (destination_kind IN ('transcription_provider')),
+        destination_id TEXT NOT NULL,
+        first_transfer_at TEXT NOT NULL,
+        PRIMARY KEY (project_id, destination_kind, destination_id)
+      ) STRICT;
+
+      CREATE TABLE transcriptions (
+        transcription_id TEXT PRIMARY KEY,
+        project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+        status TEXT NOT NULL CHECK (status IN
+          ('queued', 'extracting_audio', 'transcribing', 'completed', 'partial', 'failed')),
+        transcription_json TEXT NOT NULL CHECK (json_valid(transcription_json)),
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      ) STRICT;
+      CREATE INDEX transcriptions_project ON transcriptions (project_id, created_at);
+      CREATE INDEX transcriptions_active ON transcriptions (status)
+        WHERE status IN ('queued', 'extracting_audio', 'transcribing');
+
+      -- Transcription results are stored on the Project outside the Edit History, logged as
+      -- 'update_transcript' with envelope {"transcript": Transcript}.
+      CREATE TABLE project_commands_v6 (
+        project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+        revision INTEGER NOT NULL CHECK (revision >= 0),
+        operation TEXT NOT NULL CHECK (operation IN
+          ('create', 'command', 'undo', 'redo', 'import_assets', 'update_asset_proxy',
+           'update_transcript')),
+        operation_id TEXT NOT NULL,
+        envelope_json TEXT CHECK (envelope_json IS NULL OR json_valid(envelope_json)),
+        history_cursor INTEGER NOT NULL CHECK (history_cursor >= 0),
+        created_at TEXT NOT NULL,
+        PRIMARY KEY (project_id, revision)
+      ) STRICT;
+      INSERT INTO project_commands_v6
+        (project_id, revision, operation, operation_id, envelope_json, history_cursor, created_at)
+      SELECT project_id, revision, operation, operation_id, envelope_json, history_cursor,
+             created_at
+      FROM project_commands;
+      DROP TABLE project_commands;
+      ALTER TABLE project_commands_v6 RENAME TO project_commands;
+    `,
+  },
 ];
 
 function checksum(migration: Migration): string {

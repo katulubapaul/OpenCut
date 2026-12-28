@@ -3,6 +3,11 @@ import { ProjectSnapshotStore, type AtomicWriteFileSystem } from "@opencut/proje
 import { MediaAccess } from "../media/media-access.js";
 import { mediaRoutes } from "../media/media-routes.js";
 import { mediaJobRoutes } from "../media-jobs/media-job-routes.js";
+import { transcriptionRoutes } from "../transcription/transcription-routes.js";
+import {
+  TranscriptionService,
+  type TranscriptionServiceOptions,
+} from "../transcription/transcription-service.js";
 import { MediaJobService, type MediaJobServiceOptions } from "../media-jobs/media-job-service.js";
 
 import type {
@@ -41,6 +46,11 @@ export interface ProjectApiOptions {
    * substitute failing implementations to simulate interrupted writes.
    */
   readonly snapshotFileSystem?: AtomicWriteFileSystem;
+  /** Transcription providers and timing. Without providers, transcription is unavailable. */
+  readonly transcription?: Omit<
+    TranscriptionServiceOptions,
+    "storage" | "publisher" | "projects" | "mediaJobs" | "now" | "createId" | "logger"
+  >;
   /** Media link signing; tests fix the key and clock. */
   readonly mediaAccess?: { readonly key?: Buffer; readonly ttlMs?: number };
   /**
@@ -68,6 +78,7 @@ export interface ProjectApi {
   readonly recovery: RecoveryService;
   /** The media job queue, when `mediaJobs` options were given. */
   readonly mediaJobs: MediaJobService | undefined;
+  readonly transcription: TranscriptionService;
 }
 
 /** Wires the Project REST routes, the outbox publisher, and the events WebSocket together. */
@@ -77,6 +88,7 @@ export function createProjectApi(options: ProjectApiOptions = {}): ProjectApi {
   let autosave: AutosaveService | undefined;
   let recovery: RecoveryService | undefined;
   let mediaJobs: MediaJobService | undefined;
+  let transcription: TranscriptionService | undefined;
   let stream: ProjectEventStream | undefined;
 
   function requireCreated<T>(value: T | undefined): T {
@@ -93,6 +105,7 @@ export function createProjectApi(options: ProjectApiOptions = {}): ProjectApi {
         snapshotFileSystem,
         mediaJobs: mediaJobOptions,
         mediaAccess: mediaAccessOptions,
+        transcription: transcriptionOptions,
         ...serviceOptions
       } = options;
       publisher = new OutboxPublisher(context.storage.database, {
@@ -169,6 +182,21 @@ export function createProjectApi(options: ProjectApiOptions = {}): ProjectApi {
       }
 
       const projectService = service;
+      const transcriptions = new TranscriptionService({
+        storage: context.storage,
+        publisher,
+        projects: projectService,
+        mediaJobs: mediaJobService,
+        logger: context.logger,
+        providers: [],
+        ...(options.now === undefined ? {} : { now: options.now }),
+        ...(options.createId === undefined ? {} : { createId: options.createId }),
+        ...transcriptionOptions,
+      });
+      transcription = transcriptions;
+      transcriptions.start();
+      // Registered last so it runs first: transcriptions stop before media jobs and autosave.
+      context.registerShutdownHook(() => transcriptions.close());
       const media = new MediaAccess({
         storagePaths: context.storage.paths,
         mediaRoots: options.assetImport?.mediaRoots ?? [],
@@ -180,6 +208,7 @@ export function createProjectApi(options: ProjectApiOptions = {}): ProjectApi {
       return [
         ...projectRoutes(service),
         ...mediaRoutes(media),
+        ...transcriptionRoutes(transcriptions),
         ...recoveryRoutes(recoveryService),
         ...(mediaJobService === undefined ? [] : mediaJobRoutes(mediaJobService)),
       ];
@@ -218,6 +247,10 @@ export function createProjectApi(options: ProjectApiOptions = {}): ProjectApi {
 
     get mediaJobs() {
       return mediaJobs;
+    },
+
+    get transcription() {
+      return requireCreated(transcription);
     },
   };
 }

@@ -1,8 +1,10 @@
 import {
   ProxyDescriptorSchema,
   SourceAssetV1Schema,
+  TranscriptV1Schema,
   type ProjectSnapshotV1,
   type SourceAssetV1,
+  type TranscriptV1,
 } from "@opencut/contracts";
 
 import { DOMAIN_ERROR_CODES, TimelineDomainError } from "./domain-errors.js";
@@ -128,5 +130,45 @@ export function updateSourceAssetProxy(
   const next = clone(snapshot);
   next.revision = nextRevision;
   next.assets[assetId] = { ...clone(asset), proxy: parsed === null ? null : parsed.data };
+  return next;
+}
+
+/**
+ * Returns a new snapshot, one revision later, with `transcript` stored (created or
+ * replaced by ID). Transcripts are produced by transcription outside the Edit History,
+ * like asset registration, so undo and redo never remove or roll back a Transcript.
+ */
+export function upsertTranscript(
+  snapshot: ProjectSnapshotV1,
+  transcript: TranscriptV1,
+): ProjectSnapshotV1 {
+  const parsed = TranscriptV1Schema.safeParse(transcript);
+  if (!parsed.success) {
+    throw new TimelineDomainError(
+      DOMAIN_ERROR_CODES.invalidEditCommand,
+      "The Transcript is invalid.",
+      snapshot.revision,
+      { transcriptId: transcript.id },
+    );
+  }
+  if (!Object.hasOwn(snapshot.assets, parsed.data.assetId)) {
+    throw new TimelineDomainError(
+      DOMAIN_ERROR_CODES.assetNotFound,
+      `Source Asset ${parsed.data.assetId} is not registered.`,
+      snapshot.revision,
+      { assetId: parsed.data.assetId },
+    );
+  }
+  const nextRevision = snapshot.revision + 1;
+  if (!Number.isSafeInteger(nextRevision)) {
+    throw new TimelineDomainError(
+      DOMAIN_ERROR_CODES.revisionLimitExceeded,
+      "Project revision cannot exceed the safe integer range.",
+      snapshot.revision,
+    );
+  }
+  const next = clone(snapshot);
+  next.revision = nextRevision;
+  next.transcripts = { ...next.transcripts, [parsed.data.id]: clone(parsed.data) };
   return next;
 }

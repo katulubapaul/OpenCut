@@ -9,6 +9,7 @@ import {
 import { JobV1Schema } from "./jobs.js";
 import { ToolCallRecordV1Schema } from "./mcp.js";
 import { EditPlanV1Schema } from "./plans.js";
+import { TranscriptionV1Schema } from "./transcripts.js";
 
 const eventMetadata = {
   schemaVersion: ContractSchemaVersionSchema,
@@ -67,6 +68,14 @@ export const JobEventV1Schema = z
   })
   .strict();
 
+export const TranscriptionEventV1Schema = z
+  .object({
+    ...eventMetadata,
+    type: z.literal("transcription.changed"),
+    payload: TranscriptionV1Schema,
+  })
+  .strict();
+
 export const AutosaveEventV1Schema = z
   .object({
     ...eventMetadata,
@@ -102,6 +111,7 @@ export const WebSocketEventV1Schema = z.discriminatedUnion("type", [
   EditPlanEventV1Schema,
   ToolCallEventV1Schema,
   JobEventV1Schema,
+  TranscriptionEventV1Schema,
   AutosaveEventV1Schema,
   RecoveryEventV1Schema,
 ]);
