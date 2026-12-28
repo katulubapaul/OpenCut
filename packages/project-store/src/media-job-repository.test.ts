@@ -65,7 +65,7 @@ describe("migration 5", () => {
        VALUES ('project-1', 0, 'create', 'project-1', NULL, 0, 't0')`,
     );
 
-    migrateDatabase(database);
+    migrateDatabase(database, { targetVersion: 5 });
 
     expect(getDatabaseSchemaVersion(database)).toBe(5);
     expect(database.prepare("SELECT revision, operation FROM project_commands").all()).toEqual([

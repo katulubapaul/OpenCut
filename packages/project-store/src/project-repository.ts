@@ -14,10 +14,18 @@ import type { SnapshotKind } from "./snapshot-file.js";
  * `{ "assets": SourceAssetV1[] }` and its history cursor is unchanged.
  * `update_asset_proxy` records a Proxy Media descriptor on one registered Source Asset,
  * also outside the Edit History; its envelope JSON is `{ "assetId": string, "proxy":
- * ProxyDescriptor | null }`.
+ * ProxyDescriptor | null }`. `update_transcript` stores a Transcript produced by
+ * transcription, also outside the Edit History; its envelope JSON is `{ "transcript":
+ * Transcript }`.
  */
 export type ProjectOperation =
-  "create" | "command" | "undo" | "redo" | "import_assets" | "update_asset_proxy";
+  | "create"
+  | "command"
+  | "undo"
+  | "redo"
+  | "import_assets"
+  | "update_asset_proxy"
+  | "update_transcript";
 
 export interface ProjectSummaryRecord {
   readonly projectId: string;

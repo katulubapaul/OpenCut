@@ -1,6 +1,7 @@
 import { homedir } from "node:os";
 import { delimiter, join, resolve } from "node:path";
 
+import { FakeTranscriptionProvider } from "@opencut/ai-orchestrator";
 import { createMediaProcessAdapters } from "@opencut/media-process";
 import { createForkedMediaWorkerLauncher } from "@opencut/media-worker";
 
@@ -76,6 +77,14 @@ async function main(): Promise<void> {
           },
         }),
         concurrency: parseConcurrency(process.env.OPENCUT_MEDIA_JOB_CONCURRENCY),
+      },
+      transcription: {
+        // No speech-to-text service is bundled yet. OPENCUT_TRANSCRIPTION_PROVIDER=fake
+        // enables a local test provider that returns placeholder words and sends nothing.
+        providers:
+          process.env.OPENCUT_TRANSCRIPTION_PROVIDER === "fake"
+            ? [new FakeTranscriptionProvider()]
+            : [],
       },
     },
   );

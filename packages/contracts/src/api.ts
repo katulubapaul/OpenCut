@@ -10,6 +10,11 @@ import {
   TimeRangeSchema,
 } from "./common.js";
 import { CommandEnvelopeV1Schema } from "./commands.js";
+import {
+  TranscriptionConsentV1Schema,
+  TranscriptionProviderInfoV1Schema,
+  TranscriptionV1Schema,
+} from "./transcripts.js";
 import { MediaJobV1Schema } from "./jobs.js";
 import { ToolRiskSchema } from "./mcp.js";
 import { SourceAssetV1Schema } from "./timeline.js";
@@ -125,6 +130,10 @@ export const MediaJobResponseV1Schema = z.object({ job: MediaJobV1Schema }).stri
 
 export const MediaJobListResponseV1Schema = z.object({ jobs: z.array(MediaJobV1Schema) }).strict();
 
+/**
+ * Body of `POST /api/projects/:projectId/transcriptions`. `assetId` and `ranges` must
+ * match the consent record exactly (ranges as normalized by the consent response).
+ */
 export const CreateTranscriptionRequestV1Schema = z
   .object({
     ...versionedRequest,
@@ -132,7 +141,43 @@ export const CreateTranscriptionRequestV1Schema = z
     ranges: z.array(TimeRangeSchema),
     language: z.string().min(1),
     consentRecordId: IdSchema,
+    idempotencyKey: z.string().min(1).max(512),
   })
+  .strict();
+
+/** Body of `POST /api/projects/:projectId/transcription-consents`. */
+export const CreateTranscriptionConsentRequestV1Schema = z
+  .object({
+    ...versionedRequest,
+    providerId: IdSchema,
+    assetId: IdSchema,
+    /** Source-time ranges to transcribe. Empty means the whole asset. */
+    ranges: z.array(TimeRangeSchema),
+    idempotencyKey: z.string().min(1).max(512),
+  })
+  .strict();
+
+export const TranscriptionConsentResponseV1Schema = z
+  .object({
+    consent: TranscriptionConsentV1Schema,
+    /**
+     * True when no content of this Project has been sent to this provider before, so the
+     * editor must show the destination and content categories before continuing.
+     */
+    firstTransfer: z.boolean(),
+  })
+  .strict();
+
+export const TranscriptionProvidersResponseV1Schema = z
+  .object({ providers: z.array(TranscriptionProviderInfoV1Schema) })
+  .strict();
+
+export const TranscriptionResponseV1Schema = z
+  .object({ transcription: TranscriptionV1Schema })
+  .strict();
+
+export const TranscriptionListResponseV1Schema = z
+  .object({ transcriptions: z.array(TranscriptionV1Schema) })
   .strict();
 
 export const CreateEditPlanRequestV1Schema = z
@@ -211,6 +256,10 @@ export type MediaJobActionRequestV1 = z.infer<typeof MediaJobActionRequestV1Sche
 export type MediaJobResponseV1 = z.infer<typeof MediaJobResponseV1Schema>;
 export type MediaJobListResponseV1 = z.infer<typeof MediaJobListResponseV1Schema>;
 export type CreateTranscriptionRequestV1 = z.infer<typeof CreateTranscriptionRequestV1Schema>;
+export type CreateTranscriptionConsentRequestV1 = z.infer<
+  typeof CreateTranscriptionConsentRequestV1Schema
+>;
+export type TranscriptionConsentResponseV1 = z.infer<typeof TranscriptionConsentResponseV1Schema>;
 export type CreateEditPlanRequestV1 = z.infer<typeof CreateEditPlanRequestV1Schema>;
 export type ProposeToolCallRequestV1 = z.infer<typeof ProposeToolCallRequestV1Schema>;
 export type CreateRenderRequestV1 = z.infer<typeof CreateRenderRequestV1Schema>;

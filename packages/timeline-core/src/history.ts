@@ -121,6 +121,8 @@ function restoreCheckpoint(history: EditHistoryState, cursor: number): EditHisto
   // The Source Asset registry is outside the Edit History: assets registered after the
   // checkpoint was taken stay registered, and the current records take precedence.
   snapshot.assets = { ...snapshot.assets, ...clone(history.snapshot.assets) };
+  // Transcripts are outside the Edit History too.
+  snapshot.transcripts = { ...snapshot.transcripts, ...clone(history.snapshot.transcripts) };
   snapshot.history = {
     cursor,
     entries: clone(history.snapshot.history.entries),

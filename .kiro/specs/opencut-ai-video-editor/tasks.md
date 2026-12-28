@@ -86,7 +86,7 @@ Implement the focused OpenCut MVP as a local-first TypeScript workspace. Build t
 
 ### 6. Implement Transcripts and Captions
 
-- [ ] 6.1 Implement transcription provider interfaces, minimum-context consent records, audio extraction requests, normalized word timing, partial-result storage, and failed-range diagnostics.
+- [x] 6.1 Implement transcription provider interfaces, minimum-context consent records, audio extraction requests, normalized word timing, partial-result storage, and failed-range diagnostics.
   - _Requirements: 3.1, 3.6, 10.1, 10.2_
 
 - [ ] 6.2 Build the Transcript panel with synchronized selection, playhead navigation, range-removal proposals, approval, ripple removal, and gap closure.

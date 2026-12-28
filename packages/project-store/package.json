@@ -12,7 +12,8 @@
     "./repository": "./dist/project-repository.js",
     "./schema-version": "./dist/schema-version.js",
     "./snapshots": "./dist/snapshots.js",
-    "./transaction": "./dist/transaction.js"
+    "./transaction": "./dist/transaction.js",
+    "./transcriptions": "./dist/transcription-repository.js"
   },
   "types": "./dist/index.d.ts",
   "scripts": {

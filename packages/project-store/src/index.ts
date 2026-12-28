@@ -6,3 +6,4 @@ export * from "./project-repository.js";
 export * from "./schema-version.js";
 export * from "./snapshots.js";
 export * from "./transaction.js";
+export * from "./transcription-repository.js";
