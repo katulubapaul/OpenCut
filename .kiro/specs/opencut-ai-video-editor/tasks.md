@@ -152,7 +152,7 @@ Implement the focused OpenCut MVP as a local-first TypeScript workspace. Build t
 - [x] 9.2 Add YouTube and TikTok Safe Zone overlays, subject designation, automatic-reframing integration, and flagged Timeline ranges when subject tracking fails.
   - _Requirements: 6.4, 6.5, 6.6_
 
-- [ ] 9.3 Write and run the PBT for Design Property 10, Aspect-Ratio Conversion Preserves Timing and Origin.
+- [x] 9.3 Write and run the PBT for Design Property 10, Aspect-Ratio Conversion Preserves Timing and Origin.
   - _Requirements: 6.1, 6.3_
 
 ### 10. Implement Render Jobs and Platform Exports
