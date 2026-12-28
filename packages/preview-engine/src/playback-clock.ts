@@ -116,21 +116,36 @@ export type SyncAction =
   | { readonly kind: "rate"; readonly playbackRate: number }
   | { readonly kind: "seek"; readonly sourceTimeUs: number; readonly playbackRate: 1 };
 
+/** Once correcting, an element is pulled this close before returning to normal speed. */
+export const SYNC_TARGET_US = 10_000;
+/** Drift is removed over about this much time, within MAX_RATE_ADJUSTMENT. */
+const CORRECTION_WINDOW_US = 500_000;
+
 /**
  * How to bring a playing media element back to the clock. Small drift is removed by
  * running the element slightly faster or slower, which is inaudible and keeps it
  * playing; seeking stalls an element, so it is used only for large drift.
+ *
+ * Correction starts when drift exceeds AV_SYNC_TOLERANCE_US and, while the element is
+ * running at a corrected rate (`currentRate` ≠ 1), continues until drift is within
+ * SYNC_TARGET_US. Without this hysteresis an element would settle right at the
+ * tolerance instead of near zero.
  */
-export function syncAction(expectedSourceUs: number, actualSourceUs: number): SyncAction {
+export function syncAction(
+  expectedSourceUs: number,
+  actualSourceUs: number,
+  currentRate = 1,
+): SyncAction {
   const driftUs = actualSourceUs - expectedSourceUs;
   const magnitude = Math.abs(driftUs);
   if (magnitude > HARD_RESYNC_US) {
     return { kind: "seek", sourceTimeUs: expectedSourceUs, playbackRate: 1 };
   }
-  if (magnitude > AV_SYNC_TOLERANCE_US) {
-    // Remove the drift over about one second, within the rate limit.
-    const adjustment = Math.min(MAX_RATE_ADJUSTMENT, magnitude / 1_000_000);
-    return { kind: "rate", playbackRate: driftUs > 0 ? 1 - adjustment : 1 + adjustment };
+  const correcting = currentRate !== 1;
+  if (magnitude > AV_SYNC_TOLERANCE_US || (correcting && magnitude > SYNC_TARGET_US)) {
+    const adjustment = Math.min(MAX_RATE_ADJUSTMENT, magnitude / CORRECTION_WINDOW_US);
+    const rate = driftUs > 0 ? 1 - adjustment : 1 + adjustment;
+    return { kind: "rate", playbackRate: Math.round(rate * 1_000) / 1_000 };
   }
   return { kind: "none", playbackRate: 1 };
 }
