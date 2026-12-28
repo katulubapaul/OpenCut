@@ -6,7 +6,7 @@ import {
   ImportAssetsRequestV1Schema,
   ImportAssetsResponseV1Schema,
   MediaUrlResponseV1Schema,
-  ThumbnailUrlResponseV1Schema,
+  DerivedMediaUrlResponseV1Schema,
   AiDisclosureResponseV1Schema,
   AiProvidersResponseV1Schema,
   CreateAiDisclosureRequestV1Schema,
@@ -62,7 +62,7 @@ import {
   type CommandEnvelopeV1,
   type ImportAssetsResponseV1,
   type MediaUrlResponseV1,
-  type ThumbnailUrlResponseV1,
+  type DerivedMediaUrlResponseV1,
   type ProjectSnapshotV1,
 } from "@opencut/contracts";
 import { z } from "zod";
@@ -74,10 +74,12 @@ import {
   RecoveryDecisionResponseSchema,
   RecoveryStateResponseSchema,
   SaveProjectResponseSchema,
+  WaveformPeaksSchema,
   type ProjectSummary,
   type RecoveryDecisionResponse,
   type RecoveryStateResponse,
   type SaveProjectResponse,
+  type WaveformPeaks,
 } from "./responses.js";
 
 /** WebSocket subprotocol announcing the event contract version. */
@@ -179,7 +181,11 @@ export interface ServiceClient {
   /** A short-lived, same-origin link that media elements can load for one asset. */
   getMediaUrl(projectId: string, assetId: string): Promise<MediaUrlResponseV1>;
   /** A signed link to the asset's generated thumbnail; fails with 404 before it exists. */
-  getThumbnailUrl(projectId: string, assetId: string): Promise<ThumbnailUrlResponseV1>;
+  getThumbnailUrl(projectId: string, assetId: string): Promise<DerivedMediaUrlResponseV1>;
+  /** A signed link to the asset's waveform peaks; fails with 404 before they exist. */
+  getWaveformUrl(projectId: string, assetId: string): Promise<DerivedMediaUrlResponseV1>;
+  /** The asset's waveform peaks, validated; fails with 404 before they exist. */
+  getWaveform(projectId: string, assetId: string): Promise<WaveformPeaks>;
   listTranscriptionProviders(): Promise<TranscriptionProviderInfoV1[]>;
   /** Records what would be sent; nothing is sent until startTranscription. */
   createTranscriptionConsent(
@@ -401,8 +407,26 @@ export function createServiceClient(options: ServiceClientOptions): ServiceClien
       return request(
         "GET",
         projectPath(projectId, `/assets/${encodeURIComponent(assetId)}/thumbnail-url`),
-        ThumbnailUrlResponseV1Schema,
+        DerivedMediaUrlResponseV1Schema,
       );
+    },
+
+    async getWaveformUrl(projectId, assetId) {
+      return request(
+        "GET",
+        projectPath(projectId, `/assets/${encodeURIComponent(assetId)}/waveform-url`),
+        DerivedMediaUrlResponseV1Schema,
+      );
+    },
+
+    async getWaveform(projectId, assetId) {
+      const link = await request(
+        "GET",
+        projectPath(projectId, `/assets/${encodeURIComponent(assetId)}/waveform-url`),
+        DerivedMediaUrlResponseV1Schema,
+      );
+      // The signed link is same-origin; the session token it also carries is ignored there.
+      return request("GET", link.url, WaveformPeaksSchema);
     },
 
     async listTranscriptionProviders() {

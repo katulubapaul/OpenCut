@@ -7,7 +7,8 @@ import type { MediaAccess } from "./media-access.js";
  * Media routes for Preview.
  *
  *   GET /api/projects/:projectId/assets/:assetId/media-url   (session token) -> MediaUrlResponseV1
- *   GET /api/projects/:projectId/assets/:assetId/thumbnail-url (session token) -> ThumbnailUrlResponseV1
+ *   GET /api/projects/:projectId/assets/:assetId/thumbnail-url (session token) -> DerivedMediaUrlResponseV1
+ *   GET /api/projects/:projectId/assets/:assetId/waveform-url  (session token) -> DerivedMediaUrlResponseV1
  *   GET /api/media/:token                                     (signed link)   -> file bytes, ranges
  *
  * The second route is `public` because media elements cannot send the session token;
@@ -24,17 +25,20 @@ export function mediaRoutes(access: MediaAccess): LocalServiceRoute[] {
         body: access.issueLink(requireParam(params, "projectId"), requireParam(params, "assetId")),
       }),
     }),
-    defineRoute<LocalServiceContext>({
-      method: "GET",
-      path: "/api/projects/:projectId/assets/:assetId/thumbnail-url",
-      handler: ({ params }) => ({
-        status: 200,
-        body: access.issueThumbnailLink(
-          requireParam(params, "projectId"),
-          requireParam(params, "assetId"),
-        ),
+    ...(["thumbnail", "waveform"] as const).map((kind) =>
+      defineRoute<LocalServiceContext>({
+        method: "GET",
+        path: `/api/projects/:projectId/assets/:assetId/${kind}-url`,
+        handler: ({ params }) => ({
+          status: 200,
+          body: access.issueDerivedLink(
+            requireParam(params, "projectId"),
+            requireParam(params, "assetId"),
+            kind,
+          ),
+        }),
       }),
-    }),
+    ),
     defineRoute<LocalServiceContext>({
       method: "GET",
       path: "/api/media/:token",

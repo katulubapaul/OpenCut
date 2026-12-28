@@ -31,6 +31,7 @@ import { SERVICE_ERROR_CODES, ServiceError } from "../api/errors.js";
 import type { EventClientHandlers } from "../api/event-client.js";
 import type {
   ProjectSummary,
+  WaveformPeaks,
   RecoveryDecisionResponse,
   RecoveryOffer,
   RecoveryStateResponse,
@@ -217,6 +218,34 @@ export class FakeServiceClient implements ServiceClient {
       );
     }
     return { url: `/api/media/thumbnail-${assetId}`, expiresAt: "2025-01-01T01:00:00.000Z" };
+  }
+
+  /** Waveform peaks by asset; assets without an entry answer 404 like the service. */
+  public waveforms = new Map<string, WaveformPeaks>();
+
+  public async getWaveform(projectId: string, assetId: string): Promise<WaveformPeaks> {
+    await this.getWaveformUrl(projectId, assetId);
+    this.record("getWaveform", [projectId, assetId]);
+    return structuredClone(this.waveforms.get(assetId) as WaveformPeaks);
+  }
+
+  public async getWaveformUrl(
+    projectId: string,
+    assetId: string,
+  ): Promise<{ url: string; expiresAt: string }> {
+    this.record("getWaveformUrl", [projectId, assetId]);
+    if (!this.waveforms.has(assetId)) {
+      throw new ServiceError(
+        {
+          code: "MEDIA_UNAVAILABLE",
+          message: "The media file is missing or cannot be served.",
+          details: null,
+          currentRevision: null,
+        },
+        404,
+      );
+    }
+    return { url: `/api/media/waveform-${assetId}`, expiresAt: "2025-01-01T01:00:00.000Z" };
   }
 
   public mcpServers: McpProjectServerV1[] = [];

@@ -35,7 +35,9 @@ export const MEDIA_ERROR_CODES = {
 export const MEDIA_LINK_TTL_MS = 60 * 60 * 1_000;
 const MAX_TOKEN_LENGTH = 2_048;
 
-type MediaFileKind = "proxy" | "source" | "render" | "thumbnail";
+/** Files made from a Source Asset by media jobs and shown by the editor. */
+export type DerivedMediaKind = "thumbnail" | "waveform";
+type MediaFileKind = "proxy" | "source" | "render" | DerivedMediaKind;
 
 interface LinkPayload {
   readonly v: 1;
@@ -67,6 +69,7 @@ const MIME_TYPES: Readonly<Record<string, string>> = {
   ".webp": "image/webp",
   ".gif": "image/gif",
   ".ppm": "image/x-portable-pixmap",
+  ".json": "application/json",
 };
 
 export function mediaMimeType(path: string): string {
@@ -121,8 +124,12 @@ export interface MediaAccessOptions {
   readonly loadAsset: (projectId: string, assetId: string) => SourceAssetV1 | undefined;
   /** File name of a completed export in the project's export folder, if any. */
   readonly loadRenderFile?: (projectId: string, renderId: string) => string | undefined;
-  /** file: URI of the asset's latest completed thumbnail, if any. */
-  readonly loadThumbnail?: (projectId: string, assetId: string) => string | undefined;
+  /** file: URI of the asset's latest completed thumbnail or waveform, if any. */
+  readonly loadDerived?: (
+    projectId: string,
+    assetId: string,
+    kind: DerivedMediaKind,
+  ) => string | undefined;
   readonly now?: () => Date;
   /** Signing key. Defaults to 32 random bytes per instance. */
   readonly key?: Buffer;
@@ -192,15 +199,19 @@ export class MediaAccess {
     };
   }
 
-  /** Issues a link to the asset's generated thumbnail. 404 when it has none yet. */
-  public issueThumbnailLink(
+  /**
+   * Issues a link to a file made from the asset: its thumbnail image or its waveform
+   * peaks. 404 when the job has not produced one yet.
+   */
+  public issueDerivedLink(
     projectId: string,
     assetId: string,
+    kind: DerivedMediaKind,
   ): { url: string; expiresAt: string } {
     this.#requireAsset(projectId, assetId);
-    if (this.#options.loadThumbnail?.(projectId, assetId) === undefined) throw unavailable();
+    if (this.#options.loadDerived?.(projectId, assetId, kind) === undefined) throw unavailable();
     const expiresAtMs = this.#now().getTime() + this.#ttlMs;
-    const payload: LinkPayload = { v: 1, p: projectId, a: assetId, k: "thumbnail", e: expiresAtMs };
+    const payload: LinkPayload = { v: 1, p: projectId, a: assetId, k: kind, e: expiresAtMs };
     const encoded = base64url(Buffer.from(JSON.stringify(payload), "utf8"));
     return {
       url: `/api/media/${encoded}.${base64url(this.#sign(encoded))}`,
@@ -218,8 +229,8 @@ export class MediaAccess {
     const path =
       payload.k === "render"
         ? await this.#resolveRender(payload)
-        : payload.k === "thumbnail"
-          ? await this.#resolveThumbnail(payload)
+        : payload.k === "thumbnail" || payload.k === "waveform"
+          ? await this.#resolveDerived(payload, payload.k)
           : await this.#resolveFile(payload, this.#requireAsset(payload.p, payload.a));
     let size: number;
     try {
@@ -283,7 +294,8 @@ export class MediaAccess {
       ((payload as LinkPayload).k !== "proxy" &&
         (payload as LinkPayload).k !== "source" &&
         (payload as LinkPayload).k !== "render" &&
-        (payload as LinkPayload).k !== "thumbnail") ||
+        (payload as LinkPayload).k !== "thumbnail" &&
+        (payload as LinkPayload).k !== "waveform") ||
       typeof (payload as LinkPayload).e !== "number"
     ) {
       throw invalid();
@@ -314,11 +326,11 @@ export class MediaAccess {
     return withinRoots([renderOutputRoot], join(renderOutputRoot, fileName));
   }
 
-  async #resolveThumbnail(payload: LinkPayload): Promise<string> {
+  async #resolveDerived(payload: LinkPayload, kind: DerivedMediaKind): Promise<string> {
     this.#requireAsset(payload.p, payload.a);
-    const uri = this.#options.loadThumbnail?.(payload.p, payload.a);
+    const uri = this.#options.loadDerived?.(payload.p, payload.a, kind);
     if (uri === undefined) throw unavailable();
-    // Thumbnails are written only inside the project's proxy folder.
+    // Thumbnails and waveforms are written only inside the project's proxy folder.
     const { proxyRoot } = projectDirectoryPathsFor(this.#options.storagePaths, payload.p);
     return withinRoots([proxyRoot], uri);
   }

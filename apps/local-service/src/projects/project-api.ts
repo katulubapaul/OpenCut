@@ -311,8 +311,8 @@ export function createProjectApi(options: ProjectApiOptions = {}): ProjectApi {
         loadAsset: (projectId, assetId) => projectService.loadProject(projectId).assets[assetId],
         loadRenderFile: (projectId, renderId) =>
           renderService.completedFileName(projectId, renderId),
-        loadThumbnail: (projectId, assetId) =>
-          mediaJobService?.latestOutputUri(projectId, assetId, "thumbnail"),
+        loadDerived: (projectId, assetId, kind) =>
+          mediaJobService?.latestOutputUri(projectId, assetId, kind),
         ...(options.now === undefined ? {} : { now: options.now }),
         ...mediaAccessOptions,
       });

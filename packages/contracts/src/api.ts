@@ -103,10 +103,11 @@ export const MediaUrlResponseV1Schema = z
   .strict();
 
 /**
- * Response of `GET /api/projects/:projectId/assets/:assetId/thumbnail-url`: a signed,
- * expiring same-origin link to the asset's generated thumbnail image.
+ * Response of `GET /api/projects/:projectId/assets/:assetId/thumbnail-url` and
+ * `.../waveform-url`: a signed, expiring same-origin link to the asset's generated
+ * thumbnail image or waveform peaks (audiowaveform JSON, version 2).
  */
-export const ThumbnailUrlResponseV1Schema = z
+export const DerivedMediaUrlResponseV1Schema = z
   .object({
     url: z.string().startsWith("/api/media/"),
     expiresAt: IsoDateTimeSchema,
@@ -448,7 +449,7 @@ export type RejectedAssetResultV1 = z.infer<typeof RejectedAssetResultV1Schema>;
 export type ImportAssetsResponseV1 = z.infer<typeof ImportAssetsResponseV1Schema>;
 export type ApplyCommandRequestV1 = z.infer<typeof ApplyCommandRequestV1Schema>;
 export type MediaUrlResponseV1 = z.infer<typeof MediaUrlResponseV1Schema>;
-export type ThumbnailUrlResponseV1 = z.infer<typeof ThumbnailUrlResponseV1Schema>;
+export type DerivedMediaUrlResponseV1 = z.infer<typeof DerivedMediaUrlResponseV1Schema>;
 export type RecoveryDecisionRequestV1 = z.infer<typeof RecoveryDecisionRequestV1Schema>;
 export type MediaJobActionRequestV1 = z.infer<typeof MediaJobActionRequestV1Schema>;
 export type MediaJobResponseV1 = z.infer<typeof MediaJobResponseV1Schema>;
