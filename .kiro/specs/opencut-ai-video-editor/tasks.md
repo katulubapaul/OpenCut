@@ -193,7 +193,7 @@ Implement the focused OpenCut MVP as a local-first TypeScript workspace. Build t
 
 ### 13. Integrate and Verify the Focused MVP
 
-- [ ] 13.1 Implement the end-to-end fixture workflow covering import, proxy creation, Timeline edits, transcription, Caption edits, selective AI approval, an approved MCP lookup, variant creation, save and reopen, and both exports.
+- [x] 13.1 Implement the end-to-end fixture workflow covering import, proxy creation, Timeline edits, transcription, Caption edits, selective AI approval, an approved MCP lookup, variant creation, save and reopen, and both exports.
   - _Requirements: 1.2, 1.5, 2.2, 3.1, 3.4, 4.4, 5.6, 6.3, 8.7, 8.8, 9.2_
 
 - [ ] 13.2 Add security regression tests for loopback binding, session and origin checks, path traversal, shell-character filenames, malicious AI output, malicious MCP metadata and results, secret reflection, denied transfer, and post-revocation calls.
