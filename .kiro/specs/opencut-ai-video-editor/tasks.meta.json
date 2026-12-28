@@ -1,0 +1,597 @@
+{
+  "pbtResults": {},
+  "executionHistory": {
+    "1.1 Create the TypeScript workspace for the editor web app, local service, workers, shared packages, linting, formatting, type checking, and non-watch test commands.": [
+      {
+        "executionId": "4a8d02e7-e041-42e2-b521-bd1940168d33",
+        "chatSessionId": "sess_b2ab236c-a261-43a5-b7fb-a027069cb61d",
+        "timestamp": 1798444258675
+      },
+      {
+        "executionId": "4a8d02e7-e041-42e2-b521-bd1940168d33",
+        "chatSessionId": "sess_b2ab236c-a261-43a5-b7fb-a027069cb61d",
+        "timestamp": 1798444282245
+      },
+      {
+        "executionId": "4a8d02e7-e041-42e2-b521-bd1940168d33",
+        "chatSessionId": "sess_b2ab236c-a261-43a5-b7fb-a027069cb61d",
+        "timestamp": 1798445280760
+      }
+    ],
+    "1.2 Define versioned runtime schemas for Project snapshots, assets, Tracks, Clips, commands, transcripts, plans, Tool Calls, jobs, API requests, and WebSocket events.": [
+      {
+        "executionId": "4a8d02e7-e041-42e2-b521-bd1940168d33",
+        "chatSessionId": "sess_b2ab236c-a261-43a5-b7fb-a027069cb61d",
+        "timestamp": 1798444260778
+      },
+      {
+        "executionId": "4a8d02e7-e041-42e2-b521-bd1940168d33",
+        "chatSessionId": "sess_b2ab236c-a261-43a5-b7fb-a027069cb61d",
+        "timestamp": 1798444283517
+      },
+      {
+        "executionId": "4a8d02e7-e041-42e2-b521-bd1940168d33",
+        "chatSessionId": "sess_b2ab236c-a261-43a5-b7fb-a027069cb61d",
+        "timestamp": 1798445290654
+      }
+    ],
+    "1.3 Add deterministic media fixtures, Project builders, fake clocks, recording transports, and `fast-check` generators shared by unit, property, integration, and smoke tests.": [
+      {
+        "executionId": "4a8d02e7-e041-42e2-b521-bd1940168d33",
+        "chatSessionId": "sess_b2ab236c-a261-43a5-b7fb-a027069cb61d",
+        "timestamp": 1798444261421
+      },
+      {
+        "executionId": "4a8d02e7-e041-42e2-b521-bd1940168d33",
+        "chatSessionId": "sess_b2ab236c-a261-43a5-b7fb-a027069cb61d",
+        "timestamp": 1798444284814
+      },
+      {
+        "executionId": "4a8d02e7-e041-42e2-b521-bd1940168d33",
+        "chatSessionId": "sess_b2ab236c-a261-43a5-b7fb-a027069cb61d",
+        "timestamp": 1798445298018
+      }
+    ],
+    "1.4 Add SQLite migration infrastructure, project-directory conventions, schema-version checks, and separate temporary, proxy, snapshot, and render output roots.": [
+      {
+        "executionId": "4a8d02e7-e041-42e2-b521-bd1940168d33",
+        "chatSessionId": "sess_b2ab236c-a261-43a5-b7fb-a027069cb61d",
+        "timestamp": 1798444261617
+      },
+      {
+        "executionId": "4a8d02e7-e041-42e2-b521-bd1940168d33",
+        "chatSessionId": "sess_b2ab236c-a261-43a5-b7fb-a027069cb61d",
+        "timestamp": 1798444286122
+      },
+      {
+        "executionId": "4a8d02e7-e041-42e2-b521-bd1940168d33",
+        "chatSessionId": "sess_b2ab236c-a261-43a5-b7fb-a027069cb61d",
+        "timestamp": 1798445303303
+      }
+    ],
+    "2.1 Implement immutable Project, Source Asset, Timeline variant, Track, Clip, half-open time-range, and integer-microsecond domain models with invariant validation.": [
+      {
+        "executionId": "4a8d02e7-e041-42e2-b521-bd1940168d33",
+        "chatSessionId": "sess_b2ab236c-a261-43a5-b7fb-a027069cb61d",
+        "timestamp": 1798444261778
+      },
+      {
+        "executionId": "4a8d02e7-e041-42e2-b521-bd1940168d33",
+        "chatSessionId": "sess_b2ab236c-a261-43a5-b7fb-a027069cb61d",
+        "timestamp": 1798445311477
+      },
+      {
+        "executionId": "4a8d02e7-e041-42e2-b521-bd1940168d33",
+        "chatSessionId": "sess_b2ab236c-a261-43a5-b7fb-a027069cb61d",
+        "timestamp": 1798445775089
+      }
+    ],
+    "2.2 Implement command validation and reducers for add, trim, split, move, duplicate, delete, caption update, range removal, layout, aspect-ratio, and variant operations.": [
+      {
+        "executionId": "4a8d02e7-e041-42e2-b521-bd1940168d33",
+        "chatSessionId": "sess_b2ab236c-a261-43a5-b7fb-a027069cb61d",
+        "timestamp": 1798444262044
+      },
+      {
+        "executionId": "4a8d02e7-e041-42e2-b521-bd1940168d33",
+        "chatSessionId": "sess_b2ab236c-a261-43a5-b7fb-a027069cb61d",
+        "timestamp": 1798445312647
+      },
+      {
+        "executionId": "4a8d02e7-e041-42e2-b521-bd1940168d33",
+        "chatSessionId": "sess_b2ab236c-a261-43a5-b7fb-a027069cb61d",
+        "timestamp": 1798445788641
+      }
+    ],
+    "2.3 Implement revision checks, idempotency keys, preview invalidations, canonical Track ordering, and stable domain error codes.": [
+      {
+        "executionId": "4a8d02e7-e041-42e2-b521-bd1940168d33",
+        "chatSessionId": "sess_b2ab236c-a261-43a5-b7fb-a027069cb61d",
+        "timestamp": 1798444262214
+      },
+      {
+        "executionId": "4a8d02e7-e041-42e2-b521-bd1940168d33",
+        "chatSessionId": "sess_b2ab236c-a261-43a5-b7fb-a027069cb61d",
+        "timestamp": 1798445313806
+      },
+      {
+        "executionId": "4a8d02e7-e041-42e2-b521-bd1940168d33",
+        "chatSessionId": "sess_b2ab236c-a261-43a5-b7fb-a027069cb61d",
+        "timestamp": 1798445792808
+      }
+    ],
+    "2.4 Implement Edit History entries, history cursors, undo, redo, branch truncation after new edits, and normalized snapshot comparison.": [
+      {
+        "executionId": "4a8d02e7-e041-42e2-b521-bd1940168d33",
+        "chatSessionId": "sess_b2ab236c-a261-43a5-b7fb-a027069cb61d",
+        "timestamp": 1798444262370
+      },
+      {
+        "executionId": "4a8d02e7-e041-42e2-b521-bd1940168d33",
+        "chatSessionId": "sess_b2ab236c-a261-43a5-b7fb-a027069cb61d",
+        "timestamp": 1798445315207
+      },
+      {
+        "executionId": "4a8d02e7-e041-42e2-b521-bd1940168d33",
+        "chatSessionId": "sess_b2ab236c-a261-43a5-b7fb-a027069cb61d",
+        "timestamp": 1798445798145
+      }
+    ],
+    "2.5 Write and run the PBT for Design Property 1, Source Assets Remain Immutable.": [
+      {
+        "executionId": "4a8d02e7-e041-42e2-b521-bd1940168d33",
+        "chatSessionId": "sess_b2ab236c-a261-43a5-b7fb-a027069cb61d",
+        "timestamp": 1798444262532
+      },
+      {
+        "executionId": "4a8d02e7-e041-42e2-b521-bd1940168d33",
+        "chatSessionId": "sess_b2ab236c-a261-43a5-b7fb-a027069cb61d",
+        "timestamp": 1798445316321
+      },
+      {
+        "executionId": "4a8d02e7-e041-42e2-b521-bd1940168d33",
+        "chatSessionId": "sess_b2ab236c-a261-43a5-b7fb-a027069cb61d",
+        "timestamp": 1798445814151
+      },
+      {
+        "executionId": "5a49a44f-1dde-4ffe-96d7-2118404a8422",
+        "chatSessionId": "sess_b2ab236c-a261-43a5-b7fb-a027069cb61d",
+        "timestamp": 1798445898642
+      },
+      {
+        "executionId": "5a49a44f-1dde-4ffe-96d7-2118404a8422",
+        "chatSessionId": "sess_b2ab236c-a261-43a5-b7fb-a027069cb61d",
+        "timestamp": 1798446139301
+      }
+    ],
+    "2.6 Write and run the PBT for Design Property 2, Edit History Round Trip.": [
+      {
+        "executionId": "4a8d02e7-e041-42e2-b521-bd1940168d33",
+        "chatSessionId": "sess_b2ab236c-a261-43a5-b7fb-a027069cb61d",
+        "timestamp": 1798444262685
+      },
+      {
+        "executionId": "5a49a44f-1dde-4ffe-96d7-2118404a8422",
+        "chatSessionId": "sess_b2ab236c-a261-43a5-b7fb-a027069cb61d",
+        "timestamp": 1798445904659
+      },
+      {
+        "executionId": "5a49a44f-1dde-4ffe-96d7-2118404a8422",
+        "chatSessionId": "sess_b2ab236c-a261-43a5-b7fb-a027069cb61d",
+        "timestamp": 1798446140089
+      }
+    ],
+    "3.1 Implement a loopback-only local service with a per-launch session token, origin validation, request schemas, path canonicalization, structured errors, and graceful shutdown.": [
+      {
+        "executionId": "4a8d02e7-e041-42e2-b521-bd1940168d33",
+        "chatSessionId": "sess_b2ab236c-a261-43a5-b7fb-a027069cb61d",
+        "timestamp": 1798444262921
+      },
+      {
+        "executionId": "5a49a44f-1dde-4ffe-96d7-2118404a8422",
+        "chatSessionId": "sess_b2ab236c-a261-43a5-b7fb-a027069cb61d",
+        "timestamp": 1798446157243
+      },
+      {
+        "executionId": "5a49a44f-1dde-4ffe-96d7-2118404a8422",
+        "chatSessionId": "sess_b2ab236c-a261-43a5-b7fb-a027069cb61d",
+        "timestamp": 1798447119530
+      }
+    ],
+    "3.2 Implement Project creation, loading, command, undo, redo, and explicit-save APIs with transactional SQLite repositories and outbox-backed WebSocket events.": [
+      {
+        "executionId": "4a8d02e7-e041-42e2-b521-bd1940168d33",
+        "chatSessionId": "sess_b2ab236c-a261-43a5-b7fb-a027069cb61d",
+        "timestamp": 1798444263073
+      },
+      {
+        "executionId": "5a49a44f-1dde-4ffe-96d7-2118404a8422",
+        "chatSessionId": "sess_b2ab236c-a261-43a5-b7fb-a027069cb61d",
+        "timestamp": 1798447139645
+      },
+      {
+        "executionId": "5a49a44f-1dde-4ffe-96d7-2118404a8422",
+        "chatSessionId": "sess_b2ab236c-a261-43a5-b7fb-a027069cb61d",
+        "timestamp": 1798448504585
+      }
+    ],
+    "3.3 Build the React application shell, Project browser, central client store, service client, reconnecting event client, loading and error states, and core command registry.": [
+      {
+        "executionId": "4a8d02e7-e041-42e2-b521-bd1940168d33",
+        "chatSessionId": "sess_b2ab236c-a261-43a5-b7fb-a027069cb61d",
+        "timestamp": 1798444263217
+      },
+      {
+        "executionId": "5a49a44f-1dde-4ffe-96d7-2118404a8422",
+        "chatSessionId": "sess_b2ab236c-a261-43a5-b7fb-a027069cb61d",
+        "timestamp": 1798446163909
+      },
+      {
+        "executionId": "5a49a44f-1dde-4ffe-96d7-2118404a8422",
+        "chatSessionId": "sess_b2ab236c-a261-43a5-b7fb-a027069cb61d",
+        "timestamp": 1798447120101
+      }
+    ],
+    "3.4 Checkpoint: run workspace linting, type checks, migrations, unit tests, Timeline property tests, and a create-edit-save-reopen service integration test.": [
+      {
+        "executionId": "4a8d02e7-e041-42e2-b521-bd1940168d33",
+        "chatSessionId": "sess_b2ab236c-a261-43a5-b7fb-a027069cb61d",
+        "timestamp": 1798444263375
+      },
+      {
+        "executionId": "5a49a44f-1dde-4ffe-96d7-2118404a8422",
+        "chatSessionId": "sess_b2ab236c-a261-43a5-b7fb-a027069cb61d",
+        "timestamp": 1798448521328
+      },
+      {
+        "executionId": "5a49a44f-1dde-4ffe-96d7-2118404a8422",
+        "chatSessionId": "sess_b2ab236c-a261-43a5-b7fb-a027069cb61d",
+        "timestamp": 1798449183905
+      }
+    ],
+    "4.1 Implement Source Asset import, fingerprinting, FFprobe inspection, supported-format validation, immutable source registration, and actionable rejection diagnostics.": [
+      {
+        "executionId": "4a8d02e7-e041-42e2-b521-bd1940168d33",
+        "chatSessionId": "sess_b2ab236c-a261-43a5-b7fb-a027069cb61d",
+        "timestamp": 1798444263511
+      },
+      {
+        "executionId": "5a49a44f-1dde-4ffe-96d7-2118404a8422",
+        "chatSessionId": "sess_b2ab236c-a261-43a5-b7fb-a027069cb61d",
+        "timestamp": 1798450412718
+      },
+      {
+        "executionId": "5a49a44f-1dde-4ffe-96d7-2118404a8422",
+        "chatSessionId": "sess_b2ab236c-a261-43a5-b7fb-a027069cb61d",
+        "timestamp": 1798452004620
+      }
+    ],
+    "4.2 Implement the persistent media job queue and isolated worker process for proxies, thumbnails, waveforms, audio extraction, progress, cancellation, and retry.": [
+      {
+        "executionId": "4a8d02e7-e041-42e2-b521-bd1940168d33",
+        "chatSessionId": "sess_b2ab236c-a261-43a5-b7fb-a027069cb61d",
+        "timestamp": 1798444263657
+      },
+      {
+        "executionId": "5a49a44f-1dde-4ffe-96d7-2118404a8422",
+        "chatSessionId": "sess_b2ab236c-a261-43a5-b7fb-a027069cb61d",
+        "timestamp": 1798452029639
+      }
+    ],
+    "4.3 Implement secure FFmpeg and FFprobe process adapters that use argument arrays, minimal environments, bounded paths, cancellation, and redacted diagnostics.": [
+      {
+        "executionId": "4a8d02e7-e041-42e2-b521-bd1940168d33",
+        "chatSessionId": "sess_b2ab236c-a261-43a5-b7fb-a027069cb61d",
+        "timestamp": 1798444263848
+      },
+      {
+        "executionId": "5a49a44f-1dde-4ffe-96d7-2118404a8422",
+        "chatSessionId": "sess_b2ab236c-a261-43a5-b7fb-a027069cb61d",
+        "timestamp": 1798449204624
+      },
+      {
+        "executionId": "5a49a44f-1dde-4ffe-96d7-2118404a8422",
+        "chatSessionId": "sess_b2ab236c-a261-43a5-b7fb-a027069cb61d",
+        "timestamp": 1798450389813
+      }
+    ],
+    "4.4 Add integration tests for supported, unsupported, corrupt, and missing media; source-byte preservation; proxy fallback; worker failure; and path-boundary rejection.": [
+      {
+        "executionId": "4a8d02e7-e041-42e2-b521-bd1940168d33",
+        "chatSessionId": "sess_b2ab236c-a261-43a5-b7fb-a027069cb61d",
+        "timestamp": 1798444263992
+      }
+    ],
+    "5.1 Build the media bin and multitrack Timeline UI with add, select, drag, trim, split, move, duplicate, delete, zoom, scroll, snapping, and playhead controls.": [
+      {
+        "executionId": "4a8d02e7-e041-42e2-b521-bd1940168d33",
+        "chatSessionId": "sess_b2ab236c-a261-43a5-b7fb-a027069cb61d",
+        "timestamp": 1798444264137
+      }
+    ],
+    "5.2 Implement the Preview Engine with WebCodecs capability detection, browser-media fallback, worker-based decode scheduling, ordered canvas composition, audio-clock synchronization, and Caption rendering.": [
+      {
+        "executionId": "4a8d02e7-e041-42e2-b521-bd1940168d33",
+        "chatSessionId": "sess_b2ab236c-a261-43a5-b7fb-a027069cb61d",
+        "timestamp": 1798444264286
+      }
+    ],
+    "5.3 Connect optimistic reversible commands, authoritative revision reconciliation, undo and redo controls, keyboard commands, and visible unavailable-asset markers.": [
+      {
+        "executionId": "4a8d02e7-e041-42e2-b521-bd1940168d33",
+        "chatSessionId": "sess_b2ab236c-a261-43a5-b7fb-a027069cb61d",
+        "timestamp": 1798444264452
+      }
+    ],
+    "5.4 Add Preview integration tests for playhead start, Track ordering, audio/video/Caption timing tolerance, invalidation, quality fallback, dropped-frame reporting, and missing assets.": [
+      {
+        "executionId": "4a8d02e7-e041-42e2-b521-bd1940168d33",
+        "chatSessionId": "sess_b2ab236c-a261-43a5-b7fb-a027069cb61d",
+        "timestamp": 1798444264597
+      }
+    ],
+    "6.1 Implement transcription provider interfaces, minimum-context consent records, audio extraction requests, normalized word timing, partial-result storage, and failed-range diagnostics.": [
+      {
+        "executionId": "4a8d02e7-e041-42e2-b521-bd1940168d33",
+        "chatSessionId": "sess_b2ab236c-a261-43a5-b7fb-a027069cb61d",
+        "timestamp": 1798444264745
+      }
+    ],
+    "6.2 Build the Transcript panel with synchronized selection, playhead navigation, range-removal proposals, approval, ripple removal, and gap closure.": [
+      {
+        "executionId": "4a8d02e7-e041-42e2-b521-bd1940168d33",
+        "chatSessionId": "sess_b2ab236c-a261-43a5-b7fb-a027069cb61d",
+        "timestamp": 1798444264894
+      }
+    ],
+    "6.3 Implement Caption generation, grouping rules, Caption Tracks, independent text and timing edits, style controls, Preview invalidation, and Transcript preservation.": [
+      {
+        "executionId": "4a8d02e7-e041-42e2-b521-bd1940168d33",
+        "chatSessionId": "sess_b2ab236c-a261-43a5-b7fb-a027069cb61d",
+        "timestamp": 1798444265042
+      }
+    ],
+    "6.4 Write and run the PBT for Design Property 3, Transcript Range Mapping and Ripple Removal.": [
+      {
+        "executionId": "4a8d02e7-e041-42e2-b521-bd1940168d33",
+        "chatSessionId": "sess_b2ab236c-a261-43a5-b7fb-a027069cb61d",
+        "timestamp": 1798444265197
+      }
+    ],
+    "6.5 Write and run the PBT for Design Property 4, Caption Timing Is Contained by Transcript Timing.": [
+      {
+        "executionId": "4a8d02e7-e041-42e2-b521-bd1940168d33",
+        "chatSessionId": "sess_b2ab236c-a261-43a5-b7fb-a027069cb61d",
+        "timestamp": 1798444265353
+      }
+    ],
+    "7.1 Implement provider-neutral AI interfaces, first-transfer disclosure, context minimization, structured Edit Plan parsing, schema validation, semantic validation, and unsupported-request errors.": [
+      {
+        "executionId": "4a8d02e7-e041-42e2-b521-bd1940168d33",
+        "chatSessionId": "sess_b2ab236c-a261-43a5-b7fb-a027069cb61d",
+        "timestamp": 1798444265505
+      }
+    ],
+    "7.2 Implement Education Edit proposal builders for silence and filler removal, jump cuts, chapter markers, title cards, Caption styling, emphasis overlays, and B-roll search suggestions.": [
+      {
+        "executionId": "4a8d02e7-e041-42e2-b521-bd1940168d33",
+        "chatSessionId": "sess_b2ab236c-a261-43a5-b7fb-a027069cb61d",
+        "timestamp": 1798444265689
+      }
+    ],
+    "7.3 Build the Edit Plan drawer with affected ranges, reasons, per-item approve and reject actions, stale-revision handling, status feedback, and application through the normal command pipeline.": [
+      {
+        "executionId": "4a8d02e7-e041-42e2-b521-bd1940168d33",
+        "chatSessionId": "sess_b2ab236c-a261-43a5-b7fb-a027069cb61d",
+        "timestamp": 1798444265937
+      }
+    ],
+    "7.4 Write and run the PBT for Design Property 5, AI Decisions Apply Exactly the Approved Subset.": [
+      {
+        "executionId": "4a8d02e7-e041-42e2-b521-bd1940168d33",
+        "chatSessionId": "sess_b2ab236c-a261-43a5-b7fb-a027069cb61d",
+        "timestamp": 1798444266155
+      }
+    ],
+    "7.5 Write and run the PBT for Design Property 6, AI Mutations Are Plan-Gated and Explainable.": [
+      {
+        "executionId": "4a8d02e7-e041-42e2-b521-bd1940168d33",
+        "chatSessionId": "sess_b2ab236c-a261-43a5-b7fb-a027069cb61d",
+        "timestamp": 1798444266315
+      }
+    ],
+    "8.1 Implement the MCP Server Registry with local stdio and remote HTTPS transports, project-scoped consent, operating-system secret references, connection lifecycle, and tool discovery.": [
+      {
+        "executionId": "4a8d02e7-e041-42e2-b521-bd1940168d33",
+        "chatSessionId": "sess_b2ab236c-a261-43a5-b7fb-a027069cb61d",
+        "timestamp": 1798444266433
+      }
+    ],
+    "8.2 Build MCP Server settings and activity UI for consent, discovered tool names and purposes, enablement, revocation, proposed inputs, risk, decisions, and current status.": [
+      {
+        "executionId": "4a8d02e7-e041-42e2-b521-bd1940168d33",
+        "chatSessionId": "sess_b2ab236c-a261-43a5-b7fb-a027069cb61d",
+        "timestamp": 1798444266559
+      }
+    ],
+    "8.3 Implement Tool Call risk classification, state transitions, Sensitive Tool Call Approval Gates, exact-input execution, timeout handling, cancellation, revocation, dependency blocking, and recursive redaction.": [
+      {
+        "executionId": "4a8d02e7-e041-42e2-b521-bd1940168d33",
+        "chatSessionId": "sess_b2ab236c-a261-43a5-b7fb-a027069cb61d",
+        "timestamp": 1798444266706
+      }
+    ],
+    "8.4 Write and run the PBT for Design Property 7, MCP Invocation Matches Authorization.": [
+      {
+        "executionId": "4a8d02e7-e041-42e2-b521-bd1940168d33",
+        "chatSessionId": "sess_b2ab236c-a261-43a5-b7fb-a027069cb61d",
+        "timestamp": 1798444266850
+      }
+    ],
+    "8.5 Write and run the PBT for Design Property 8, MCP Failure Is Atomic.": [
+      {
+        "executionId": "4a8d02e7-e041-42e2-b521-bd1940168d33",
+        "chatSessionId": "sess_b2ab236c-a261-43a5-b7fb-a027069cb61d",
+        "timestamp": 1798444267002
+      }
+    ],
+    "8.6 Write and run the PBT for Design Property 9, Credentials Never Enter Disclosable Records.": [
+      {
+        "executionId": "4a8d02e7-e041-42e2-b521-bd1940168d33",
+        "chatSessionId": "sess_b2ab236c-a261-43a5-b7fb-a027069cb61d",
+        "timestamp": 1798444267157
+      }
+    ],
+    "8.7 Write and run the PBT for Design Property 11, External Transfer Requires Current Authorization.": [
+      {
+        "executionId": "4a8d02e7-e041-42e2-b521-bd1940168d33",
+        "chatSessionId": "sess_b2ab236c-a261-43a5-b7fb-a027069cb61d",
+        "timestamp": 1798444267310
+      }
+    ],
+    "8.8 Checkpoint: run AI and MCP unit, property, integration, redaction, timeout, denial, revocation, and stale-plan tests with fake providers and fake MCP Servers.": [
+      {
+        "executionId": "4a8d02e7-e041-42e2-b521-bd1940168d33",
+        "chatSessionId": "sess_b2ab236c-a261-43a5-b7fb-a027069cb61d",
+        "timestamp": 1798444267541
+      }
+    ],
+    "9.1 Implement editable 16:9 and 9:16 Timeline variants, aspect-ratio canvas changes, structural sharing, and horizontal and vertical Layout Templates.": [
+      {
+        "executionId": "4a8d02e7-e041-42e2-b521-bd1940168d33",
+        "chatSessionId": "sess_b2ab236c-a261-43a5-b7fb-a027069cb61d",
+        "timestamp": 1798444267701
+      }
+    ],
+    "9.2 Add YouTube and TikTok Safe Zone overlays, subject designation, automatic-reframing integration, and flagged Timeline ranges when subject tracking fails.": [
+      {
+        "executionId": "4a8d02e7-e041-42e2-b521-bd1940168d33",
+        "chatSessionId": "sess_b2ab236c-a261-43a5-b7fb-a027069cb61d",
+        "timestamp": 1798444267871
+      }
+    ],
+    "9.3 Write and run the PBT for Design Property 10, Aspect-Ratio Conversion Preserves Timing and Origin.": [
+      {
+        "executionId": "4a8d02e7-e041-42e2-b521-bd1940168d33",
+        "chatSessionId": "sess_b2ab236c-a261-43a5-b7fb-a027069cb61d",
+        "timestamp": 1798444268049
+      }
+    ],
+    "10.1 Implement normalized render-graph compilation for source ranges, trims, transforms, overlays, Captions, audio mixing, and encoding with cycle, asset, dimension, and path validation.": [
+      {
+        "executionId": "4a8d02e7-e041-42e2-b521-bd1940168d33",
+        "chatSessionId": "sess_b2ab236c-a261-43a5-b7fb-a027069cb61d",
+        "timestamp": 1798444268220
+      }
+    ],
+    "10.2 Implement the isolated Render Worker, persistent Render Job queue, pinned Project revisions, progress events, cancellation escalation, temporary-output cleanup, and output probing.": [
+      {
+        "executionId": "4a8d02e7-e041-42e2-b521-bd1940168d33",
+        "chatSessionId": "sess_b2ab236c-a261-43a5-b7fb-a027069cb61d",
+        "timestamp": 1798444268383
+      }
+    ],
+    "10.3 Build the export panel and YouTube and TikTok MP4 presets with displayed dimensions, Aspect Ratio, frame rate, format, destination, progress, completion, and actionable failure states.": [
+      {
+        "executionId": "4a8d02e7-e041-42e2-b521-bd1940168d33",
+        "chatSessionId": "sess_b2ab236c-a261-43a5-b7fb-a027069cb61d",
+        "timestamp": 1798444268534
+      }
+    ],
+    "10.4 Add golden-frame, synchronization, cancellation-race, worker-crash, disk-full, missing-asset, and output-probe tests for both platform presets.": [
+      {
+        "executionId": "4a8d02e7-e041-42e2-b521-bd1940168d33",
+        "chatSessionId": "sess_b2ab236c-a261-43a5-b7fb-a027069cb61d",
+        "timestamp": 1798444268690
+      }
+    ],
+    "11.1 Implement explicit save and inactivity-based Autosave Snapshots with checksums, schema versions, atomic writes, retention, and visible save status.": [
+      {
+        "executionId": "4a8d02e7-e041-42e2-b521-bd1940168d33",
+        "chatSessionId": "sess_b2ab236c-a261-43a5-b7fb-a027069cb61d",
+        "timestamp": 1798444268860
+      },
+      {
+        "executionId": "5a49a44f-1dde-4ffe-96d7-2118404a8422",
+        "chatSessionId": "sess_b2ab236c-a261-43a5-b7fb-a027069cb61d",
+        "timestamp": 1798449216106
+      },
+      {
+        "executionId": "5a49a44f-1dde-4ffe-96d7-2118404a8422",
+        "chatSessionId": "sess_b2ab236c-a261-43a5-b7fb-a027069cb61d",
+        "timestamp": 1798450390753
+      }
+    ],
+    "11.2 Implement clean-shutdown markers, unexpected-session detection, newest-valid-snapshot selection, corrupt-snapshot fallback, command replay, and recovery messaging.": [
+      {
+        "executionId": "4a8d02e7-e041-42e2-b521-bd1940168d33",
+        "chatSessionId": "sess_b2ab236c-a261-43a5-b7fb-a027069cb61d",
+        "timestamp": 1798444269022
+      },
+      {
+        "executionId": "5a49a44f-1dde-4ffe-96d7-2118404a8422",
+        "chatSessionId": "sess_b2ab236c-a261-43a5-b7fb-a027069cb61d",
+        "timestamp": 1798450427758
+      },
+      {
+        "executionId": "5a49a44f-1dde-4ffe-96d7-2118404a8422",
+        "chatSessionId": "sess_b2ab236c-a261-43a5-b7fb-a027069cb61d",
+        "timestamp": 1798452005067
+      }
+    ],
+    "11.3 Add fake-clock, interrupted-write, corrupt-snapshot, interrupted-migration, command-replay, and explicit-save integration tests.": [
+      {
+        "executionId": "4a8d02e7-e041-42e2-b521-bd1940168d33",
+        "chatSessionId": "sess_b2ab236c-a261-43a5-b7fb-a027069cb61d",
+        "timestamp": 1798444269190
+      },
+      {
+        "executionId": "5a49a44f-1dde-4ffe-96d7-2118404a8422",
+        "chatSessionId": "sess_b2ab236c-a261-43a5-b7fb-a027069cb61d",
+        "timestamp": 1798452044752
+      }
+    ],
+    "12.1 Add visible and assistive status mappings for AI plans, Tool Calls, media jobs, autosave, and Render Jobs; add semantic labels, focus management, and keyboard access for every core workflow.": [
+      {
+        "executionId": "4a8d02e7-e041-42e2-b521-bd1940168d33",
+        "chatSessionId": "sess_b2ab236c-a261-43a5-b7fb-a027069cb61d",
+        "timestamp": 1798444269351
+      }
+    ],
+    "12.2 Write and run the PBT for Design Property 12, Operation Status Mapping Is Total.": [
+      {
+        "executionId": "4a8d02e7-e041-42e2-b521-bd1940168d33",
+        "chatSessionId": "sess_b2ab236c-a261-43a5-b7fb-a027069cb61d",
+        "timestamp": 1798444269517
+      }
+    ],
+    "12.3 Add automated accessibility scans and keyboard-only browser tests for Timeline, Preview, Transcript, Caption, approval, save, recovery, and export workflows.": [
+      {
+        "executionId": "4a8d02e7-e041-42e2-b521-bd1940168d33",
+        "chatSessionId": "sess_b2ab236c-a261-43a5-b7fb-a027069cb61d",
+        "timestamp": 1798444269835
+      }
+    ],
+    "13.1 Implement the end-to-end fixture workflow covering import, proxy creation, Timeline edits, transcription, Caption edits, selective AI approval, an approved MCP lookup, variant creation, save and reopen, and both exports.": [
+      {
+        "executionId": "4a8d02e7-e041-42e2-b521-bd1940168d33",
+        "chatSessionId": "sess_b2ab236c-a261-43a5-b7fb-a027069cb61d",
+        "timestamp": 1798444270079
+      }
+    ],
+    "13.2 Add security regression tests for loopback binding, session and origin checks, path traversal, shell-character filenames, malicious AI output, malicious MCP metadata and results, secret reflection, denied transfer, and post-revocation calls.": [
+      {
+        "executionId": "4a8d02e7-e041-42e2-b521-bd1940168d33",
+        "chatSessionId": "sess_b2ab236c-a261-43a5-b7fb-a027069cb61d",
+        "timestamp": 1798444270293
+      }
+    ],
+    "13.3 Final checkpoint: run formatting, linting, type checks, migrations from a clean database, all unit and property tests, worker and browser integration tests, accessibility checks, and YouTube and TikTok smoke renders; record any platform-specific limitations.": [
+      {
+        "executionId": "4a8d02e7-e041-42e2-b521-bd1940168d33",
+        "chatSessionId": "sess_b2ab236c-a261-43a5-b7fb-a027069cb61d",
+        "timestamp": 1798444270451
+      }
+    ]
+  }
+}

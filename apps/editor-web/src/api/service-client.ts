@@ -1,0 +1,296 @@
+import {
+  ApplyCommandRequestV1Schema,
+  CONTRACT_SCHEMA_VERSION,
+  CreateProjectRequestV1Schema,
+  HistoryRequestV1Schema,
+  ImportAssetsRequestV1Schema,
+  ImportAssetsResponseV1Schema,
+  RecoveryDecisionRequestV1Schema,
+  SaveProjectRequestV1Schema,
+  type CommandEnvelopeV1,
+  type ImportAssetsResponseV1,
+  type ProjectSnapshotV1,
+} from "@opencut/contracts";
+import type { z } from "zod";
+
+import { CLIENT_ERROR_CODES, clientError, parseErrorBody, ServiceError } from "./errors.js";
+import {
+  ProjectListResponseSchema,
+  ProjectSnapshotResponseSchema,
+  RecoveryDecisionResponseSchema,
+  RecoveryStateResponseSchema,
+  SaveProjectResponseSchema,
+  type ProjectSummary,
+  type RecoveryDecisionResponse,
+  type RecoveryStateResponse,
+  type SaveProjectResponse,
+} from "./responses.js";
+
+/** WebSocket subprotocol announcing the event contract version. */
+export const EVENTS_PROTOCOL = "opencut.events.v1";
+/**
+ * Browsers cannot set headers on WebSocket handshakes, so the session token travels as a
+ * second subprotocol instead of a query string, which would leak into logs and history.
+ */
+export const SESSION_PROTOCOL_PREFIX = "opencut.session.";
+
+export interface ServiceClientOptions {
+  /** Absolute loopback origin of the local service, e.g. `http://127.0.0.1:4310`. */
+  baseUrl: string;
+  /** Per-launch session token issued by the local service. */
+  sessionToken: string;
+  fetch?: typeof globalThis.fetch;
+  createId?: () => string;
+  timeoutMs?: number;
+}
+
+export interface CreateProjectInput {
+  name: string;
+  autosaveInactivityMs: number;
+}
+
+export interface HistoryInput {
+  expectedRevision: number;
+  idempotencyKey: string;
+}
+
+export interface ImportAssetsInput {
+  /** Absolute local paths or file: URIs. */
+  sourceUris: string[];
+  idempotencyKey: string;
+}
+
+export interface EventsEndpoint {
+  url: string;
+  protocols: string[];
+}
+
+export interface ServiceClient {
+  listProjects(): Promise<ProjectSummary[]>;
+  createProject(input: CreateProjectInput): Promise<ProjectSnapshotV1>;
+  loadProject(projectId: string): Promise<ProjectSnapshotV1>;
+  /** Per-file results; rejected files do not fail the request. */
+  importAssets(projectId: string, input: ImportAssetsInput): Promise<ImportAssetsResponseV1>;
+  applyCommand(projectId: string, envelope: CommandEnvelopeV1): Promise<ProjectSnapshotV1>;
+  undo(projectId: string, input: HistoryInput): Promise<ProjectSnapshotV1>;
+  redo(projectId: string, input: HistoryInput): Promise<ProjectSnapshotV1>;
+  save(projectId: string, input: HistoryInput): Promise<SaveProjectResponse>;
+  /** Crash-recovery offers of the current service launch. */
+  getRecovery(): Promise<RecoveryStateResponse>;
+  decideRecovery(
+    projectId: string,
+    input: RecoveryDecisionInput,
+  ): Promise<RecoveryDecisionResponse>;
+  eventsEndpoint(projectId: string): EventsEndpoint;
+}
+
+export interface RecoveryDecisionInput {
+  decision: "accept" | "dismiss";
+  idempotencyKey: string;
+}
+
+const DEFAULT_TIMEOUT_MS = 15_000;
+
+function defaultCreateId(): string {
+  return globalThis.crypto.randomUUID();
+}
+
+function validateRequest<S extends z.ZodTypeAny>(schema: S, body: unknown): z.infer<S> {
+  const parsed = schema.safeParse(body);
+  if (!parsed.success) {
+    throw clientError(
+      CLIENT_ERROR_CODES.invalidRequest,
+      "The request could not be sent because it is not valid.",
+      parsed.error.issues.map((issue) => `${issue.path.join(".") || "(root)"}: ${issue.message}`),
+    );
+  }
+  return parsed.data as z.infer<S>;
+}
+
+export function createServiceClient(options: ServiceClientOptions): ServiceClient {
+  const baseUrl = new URL(options.baseUrl);
+  const fetchImpl = options.fetch ?? globalThis.fetch.bind(globalThis);
+  const createId = options.createId ?? defaultCreateId;
+  const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
+
+  function projectPath(projectId: string, suffix = ""): string {
+    return `/api/projects/${encodeURIComponent(projectId)}${suffix}`;
+  }
+
+  async function request<S extends z.ZodTypeAny>(
+    method: "GET" | "POST",
+    path: string,
+    responseSchema: S,
+    body?: unknown,
+    idempotencyKey?: string,
+  ): Promise<z.infer<S>> {
+    const headers: Record<string, string> = {
+      Accept: "application/json",
+      Authorization: `Bearer ${options.sessionToken}`,
+    };
+    if (body !== undefined) headers["Content-Type"] = "application/json";
+    if (method !== "GET") headers["Idempotency-Key"] = idempotencyKey ?? createId();
+
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    let response: Response;
+    try {
+      response = await fetchImpl(new URL(path, baseUrl).toString(), {
+        method,
+        headers,
+        body: body === undefined ? null : JSON.stringify(body),
+        credentials: "omit",
+        cache: "no-store",
+        signal: controller.signal,
+      });
+    } catch (error) {
+      if (controller.signal.aborted) {
+        throw clientError(
+          CLIENT_ERROR_CODES.requestTimeout,
+          `The local service did not respond within ${Math.round(timeoutMs / 1000)} seconds.`,
+        );
+      }
+      if (error instanceof ServiceError) throw error;
+      throw clientError(
+        CLIENT_ERROR_CODES.networkUnavailable,
+        "The local service could not be reached. Check that OpenCut is still running.",
+      );
+    } finally {
+      clearTimeout(timer);
+    }
+
+    let payload: unknown = null;
+    const text = await response.text();
+    if (text.length > 0) {
+      try {
+        payload = JSON.parse(text) as unknown;
+      } catch {
+        payload = null;
+      }
+    }
+
+    if (!response.ok) throw parseErrorBody(payload, response.status);
+
+    const parsed = responseSchema.safeParse(payload);
+    if (!parsed.success) {
+      throw clientError(
+        CLIENT_ERROR_CODES.invalidResponse,
+        "The local service sent a response this editor version does not understand.",
+      );
+    }
+    return parsed.data as z.infer<S>;
+  }
+
+  async function history(
+    projectId: string,
+    action: "undo" | "redo",
+    input: HistoryInput,
+  ): Promise<ProjectSnapshotV1> {
+    const body = validateRequest(HistoryRequestV1Schema, {
+      schemaVersion: CONTRACT_SCHEMA_VERSION,
+      ...input,
+    });
+    const result = await request(
+      "POST",
+      projectPath(projectId, `/history/${action}`),
+      ProjectSnapshotResponseSchema,
+      body,
+      input.idempotencyKey,
+    );
+    return result.snapshot;
+  }
+
+  return {
+    async listProjects() {
+      const result = await request("GET", "/api/projects", ProjectListResponseSchema);
+      return result.projects;
+    },
+
+    async createProject(input) {
+      const body = validateRequest(CreateProjectRequestV1Schema, {
+        schemaVersion: CONTRACT_SCHEMA_VERSION,
+        ...input,
+      });
+      const result = await request("POST", "/api/projects", ProjectSnapshotResponseSchema, body);
+      return result.snapshot;
+    },
+
+    async loadProject(projectId) {
+      const result = await request("GET", projectPath(projectId), ProjectSnapshotResponseSchema);
+      return result.snapshot;
+    },
+
+    async importAssets(projectId, input) {
+      const body = validateRequest(ImportAssetsRequestV1Schema, {
+        schemaVersion: CONTRACT_SCHEMA_VERSION,
+        ...input,
+      });
+      return request(
+        "POST",
+        projectPath(projectId, "/assets"),
+        ImportAssetsResponseV1Schema,
+        body,
+        input.idempotencyKey,
+      );
+    },
+
+    async applyCommand(projectId, envelope) {
+      const body = validateRequest(ApplyCommandRequestV1Schema, {
+        schemaVersion: CONTRACT_SCHEMA_VERSION,
+        envelope,
+      });
+      const result = await request(
+        "POST",
+        projectPath(projectId, "/commands"),
+        ProjectSnapshotResponseSchema,
+        body,
+        envelope.idempotencyKey,
+      );
+      return result.snapshot;
+    },
+
+    undo: (projectId, input) => history(projectId, "undo", input),
+    redo: (projectId, input) => history(projectId, "redo", input),
+
+    async save(projectId, input) {
+      const body = validateRequest(SaveProjectRequestV1Schema, {
+        schemaVersion: CONTRACT_SCHEMA_VERSION,
+        ...input,
+      });
+      return request(
+        "POST",
+        projectPath(projectId, "/save"),
+        SaveProjectResponseSchema,
+        body,
+        input.idempotencyKey,
+      );
+    },
+
+    getRecovery() {
+      return request("GET", "/api/recovery", RecoveryStateResponseSchema);
+    },
+
+    decideRecovery(projectId, input) {
+      const body = validateRequest(RecoveryDecisionRequestV1Schema, {
+        schemaVersion: CONTRACT_SCHEMA_VERSION,
+        ...input,
+      });
+      return request(
+        "POST",
+        `/api/recovery/${encodeURIComponent(projectId)}/decision`,
+        RecoveryDecisionResponseSchema,
+        body,
+        input.idempotencyKey,
+      );
+    },
+
+    eventsEndpoint(projectId) {
+      const url = new URL(projectPath(projectId, "/events"), baseUrl);
+      url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
+      return {
+        url: url.toString(),
+        protocols: [EVENTS_PROTOCOL, `${SESSION_PROTOCOL_PREFIX}${options.sessionToken}`],
+      };
+    },
+  };
+}

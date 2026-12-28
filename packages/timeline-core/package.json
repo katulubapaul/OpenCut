@@ -1,0 +1,21 @@
+{
+  "name": "@opencut/timeline-core",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "tsc --project tsconfig.build.json"
+  },
+  "dependencies": {
+    "@opencut/contracts": "0.0.0"
+  },
+  "devDependencies": {
+    "@opencut/test-fixtures": "0.0.0",
+    "fast-check": "^4.0.0",
+    "vitest": "^4.0.0"
+  },
+  "exports": {
+    ".": "./dist/index.js"
+  },
+  "types": "./dist/index.d.ts"
+}

@@ -1,0 +1,34 @@
+{
+  "name": "@opencut/editor-web",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "prebuild": "npm run build --workspace=@opencut/contracts",
+    "build": "tsc --project tsconfig.build.json",
+    "dev": "vite",
+    "test": "vitest run --root ../.. apps/editor-web/src",
+    "pretest": "npm run build --workspace=@opencut/test-fixtures",
+    "pretypecheck": "npm run build --workspace=@opencut/test-fixtures",
+    "typecheck": "tsc --project tsconfig.json --noEmit",
+    "lint": "eslint src --max-warnings 0"
+  },
+  "exports": {
+    ".": "./dist/index.js"
+  },
+  "types": "./dist/index.d.ts",
+  "dependencies": {
+    "@opencut/contracts": "0.0.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "zod": "^3.25.76"
+  },
+  "devDependencies": {
+    "@opencut/test-fixtures": "0.0.0",
+    "@testing-library/dom": "^10.4.2",
+    "@testing-library/react": "^16.3.3",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "jsdom": "^26.1.0"
+  }
+}

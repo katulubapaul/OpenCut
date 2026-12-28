@@ -1,0 +1,147 @@
+import { z } from "zod";
+
+import {
+  IdSchema,
+  IsoDateTimeSchema,
+  ProjectRevisionSchema,
+  TimeRangeSchema,
+  TimeUsSchema,
+} from "./common.js";
+import {
+  AspectRatioSchema,
+  CaptionStyleSchema,
+  ClipV1Schema,
+  VisualTransformSchema,
+} from "./timeline.js";
+
+const commandTargetSchema = {
+  variantId: IdSchema,
+};
+
+export const EditCommandV1Schema = z.discriminatedUnion("type", [
+  z
+    .object({
+      type: z.literal("add_clip"),
+      ...commandTargetSchema,
+      trackId: IdSchema,
+      clip: ClipV1Schema,
+    })
+    .strict(),
+  z
+    .object({
+      type: z.literal("trim_clip"),
+      ...commandTargetSchema,
+      trackId: IdSchema,
+      clipId: IdSchema,
+      timelineStartUs: TimeUsSchema,
+      timelineDurationUs: z.number().int().positive().safe(),
+      sourceStartUs: TimeUsSchema,
+      sourceDurationUs: z.number().int().positive().safe(),
+    })
+    .strict(),
+  z
+    .object({
+      type: z.literal("split_clip"),
+      ...commandTargetSchema,
+      trackId: IdSchema,
+      clipId: IdSchema,
+      splitAtUs: TimeUsSchema,
+      rightClipId: IdSchema,
+    })
+    .strict(),
+  z
+    .object({
+      type: z.literal("move_clip"),
+      ...commandTargetSchema,
+      sourceTrackId: IdSchema,
+      targetTrackId: IdSchema,
+      clipId: IdSchema,
+      timelineStartUs: TimeUsSchema,
+    })
+    .strict(),
+  z
+    .object({
+      type: z.literal("duplicate_clip"),
+      ...commandTargetSchema,
+      sourceTrackId: IdSchema,
+      targetTrackId: IdSchema,
+      clipId: IdSchema,
+      duplicateClipId: IdSchema,
+      timelineStartUs: TimeUsSchema,
+    })
+    .strict(),
+  z
+    .object({
+      type: z.literal("delete_clip"),
+      ...commandTargetSchema,
+      trackId: IdSchema,
+      clipId: IdSchema,
+    })
+    .strict(),
+  z
+    .object({
+      type: z.literal("remove_timeline_range"),
+      ...commandTargetSchema,
+      range: TimeRangeSchema,
+    })
+    .strict(),
+  z
+    .object({
+      type: z.literal("update_caption"),
+      ...commandTargetSchema,
+      trackId: IdSchema,
+      clipId: IdSchema,
+      text: z.string(),
+      range: TimeRangeSchema,
+      style: CaptionStyleSchema,
+    })
+    .strict(),
+  z
+    .object({
+      type: z.literal("set_aspect_ratio"),
+      ...commandTargetSchema,
+      aspectRatio: AspectRatioSchema,
+    })
+    .strict(),
+  z
+    .object({
+      type: z.literal("apply_layout_template"),
+      ...commandTargetSchema,
+      templateId: IdSchema,
+      clipIds: z.array(IdSchema),
+      transforms: z.record(IdSchema, VisualTransformSchema),
+    })
+    .strict(),
+  z
+    .object({
+      type: z.literal("create_variant"),
+      sourceVariantId: IdSchema,
+      variantId: IdSchema,
+      aspectRatio: AspectRatioSchema,
+      name: z.string().min(1),
+    })
+    .strict(),
+]);
+
+export const CommandEnvelopeV1Schema = z
+  .object({
+    id: IdSchema,
+    idempotencyKey: z.string().min(1).max(512),
+    expectedRevision: ProjectRevisionSchema,
+    actor: z.enum(["creator", "ai"]),
+    command: EditCommandV1Schema,
+  })
+  .strict();
+
+export const HistoryEntryV1Schema = z
+  .object({
+    id: IdSchema,
+    revision: ProjectRevisionSchema,
+    appliedAt: IsoDateTimeSchema,
+    envelope: CommandEnvelopeV1Schema,
+  })
+  .strict();
+
+export type EditCommandV1 = z.infer<typeof EditCommandV1Schema>;
+export type CommandEnvelopeV1 = z.infer<typeof CommandEnvelopeV1Schema>;
+export type HistoryEntryV1 = z.infer<typeof HistoryEntryV1Schema>;

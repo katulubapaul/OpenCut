@@ -1,0 +1,50 @@
+import type { CommandRegistry } from "../commands/command-registry.js";
+import type { CommandContext } from "../commands/core-commands.js";
+import type { EditorStore } from "../store/editor-store.js";
+import { EditorProvider, useEditorState } from "./editor-context.js";
+import { EditorShell } from "./EditorShell.js";
+import { ErrorBanner } from "./ErrorBanner.js";
+import { ProjectBrowser } from "./ProjectBrowser.js";
+import { useKeyboardShortcuts } from "./use-keyboard-shortcuts.js";
+
+export interface AppProps {
+  store: EditorStore;
+  registry: CommandRegistry<CommandContext>;
+  isApple: boolean;
+  keyboardTarget: Pick<Window, "addEventListener" | "removeEventListener">;
+}
+
+function AppShell({ keyboardTarget }: Pick<AppProps, "keyboardTarget">) {
+  useKeyboardShortcuts(keyboardTarget);
+  const projectReady = useEditorState((state) => state.project.status === "ready");
+
+  return (
+    <div className="app-shell">
+      <header className="app-header">
+        <h1>OpenCut</h1>
+      </header>
+      <ErrorBanner />
+      {projectReady ? <EditorShell /> : <ProjectBrowser />}
+    </div>
+  );
+}
+
+export function App({ store, registry, isApple, keyboardTarget }: AppProps) {
+  return (
+    <EditorProvider store={store} registry={registry} isApple={isApple}>
+      <AppShell keyboardTarget={keyboardTarget} />
+    </EditorProvider>
+  );
+}
+
+export function MissingSessionNotice() {
+  return (
+    <div className="app-shell" role="alert">
+      <h1>OpenCut</h1>
+      <p>
+        This editor window has no valid session. Close it and relaunch OpenCut so the local service
+        can open a new authorized window.
+      </p>
+    </div>
+  );
+}

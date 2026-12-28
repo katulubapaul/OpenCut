@@ -1,0 +1,26 @@
+{
+  "name": "@opencut/media-worker",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "tsc --project tsconfig.build.json",
+    "pretest": "npm run build --workspace=@opencut/contracts && npm run build --workspace=@opencut/media-process && npm run build",
+    "test": "vitest run --root ../.. workers/media-worker/src",
+    "typecheck": "tsc --project tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "@opencut/contracts": "0.0.0",
+    "@opencut/media-process": "0.0.0",
+    "zod": "^3.24.1"
+  },
+  "devDependencies": {
+    "@opencut/test-fixtures": "0.0.0",
+    "@types/node": "^22.10.0",
+    "vitest": "^4.0.0"
+  },
+  "exports": {
+    ".": "./dist/index.js"
+  },
+  "types": "./dist/index.d.ts"
+}

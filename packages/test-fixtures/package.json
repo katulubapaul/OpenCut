@@ -1,0 +1,26 @@
+{
+  "name": "@opencut/test-fixtures",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "prebuild": "npm run build --workspace=@opencut/contracts",
+    "build": "tsc --project tsconfig.build.json",
+    "test": "vitest run --root ../.. packages/test-fixtures/src/test-fixtures.test.ts",
+    "pretypecheck": "npm run build --workspace=@opencut/contracts",
+    "typecheck": "tsc --project tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "@opencut/contracts": "0.0.0",
+    "fast-check": "^4.0.0"
+  },
+  "exports": {
+    ".": "./dist/index.js",
+    "./media": "./dist/media.js",
+    "./builders": "./dist/project-builder.js",
+    "./clock": "./dist/fake-clock.js",
+    "./transports": "./dist/recording-transport.js",
+    "./generators": "./dist/generators.js"
+  },
+  "types": "./dist/index.d.ts"
+}

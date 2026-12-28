@@ -1,0 +1,200 @@
+import { z } from "zod";
+
+import {
+  ContractSchemaVersionSchema,
+  IdSchema,
+  JsonValueSchema,
+  NonNegativeIntegerSchema,
+  ProjectRevisionSchema,
+  TimeRangeSchema,
+} from "./common.js";
+import { CommandEnvelopeV1Schema } from "./commands.js";
+import { MediaJobV1Schema } from "./jobs.js";
+import { ToolRiskSchema } from "./mcp.js";
+import { SourceAssetV1Schema } from "./timeline.js";
+
+const versionedRequest = {
+  schemaVersion: ContractSchemaVersionSchema,
+};
+
+export const CreateProjectRequestV1Schema = z
+  .object({
+    ...versionedRequest,
+    name: z.string().min(1).max(512),
+    autosaveInactivityMs: z.number().int().positive().safe(),
+  })
+  .strict();
+
+/** Most files accepted by one import request. Larger selections are sent in batches. */
+export const MAX_IMPORT_SOURCES_PER_REQUEST = 100;
+
+export const ImportAssetsRequestV1Schema = z
+  .object({
+    ...versionedRequest,
+    /** Absolute local paths or file: URIs. */
+    sourceUris: z.array(z.string().min(1).max(32_767)).min(1).max(MAX_IMPORT_SOURCES_PER_REQUEST),
+    idempotencyKey: z.string().min(1).max(512),
+  })
+  .strict();
+
+/** A file registered by an import, or the existing Source Asset for an identical re-import. */
+export const ImportedAssetResultV1Schema = z
+  .object({
+    /** Position of the file in the request's `sourceUris`. */
+    index: NonNegativeIntegerSchema,
+    /** File name only, never a path. */
+    displayName: z.string().min(1),
+    status: z.enum(["created", "existing"]),
+    asset: SourceAssetV1Schema,
+  })
+  .strict();
+
+/** A file that was not imported, with a stable code and a plain-language reason. */
+export const RejectedAssetResultV1Schema = z
+  .object({
+    index: NonNegativeIntegerSchema,
+    displayName: z.string().min(1),
+    code: z.string().min(1),
+    message: z.string().min(1),
+    /** Redacted diagnostics, such as the tail of FFprobe's error output. */
+    details: JsonValueSchema.nullable(),
+  })
+  .strict();
+
+export const ImportAssetsResponseV1Schema = z
+  .object({
+    /** Project revision after the import. Unchanged when no new Source Asset was created. */
+    revision: ProjectRevisionSchema,
+    accepted: z.array(ImportedAssetResultV1Schema),
+    rejected: z.array(RejectedAssetResultV1Schema),
+  })
+  .strict();
+
+export const ApplyCommandRequestV1Schema = z
+  .object({
+    ...versionedRequest,
+    envelope: CommandEnvelopeV1Schema,
+  })
+  .strict();
+
+export const HistoryRequestV1Schema = z
+  .object({
+    ...versionedRequest,
+    expectedRevision: ProjectRevisionSchema,
+    idempotencyKey: z.string().min(1).max(512),
+  })
+  .strict();
+
+export const SaveProjectRequestV1Schema = HistoryRequestV1Schema;
+
+/** Accepts or dismisses the crash-recovery offer for one project. */
+export const RecoveryDecisionRequestV1Schema = z
+  .object({
+    ...versionedRequest,
+    decision: z.enum(["accept", "dismiss"]),
+    idempotencyKey: z.string().min(1).max(512),
+  })
+  .strict();
+
+/** Body of `POST .../media-jobs/:jobId/cancel` and `POST .../media-jobs/:jobId/retry`. */
+export const MediaJobActionRequestV1Schema = z
+  .object({
+    ...versionedRequest,
+    idempotencyKey: z.string().min(1).max(512),
+  })
+  .strict();
+
+export const MediaJobResponseV1Schema = z.object({ job: MediaJobV1Schema }).strict();
+
+export const MediaJobListResponseV1Schema = z
+  .object({ jobs: z.array(MediaJobV1Schema) })
+  .strict();
+
+export const CreateTranscriptionRequestV1Schema = z
+  .object({
+    ...versionedRequest,
+    assetId: IdSchema,
+    ranges: z.array(TimeRangeSchema),
+    language: z.string().min(1),
+    consentRecordId: IdSchema,
+  })
+  .strict();
+
+export const CreateEditPlanRequestV1Schema = z
+  .object({
+    ...versionedRequest,
+    request: z.string().min(1),
+    expectedRevision: ProjectRevisionSchema,
+    selectedRanges: z.array(TimeRangeSchema),
+    disclosureRecordId: IdSchema,
+  })
+  .strict();
+
+export const EditPlanDecisionRequestV1Schema = z
+  .object({
+    ...versionedRequest,
+    decisions: z
+      .array(
+        z
+          .object({
+            itemId: IdSchema,
+            decision: z.enum(["approved", "rejected"]),
+          })
+          .strict(),
+      )
+      .min(1),
+    expectedRevision: ProjectRevisionSchema,
+  })
+  .strict();
+
+export const ProposeToolCallRequestV1Schema = z
+  .object({
+    ...versionedRequest,
+    projectId: IdSchema,
+    serverId: IdSchema,
+    toolName: z.string().min(1),
+    purpose: z.string().min(1),
+    inputs: JsonValueSchema,
+    risk: ToolRiskSchema,
+    dependentPlanItemIds: z.array(IdSchema),
+  })
+  .strict();
+
+export const ToolCallDecisionRequestV1Schema = z
+  .object({
+    ...versionedRequest,
+    decision: z.enum(["approved", "denied"]),
+  })
+  .strict();
+
+export const CreateRenderRequestV1Schema = z
+  .object({
+    ...versionedRequest,
+    projectRevision: ProjectRevisionSchema,
+    variantId: IdSchema,
+    preset: z.enum(["youtube", "tiktok"]),
+    destinationUri: z.string().min(1),
+  })
+  .strict();
+
+export const CancelRenderRequestV1Schema = z
+  .object({
+    ...versionedRequest,
+    reason: z.string().min(1).nullable(),
+  })
+  .strict();
+
+export type CreateProjectRequestV1 = z.infer<typeof CreateProjectRequestV1Schema>;
+export type ImportAssetsRequestV1 = z.infer<typeof ImportAssetsRequestV1Schema>;
+export type ImportedAssetResultV1 = z.infer<typeof ImportedAssetResultV1Schema>;
+export type RejectedAssetResultV1 = z.infer<typeof RejectedAssetResultV1Schema>;
+export type ImportAssetsResponseV1 = z.infer<typeof ImportAssetsResponseV1Schema>;
+export type ApplyCommandRequestV1 = z.infer<typeof ApplyCommandRequestV1Schema>;
+export type RecoveryDecisionRequestV1 = z.infer<typeof RecoveryDecisionRequestV1Schema>;
+export type MediaJobActionRequestV1 = z.infer<typeof MediaJobActionRequestV1Schema>;
+export type MediaJobResponseV1 = z.infer<typeof MediaJobResponseV1Schema>;
+export type MediaJobListResponseV1 = z.infer<typeof MediaJobListResponseV1Schema>;
+export type CreateTranscriptionRequestV1 = z.infer<typeof CreateTranscriptionRequestV1Schema>;
+export type CreateEditPlanRequestV1 = z.infer<typeof CreateEditPlanRequestV1Schema>;
+export type ProposeToolCallRequestV1 = z.infer<typeof ProposeToolCallRequestV1Schema>;
+export type CreateRenderRequestV1 = z.infer<typeof CreateRenderRequestV1Schema>;

@@ -1,0 +1,36 @@
+{
+  "name": "@opencut/local-service",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build:deps": "npm run build --workspace=@opencut/contracts && npm run build --workspace=@opencut/timeline-core && npm run build --workspace=@opencut/test-fixtures && npm run build --workspace=@opencut/project-store && npm run build --workspace=@opencut/media-process && npm run build --workspace=@opencut/media-worker",
+    "prebuild": "npm run build:deps",
+    "build": "tsc --project tsconfig.build.json",
+    "start": "node dist/main.js",
+    "pretest": "npm run build:deps",
+    "test": "vitest run --root ../.. apps/local-service/src",
+    "pretypecheck": "npm run build:deps",
+    "typecheck": "tsc --project tsconfig.json --noEmit",
+    "lint": "eslint src --max-warnings 0"
+  },
+  "dependencies": {
+    "@opencut/contracts": "0.0.0",
+    "@opencut/media-process": "0.0.0",
+    "@opencut/media-worker": "0.0.0",
+    "@opencut/project-store": "0.0.0",
+    "@opencut/timeline-core": "0.0.0",
+    "ws": "^8.23.4",
+    "zod": "^3.24.1"
+  },
+  "devDependencies": {
+    "@opencut/test-fixtures": "0.0.0",
+    "@types/node": "^22.10.0",
+    "@types/ws": "^8.18.2",
+    "vitest": "^4.0.0"
+  },
+  "exports": {
+    ".": "./dist/index.js"
+  },
+  "types": "./dist/index.d.ts"
+}

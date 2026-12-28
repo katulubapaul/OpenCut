@@ -1,0 +1,222 @@
+import { ProjectSnapshotStore, type AtomicWriteFileSystem } from "@opencut/project-store/snapshots";
+
+import { mediaJobRoutes } from "../media-jobs/media-job-routes.js";
+import { MediaJobService, type MediaJobServiceOptions } from "../media-jobs/media-job-service.js";
+
+import type {
+  LocalServiceContext,
+  LocalServiceHandle,
+  LocalServiceOptions,
+  LocalServiceRoute,
+} from "../server.js";
+import { startLocalService } from "../server.js";
+import type { AssetImportOptions } from "./asset-import.js";
+import { AutosaveService, type AutosaveTimers } from "./autosave.js";
+import { OutboxPublisher } from "./event-publisher.js";
+import { attachProjectEventStream, type ProjectEventStream } from "./event-stream.js";
+import { recoveryRoutes } from "../recovery/recovery-routes.js";
+import { RecoveryService } from "../recovery/recovery-service.js";
+import { projectRoutes } from "./project-routes.js";
+import { ProjectService } from "./project-service.js";
+
+export interface ProjectAutosaveOptions {
+  /** Inactivity and retry timers. Defaults to real timers. */
+  readonly timers?: AutosaveTimers;
+  /** Autosaves kept per project. Explicit saves and the newest valid snapshot are always kept. */
+  readonly retainAutosaves?: number;
+  readonly retryDelaysMs?: readonly number[];
+}
+
+export interface ProjectApiOptions {
+  readonly now?: () => Date;
+  readonly createId?: () => string;
+  readonly idempotencyRetentionMs?: number;
+  readonly autosave?: ProjectAutosaveOptions;
+  /** FFprobe adapter and importable directories for Source Asset import. */
+  readonly assetImport?: AssetImportOptions;
+  /**
+   * File operations for snapshot writes. Defaults to Node's filesystem; integration tests
+   * substitute failing implementations to simulate interrupted writes.
+   */
+  readonly snapshotFileSystem?: AtomicWriteFileSystem;
+  /**
+   * Enables the persistent media job queue (proxies, thumbnails, waveforms, audio
+   * extraction) and its routes. Without it, no derived media is created.
+   */
+  readonly mediaJobs?: ProjectMediaJobOptions;
+}
+
+export type ProjectMediaJobOptions = Omit<
+  MediaJobServiceOptions,
+  "storage" | "publisher" | "projects" | "now" | "createId" | "logger"
+>;
+
+export interface ProjectApi {
+  /** Pass as `LocalServiceOptions.routes`. Creates the service and outbox publisher. */
+  readonly routes: (context: LocalServiceContext) => readonly LocalServiceRoute[];
+  /** Attaches the project events WebSocket endpoint to a started service. */
+  attachEventStream(handle: LocalServiceHandle): void;
+  /** Available after `routes` has run. */
+  readonly service: ProjectService;
+  readonly publisher: OutboxPublisher;
+  readonly autosave: AutosaveService;
+  /** Clean-shutdown marker and crash-recovery offers. */
+  readonly recovery: RecoveryService;
+  /** The media job queue, when `mediaJobs` options were given. */
+  readonly mediaJobs: MediaJobService | undefined;
+}
+
+/** Wires the Project REST routes, the outbox publisher, and the events WebSocket together. */
+export function createProjectApi(options: ProjectApiOptions = {}): ProjectApi {
+  let service: ProjectService | undefined;
+  let publisher: OutboxPublisher | undefined;
+  let autosave: AutosaveService | undefined;
+  let recovery: RecoveryService | undefined;
+  let mediaJobs: MediaJobService | undefined;
+  let stream: ProjectEventStream | undefined;
+
+  function requireCreated<T>(value: T | undefined): T {
+    if (value === undefined) {
+      throw new Error("The project API routes have not been created yet.");
+    }
+    return value;
+  }
+
+  return {
+    routes(context) {
+      const {
+        autosave: autosaveOptions,
+        snapshotFileSystem,
+        mediaJobs: mediaJobOptions,
+        ...serviceOptions
+      } = options;
+      publisher = new OutboxPublisher(context.storage.database, {
+        logger: context.logger,
+        ...(options.now === undefined ? {} : { now: options.now }),
+      });
+      const snapshots = new ProjectSnapshotStore(
+        context.storage,
+        snapshotFileSystem === undefined ? {} : { fs: snapshotFileSystem },
+      );
+      autosave = new AutosaveService({
+        storage: context.storage,
+        publisher,
+        snapshots,
+        readHead: (projectId) => requireCreated(service).loadProject(projectId),
+        logger: context.logger,
+        ...(options.now === undefined ? {} : { now: options.now }),
+        ...(options.createId === undefined ? {} : { createId: options.createId }),
+        ...autosaveOptions,
+      });
+      service = new ProjectService({
+        storage: context.storage,
+        publisher,
+        snapshots,
+        autosave,
+        ...serviceOptions,
+        onAssetsImported: (projectId, assets) => {
+          mediaJobs?.enqueueDerivedMedia(projectId, assets);
+        },
+      });
+      if (mediaJobOptions !== undefined) {
+        mediaJobs = new MediaJobService({
+          storage: context.storage,
+          publisher,
+          projects: service,
+          logger: context.logger,
+          mediaRoots: options.assetImport?.mediaRoots ?? [],
+          ...(options.now === undefined ? {} : { now: options.now }),
+          ...(options.createId === undefined ? {} : { createId: options.createId }),
+          ...mediaJobOptions,
+        });
+      }
+
+      // Events committed before an unclean exit had no subscribers to reach; publish them
+      // now so they are not delivered as new to the next connection.
+      publisher.drain();
+
+      recovery = new RecoveryService({
+        storage: context.storage,
+        publisher,
+        snapshots,
+        logger: context.logger,
+        ...(options.now === undefined ? {} : { now: options.now }),
+        ...(options.createId === undefined ? {} : { createId: options.createId }),
+      });
+      // Hooks run in reverse order, so the clean-shutdown marker is written last, after
+      // pending autosaves are flushed and while the database is still open.
+      const recoveryService = recovery;
+      context.registerShutdownHook(() => recoveryService.close());
+      const mediaJobService = mediaJobs;
+      // Media jobs start after crash recovery has examined the projects, so recovered
+      // interrupted jobs never race the recovery analysis.
+      void recoveryService.start().then(() => mediaJobService?.start());
+
+      context.registerShutdownHook(async () => {
+        // Pending autosaves are written while the database and subscribers are still open.
+        await autosave?.close();
+        await stream?.close();
+        publisher?.close();
+      });
+      if (mediaJobService !== undefined) {
+        // Registered last so it runs first: workers stop before autosaves are flushed.
+        context.registerShutdownHook(() => mediaJobService.close());
+      }
+
+      return [
+        ...projectRoutes(service),
+        ...recoveryRoutes(recoveryService),
+        ...(mediaJobService === undefined ? [] : mediaJobRoutes(mediaJobService)),
+      ];
+    },
+
+    attachEventStream(handle) {
+      if (stream !== undefined) {
+        throw new Error("The project event stream is already attached.");
+      }
+      const projectService = requireCreated(service);
+      stream = attachProjectEventStream({
+        httpServer: handle.httpServer,
+        originPolicy: handle.originPolicy,
+        sessionToken: handle.sessionToken,
+        publisher: requireCreated(publisher),
+        isShuttingDown: handle.isShuttingDown,
+        projectExists: (projectId) => projectService.projectExists(projectId),
+      });
+    },
+
+    get service() {
+      return requireCreated(service);
+    },
+
+    get publisher() {
+      return requireCreated(publisher);
+    },
+
+    get autosave() {
+      return requireCreated(autosave);
+    },
+
+    get recovery() {
+      return requireCreated(recovery);
+    },
+
+    get mediaJobs() {
+      return mediaJobs;
+    },
+  };
+}
+
+/** Starts the local service with the Project API and its events WebSocket endpoint. */
+export async function startProjectService(
+  options: Omit<LocalServiceOptions, "routes">,
+  apiOptions: ProjectApiOptions = {},
+): Promise<{ handle: LocalServiceHandle; api: ProjectApi }> {
+  const api = createProjectApi(apiOptions);
+  const handle = await startLocalService({ ...options, routes: api.routes });
+  api.attachEventStream(handle);
+  // Recovery analysis never rejects; waiting lets callers report offers right away.
+  await api.recovery.start();
+  await api.mediaJobs?.start();
+  return { handle, api };
+}

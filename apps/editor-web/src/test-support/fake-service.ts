@@ -1,0 +1,262 @@
+import type {
+  CommandEnvelopeV1,
+  ImportAssetsResponseV1,
+  ProjectSnapshotV1,
+} from "@opencut/contracts";
+import { ProjectBuilder } from "@opencut/test-fixtures/builders";
+
+import { SERVICE_ERROR_CODES, ServiceError } from "../api/errors.js";
+import type { EventClientHandlers } from "../api/event-client.js";
+import type {
+  ProjectSummary,
+  RecoveryDecisionResponse,
+  RecoveryOffer,
+  RecoveryStateResponse,
+  SaveProjectResponse,
+} from "../api/responses.js";
+import type {
+  CreateProjectInput,
+  HistoryInput,
+  ImportAssetsInput,
+  RecoveryDecisionInput,
+  ServiceClient,
+} from "../api/service-client.js";
+import type { ConnectEvents } from "../store/editor-store.js";
+
+export function buildSnapshot(name = "Lesson One", seed = "editor-web"): ProjectSnapshotV1 {
+  const builder = new ProjectBuilder(seed).named(name);
+  const asset = builder.withAsset();
+  const track = builder.withTrack("video");
+  builder.withClip(track.id, asset.id, {
+    id: "clip-a",
+    timelineDurationUs: 2_000_000,
+    sourceDurationUs: 2_000_000,
+  });
+  return builder.build();
+}
+
+export function firstClipRef(snapshot: ProjectSnapshotV1): { trackId: string; clipId: string } {
+  const variant = snapshot.variants[snapshot.activeVariantId];
+  const track = variant?.tracks[0];
+  const clip = track?.clips[0];
+  if (track === undefined || clip === undefined) throw new Error("Fixture has no clip");
+  return { trackId: track.id, clipId: clip.id };
+}
+
+function withRevision(
+  snapshot: ProjectSnapshotV1,
+  revision: number,
+  cursor: number,
+  envelopes: CommandEnvelopeV1[],
+) {
+  return structuredClone({
+    ...snapshot,
+    revision,
+    history: {
+      cursor,
+      entries: envelopes.map((envelope, index) => ({
+        id: `history-${index}`,
+        revision: index + 1,
+        appliedAt: "2025-01-01T00:00:00.000Z",
+        envelope,
+      })),
+    },
+  });
+}
+
+/**
+ * In-memory stand-in for the local service. Revisions, history cursors, and conflict
+ * checks follow the service contract so store behavior is exercised end to end.
+ */
+export class FakeServiceClient implements ServiceClient {
+  public readonly calls: { method: string; args: unknown[] }[] = [];
+  public projects: ProjectSummary[] = [];
+  public snapshot: ProjectSnapshotV1;
+  public failNext: Partial<Record<keyof ServiceClient, Error>> = {};
+  /** Called after a command commits and before its response is returned. */
+  public beforeApplyResponse: ((envelope: CommandEnvelopeV1, revision: number) => void) | null =
+    null;
+  /** When set, save() waits for this promise before answering. */
+  public saveGate: Promise<void> | null = null;
+  /** Crash-recovery offers returned by getRecovery(); decisions remove them. */
+  public recoveryOffers: RecoveryOffer[] = [];
+  private envelopes: CommandEnvelopeV1[] = [];
+
+  public constructor(snapshot: ProjectSnapshotV1 = buildSnapshot()) {
+    this.snapshot = structuredClone(snapshot);
+  }
+
+  private record(method: keyof ServiceClient, args: unknown[]): void {
+    this.calls.push({ method, args });
+    const failure = this.failNext[method];
+    if (failure !== undefined) {
+      delete this.failNext[method];
+      throw failure;
+    }
+  }
+
+  public callsTo(method: keyof ServiceClient) {
+    return this.calls.filter((call) => call.method === method);
+  }
+
+  /** Simulates an edit made elsewhere (for example, by the AI pipeline). */
+  public advanceExternally(): ProjectSnapshotV1 {
+    this.snapshot = withRevision(
+      this.snapshot,
+      this.snapshot.revision + 1,
+      this.snapshot.history.cursor,
+      this.envelopes,
+    );
+    return structuredClone(this.snapshot);
+  }
+
+  public async listProjects(): Promise<ProjectSummary[]> {
+    this.record("listProjects", []);
+    return structuredClone(this.projects);
+  }
+
+  public async createProject(input: CreateProjectInput): Promise<ProjectSnapshotV1> {
+    this.record("createProject", [input]);
+    this.snapshot = { ...this.snapshot, name: input.name };
+    return structuredClone(this.snapshot);
+  }
+
+  public async loadProject(projectId: string): Promise<ProjectSnapshotV1> {
+    this.record("loadProject", [projectId]);
+    return structuredClone(this.snapshot);
+  }
+
+  public async importAssets(
+    projectId: string,
+    input: ImportAssetsInput,
+  ): Promise<ImportAssetsResponseV1> {
+    this.record("importAssets", [projectId, input]);
+    return { revision: this.snapshot.revision, accepted: [], rejected: [] };
+  }
+
+  private checkRevision(expected: number): void {
+    if (expected !== this.snapshot.revision) {
+      throw new ServiceError(
+        {
+          code: SERVICE_ERROR_CODES.revisionConflict,
+          message: "The project changed. Review the latest version and try again.",
+          details: null,
+          currentRevision: this.snapshot.revision,
+        },
+        409,
+      );
+    }
+  }
+
+  public async applyCommand(
+    projectId: string,
+    envelope: CommandEnvelopeV1,
+  ): Promise<ProjectSnapshotV1> {
+    this.record("applyCommand", [projectId, envelope]);
+    this.checkRevision(envelope.expectedRevision);
+    this.envelopes = [...this.envelopes.slice(0, this.snapshot.history.cursor), envelope];
+    this.snapshot = withRevision(
+      this.snapshot,
+      this.snapshot.revision + 1,
+      this.envelopes.length,
+      this.envelopes,
+    );
+    this.beforeApplyResponse?.(envelope, this.snapshot.revision);
+    return structuredClone(this.snapshot);
+  }
+
+  public async undo(projectId: string, input: HistoryInput): Promise<ProjectSnapshotV1> {
+    this.record("undo", [projectId, input]);
+    this.checkRevision(input.expectedRevision);
+    this.snapshot = withRevision(
+      this.snapshot,
+      this.snapshot.revision + 1,
+      this.snapshot.history.cursor - 1,
+      this.envelopes,
+    );
+    return structuredClone(this.snapshot);
+  }
+
+  public async redo(projectId: string, input: HistoryInput): Promise<ProjectSnapshotV1> {
+    this.record("redo", [projectId, input]);
+    this.checkRevision(input.expectedRevision);
+    this.snapshot = withRevision(
+      this.snapshot,
+      this.snapshot.revision + 1,
+      this.snapshot.history.cursor + 1,
+      this.envelopes,
+    );
+    return structuredClone(this.snapshot);
+  }
+
+  public async save(projectId: string, input: HistoryInput): Promise<SaveProjectResponse> {
+    this.record("save", [projectId, input]);
+    if (this.saveGate !== null) await this.saveGate;
+    return { revision: input.expectedRevision, savedAt: "2025-01-01T00:00:05.000Z" };
+  }
+
+  public async getRecovery(): Promise<RecoveryStateResponse> {
+    this.record("getRecovery", []);
+    return structuredClone({
+      status: "ready",
+      previousSession: this.recoveryOffers.length > 0 ? "unclean" : "clean",
+      offers: this.recoveryOffers,
+    });
+  }
+
+  public async decideRecovery(
+    projectId: string,
+    input: RecoveryDecisionInput,
+  ): Promise<RecoveryDecisionResponse> {
+    this.record("decideRecovery", [projectId, input]);
+    const offer = this.recoveryOffers.find((candidate) => candidate.projectId === projectId);
+    if (offer === undefined) {
+      throw new ServiceError(
+        {
+          code: "RECOVERY_OFFER_NOT_FOUND",
+          message: "There is no recovery offer for this project.",
+          details: null,
+          currentRevision: null,
+        },
+        404,
+      );
+    }
+    this.recoveryOffers = this.recoveryOffers.filter((candidate) => candidate !== offer);
+    const accepted = input.decision === "accept";
+    return {
+      projectId,
+      decision: accepted ? "accepted" : "dismissed",
+      revision: offer.recoveredRevision,
+      message: accepted
+        ? `${offer.projectName} was recovered at revision ${String(offer.recoveredRevision)}.`
+        : `Recovery for ${offer.projectName} was dismissed.`,
+    };
+  }
+
+  public eventsEndpoint(projectId: string) {
+    return {
+      url: `ws://127.0.0.1:4310/api/projects/${projectId}/events`,
+      protocols: ["opencut.events.v1"],
+    };
+  }
+}
+
+/** Captures the handlers the store registers so tests can push events into it. */
+export function createEventRecorder() {
+  const connections: { projectId: string; handlers: EventClientHandlers; stopped: boolean }[] = [];
+  const connectEvents: ConnectEvents = (projectId, handlers) => {
+    const entry = { projectId, handlers, stopped: false };
+    connections.push(entry);
+    return {
+      stop: () => {
+        entry.stopped = true;
+      },
+    };
+  };
+  return { connections, connectEvents };
+}
+
+export function sequentialIds(prefix = "id"): () => string {
+  let next = 0;
+  return () => `${prefix}-${String(next++).padStart(4, "0")}`;
+}

@@ -1,0 +1,8 @@
+import { defineConfig } from "vitest/config";
+
+export default defineConfig({
+  test: {
+    include: ["{apps,workers,packages}/**/*.test.{ts,tsx}"],
+    watch: false,
+  },
+});

@@ -1,0 +1,111 @@
+import { homedir } from "node:os";
+import { delimiter, join, resolve } from "node:path";
+
+import { createMediaProcessAdapters } from "@opencut/media-process";
+import { createForkedMediaWorkerLauncher } from "@opencut/media-worker";
+
+import { startProjectService } from "./projects/project-api.js";
+import type { LocalServiceLogger } from "./server.js";
+
+const logger: LocalServiceLogger = {
+  info: (message, fields) => console.info(message, fields ?? ""),
+  warn: (message, fields) => console.warn(message, fields ?? ""),
+  error: (message, fields) => console.error(message, fields ?? ""),
+};
+
+function parsePort(value: string | undefined): number {
+  if (value === undefined || value === "") {
+    return 0;
+  }
+  const port = Number(value);
+  if (!Number.isInteger(port) || port < 0 || port > 65_535) {
+    throw new RangeError("OPENCUT_PORT must be an integer between 0 and 65535.");
+  }
+  return port;
+}
+
+function parseConcurrency(value: string | undefined): number {
+  if (value === undefined || value === "") {
+    return 1;
+  }
+  const concurrency = Number(value);
+  if (!Number.isInteger(concurrency) || concurrency < 1 || concurrency > 4) {
+    throw new RangeError("OPENCUT_MEDIA_JOB_CONCURRENCY must be an integer between 1 and 4.");
+  }
+  return concurrency;
+}
+
+async function main(): Promise<void> {
+  const allowedOrigins = (process.env.OPENCUT_ALLOWED_ORIGINS ?? "")
+    .split(",")
+    .map((origin) => origin.trim())
+    .filter((origin) => origin.length > 0);
+
+  // Directories the Creator may import media from. Defaults to the home directory.
+  const mediaRoots = (process.env.OPENCUT_MEDIA_ROOTS ?? homedir())
+    .split(delimiter)
+    .map((root) => root.trim())
+    .filter((root) => root.length > 0)
+    .map((root) => resolve(root));
+
+  const { handle: service } = await startProjectService(
+    {
+      dataRoot: process.env.OPENCUT_DATA_ROOT ?? join(homedir(), ".opencut"),
+      host: process.env.OPENCUT_HOST ?? "127.0.0.1",
+      port: parsePort(process.env.OPENCUT_PORT),
+      allowedOrigins,
+      logger,
+    },
+    {
+      assetImport: {
+        // Without OPENCUT_FFPROBE_PATH, ffprobe is searched on PATH. When it is missing,
+        // imports fail with MEDIA_BINARY_MISSING and the rest of the service keeps working.
+        media: createMediaProcessAdapters({
+          ffprobePath: process.env.OPENCUT_FFPROBE_PATH || undefined,
+          ffmpegPath: process.env.OPENCUT_FFMPEG_PATH || undefined,
+        }),
+        mediaRoots,
+      },
+      mediaJobs: {
+        // Each job runs in its own worker process. Without FFmpeg, jobs fail with
+        // MEDIA_BINARY_MISSING and Preview keeps using the Source Assets.
+        launcher: createForkedMediaWorkerLauncher({
+          tools: {
+            ffmpegPath: process.env.OPENCUT_FFMPEG_PATH || null,
+            ffprobePath: process.env.OPENCUT_FFPROBE_PATH || null,
+          },
+        }),
+        concurrency: parseConcurrency(process.env.OPENCUT_MEDIA_JOB_CONCURRENCY),
+      },
+    },
+  );
+
+  // The token travels in the URL fragment, which browsers never send to servers or proxies.
+  process.stdout.write(
+    `OpenCut is running. Open ${service.origin}/#session=${service.sessionToken}\n`,
+  );
+
+  let stopping = false;
+  const stop = (signal: NodeJS.Signals): void => {
+    if (stopping) {
+      return;
+    }
+    stopping = true;
+    logger.info("Received shutdown signal", { signal });
+    service.close().then(
+      () => process.exit(0),
+      () => process.exit(1),
+    );
+  };
+
+  process.once("SIGINT", stop);
+  process.once("SIGTERM", stop);
+}
+
+main().catch((error: unknown) => {
+  logger.error("Local service failed to start", {
+    errorName: error instanceof Error ? error.name : "unknown",
+    message: error instanceof Error ? error.message : undefined,
+  });
+  process.exit(1);
+});

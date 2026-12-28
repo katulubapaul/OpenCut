@@ -1,0 +1,665 @@
+import type {
+  CommandEnvelopeV1,
+  EditCommandV1,
+  ProjectSnapshotV1,
+  StructuredError,
+  WebSocketEventV1,
+} from "@opencut/contracts";
+
+import {
+  CLIENT_ERROR_CODES,
+  clientError,
+  SERVICE_ERROR_CODES,
+  toServiceError,
+} from "../api/errors.js";
+import type { ConnectionStatus, EventClientHandlers, ResyncReason } from "../api/event-client.js";
+import type { ProjectSummary, RecoveryOffer } from "../api/responses.js";
+import type { ServiceClient } from "../api/service-client.js";
+
+export type LoadStatus = "idle" | "loading" | "ready" | "error";
+export type SaveStatus = "idle" | "saving" | "saved" | "failed";
+export type AutosaveStatus = "idle" | "pending" | "saving" | "saved" | "failed";
+
+export type PendingOperationKind =
+  | "list_projects"
+  | "create_project"
+  | "open_project"
+  | "command"
+  | "undo"
+  | "redo"
+  | "save"
+  | "resync"
+  | "recovery";
+
+export interface PendingOperation {
+  readonly id: string;
+  readonly kind: PendingOperationKind;
+  readonly label: string;
+  readonly startedAt: string;
+}
+
+export interface ClipRef {
+  readonly trackId: string;
+  readonly clipId: string;
+}
+
+export interface EditorState {
+  readonly projects: {
+    readonly status: LoadStatus;
+    readonly items: readonly ProjectSummary[];
+    readonly error: StructuredError | null;
+  };
+  readonly project: {
+    readonly status: LoadStatus;
+    /** Project being opened or created, so loading UI can name it. */
+    readonly requestedProjectId: string | null;
+    readonly snapshot: ProjectSnapshotV1 | null;
+    readonly error: StructuredError | null;
+  };
+  readonly selection: { readonly clips: readonly ClipRef[] };
+  readonly playheadUs: number;
+  readonly pendingOperations: readonly PendingOperation[];
+  readonly save: {
+    readonly status: SaveStatus;
+    readonly lastSavedRevision: number | null;
+    readonly lastSavedAt: string | null;
+    readonly error: StructuredError | null;
+  };
+  readonly autosave: {
+    readonly status: AutosaveStatus;
+    /** Snapshot that holds the latest autosaved state, when known. */
+    readonly snapshotId: string | null;
+    /** Stable service code of the latest autosave failure. */
+    readonly failureCode: string | null;
+  };
+  /** Crash-recovery offers from the local service. */
+  readonly recovery: {
+    readonly status: LoadStatus;
+    readonly offers: readonly RecoveryOffer[];
+    readonly error: StructuredError | null;
+    /** Project whose accept or dismiss request is in flight. */
+    readonly decidingProjectId: string | null;
+    /** Outcome of the latest decision, announced to assistive technology. */
+    readonly announcement: string | null;
+  };
+  readonly connection: ConnectionStatus;
+  /** Incremented whenever the composition may have changed, so Preview can refresh. */
+  readonly previewEpoch: number;
+  /** Latest failure of a user-initiated operation, shown in the global alert region. */
+  readonly lastError: StructuredError | null;
+}
+
+export interface EventConnection {
+  stop(): void;
+}
+
+export type ConnectEvents = (projectId: string, handlers: EventClientHandlers) => EventConnection;
+
+export interface EditorStoreOptions {
+  client: ServiceClient;
+  connectEvents?: ConnectEvents;
+  createId?: () => string;
+  now?: () => Date;
+  defaultAutosaveInactivityMs?: number;
+}
+
+export interface EditorStore {
+  getState(): EditorState;
+  subscribe(listener: () => void): () => void;
+  loadProjects(): Promise<void>;
+  createProject(name: string): Promise<void>;
+  openProject(projectId: string): Promise<void>;
+  closeProject(): void;
+  dispatchCommand(command: EditCommandV1): Promise<boolean>;
+  undo(): Promise<boolean>;
+  redo(): Promise<boolean>;
+  save(): Promise<boolean>;
+  resync(reason?: ResyncReason): Promise<void>;
+  setSelection(clips: readonly ClipRef[]): void;
+  setPlayhead(timeUs: number): void;
+  dismissError(): void;
+  loadRecovery(): Promise<void>;
+  /** Accepts or dismisses one recovery offer. Resolves true when the service confirmed. */
+  decideRecovery(projectId: string, decision: "accept" | "dismiss"): Promise<boolean>;
+  dispose(): void;
+}
+
+export const DEFAULT_AUTOSAVE_INACTIVITY_MS = 2_000;
+
+export const INITIAL_EDITOR_STATE: EditorState = {
+  projects: { status: "idle", items: [], error: null },
+  project: { status: "idle", requestedProjectId: null, snapshot: null, error: null },
+  selection: { clips: [] },
+  playheadUs: 0,
+  pendingOperations: [],
+  save: { status: "idle", lastSavedRevision: null, lastSavedAt: null, error: null },
+  autosave: { status: "idle", snapshotId: null, failureCode: null },
+  recovery: {
+    status: "idle",
+    offers: [],
+    error: null,
+    decidingProjectId: null,
+    announcement: null,
+  },
+  connection: "idle",
+  previewEpoch: 0,
+  lastError: null,
+};
+
+function deepFreeze<T>(value: T): T {
+  if (typeof value !== "object" || value === null || Object.isFrozen(value)) return value;
+  for (const child of Object.values(value)) deepFreeze(child);
+  return Object.freeze(value);
+}
+
+export function activeVariant(snapshot: ProjectSnapshotV1 | null) {
+  return snapshot === null ? undefined : snapshot.variants[snapshot.activeVariantId];
+}
+
+export function canUndo(state: EditorState): boolean {
+  const snapshot = state.project.snapshot;
+  return snapshot !== null && snapshot.history.cursor > 0;
+}
+
+export function canRedo(state: EditorState): boolean {
+  const snapshot = state.project.snapshot;
+  return snapshot !== null && snapshot.history.cursor < snapshot.history.entries.length;
+}
+
+export function isSaving(state: EditorState): boolean {
+  return state.save.status === "saving";
+}
+
+export function hasUnsavedChanges(state: EditorState): boolean {
+  const snapshot = state.project.snapshot;
+  return snapshot !== null && snapshot.revision !== state.save.lastSavedRevision;
+}
+
+function pruneSelection(
+  clips: readonly ClipRef[],
+  snapshot: ProjectSnapshotV1,
+): readonly ClipRef[] {
+  const variant = activeVariant(snapshot);
+  if (variant === undefined) return [];
+  const present = new Set(
+    variant.tracks.flatMap((track) => track.clips.map((clip) => `${track.id}\u0000${clip.id}`)),
+  );
+  const kept = clips.filter((ref) => present.has(`${ref.trackId}\u0000${ref.clipId}`));
+  return kept.length === clips.length ? clips : kept;
+}
+
+export function createEditorStore(options: EditorStoreOptions): EditorStore {
+  const { client } = options;
+  const createId = options.createId ?? (() => globalThis.crypto.randomUUID());
+  const now = options.now ?? (() => new Date());
+  const autosaveInactivityMs =
+    options.defaultAutosaveInactivityMs ?? DEFAULT_AUTOSAVE_INACTIVITY_MS;
+
+  let state: EditorState = INITIAL_EDITOR_STATE;
+  const listeners = new Set<() => void>();
+  let connection: EventConnection | null = null;
+  /** Serializes mutations so each one is sent against the latest known revision. */
+  let mutationQueue: Promise<unknown> = Promise.resolve();
+  /** Command IDs this client sent; their revision events do not require a refetch. */
+  const ownCommandIds = new Set<string>();
+  /** Increments on open/close so late responses for a previous project are discarded. */
+  let sessionGeneration = 0;
+
+  function setState(update: (current: EditorState) => EditorState): void {
+    const next = update(state);
+    if (next === state) return;
+    state = next;
+    for (const listener of listeners) listener();
+  }
+
+  function beginOperation(kind: PendingOperationKind, label: string): string {
+    const id = createId();
+    const operation: PendingOperation = { id, kind, label, startedAt: now().toISOString() };
+    setState((current) => ({
+      ...current,
+      pendingOperations: [...current.pendingOperations, operation],
+    }));
+    return id;
+  }
+
+  function endOperation(id: string): void {
+    setState((current) => ({
+      ...current,
+      pendingOperations: current.pendingOperations.filter((operation) => operation.id !== id),
+    }));
+  }
+
+  function acceptSnapshot(snapshot: ProjectSnapshotV1): void {
+    const frozen = deepFreeze(snapshot);
+    setState((current) => {
+      const previous = current.project.snapshot;
+      if (
+        previous !== null &&
+        previous.projectId === frozen.projectId &&
+        previous.revision > frozen.revision
+      ) {
+        // An older response arrived after a newer one; keep the newer authoritative state.
+        return current;
+      }
+      const duration = activeVariant(frozen)?.durationUs ?? 0;
+      const changed = previous === null || previous.revision !== frozen.revision;
+      return {
+        ...current,
+        project: {
+          status: "ready",
+          requestedProjectId: frozen.projectId,
+          snapshot: frozen,
+          error: null,
+        },
+        selection: { clips: pruneSelection(current.selection.clips, frozen) },
+        playheadUs: Math.min(current.playheadUs, duration),
+        previewEpoch: changed ? current.previewEpoch + 1 : current.previewEpoch,
+      };
+    });
+  }
+
+  function reportError(error: unknown): StructuredError {
+    const structured = toServiceError(error).toStructured();
+    setState((current) => ({ ...current, lastError: structured }));
+    return structured;
+  }
+
+  function handleEvent(event: WebSocketEventV1): void {
+    switch (event.type) {
+      case "project.revision_changed": {
+        const snapshot = state.project.snapshot;
+        if (snapshot === null || event.payload.revision <= snapshot.revision) return;
+        if (ownCommandIds.has(event.payload.commandId)) return;
+        void resync("revision_gap");
+        return;
+      }
+      case "preview.invalidated":
+        setState((current) => ({ ...current, previewEpoch: current.previewEpoch + 1 }));
+        return;
+      case "project.autosave_changed":
+        setState((current) => ({
+          ...current,
+          autosave: {
+            status: event.payload.status,
+            // Keep the last good snapshot while a newer autosave is pending or failing.
+            snapshotId: event.payload.snapshotId ?? current.autosave.snapshotId,
+            failureCode: event.payload.status === "failed" ? event.payload.failureCode : null,
+          },
+        }));
+        return;
+      default:
+        // AI plan, Tool Call, and job events are consumed by later feature panels.
+        return;
+    }
+  }
+
+  function connect(projectId: string): void {
+    connection?.stop();
+    connection = null;
+    if (options.connectEvents === undefined) return;
+    const generation = sessionGeneration;
+    connection = options.connectEvents(projectId, {
+      getKnownRevision: () => state.project.snapshot?.revision ?? null,
+      onEvent: (event) => {
+        if (generation === sessionGeneration) handleEvent(event);
+      },
+      onResync: (reason) => {
+        if (generation === sessionGeneration) void resync(reason);
+      },
+      onStatusChange: (status) => {
+        if (generation === sessionGeneration)
+          setState((current) => ({ ...current, connection: status }));
+      },
+    });
+  }
+
+  function enqueueMutation<T>(run: () => Promise<T>): Promise<T> {
+    const result = mutationQueue.then(run, run);
+    mutationQueue = result.catch(() => undefined);
+    return result;
+  }
+
+  function requireOpenProject(): ProjectSnapshotV1 {
+    const snapshot = state.project.snapshot;
+    if (snapshot === null) {
+      throw clientError(CLIENT_ERROR_CODES.noProjectOpen, "Open a project before editing.");
+    }
+    return snapshot;
+  }
+
+  async function handleMutationFailure(error: unknown, generation: number): Promise<void> {
+    if (generation !== sessionGeneration) return;
+    const structured = reportError(error);
+    if (structured.code === SERVICE_ERROR_CODES.revisionConflict) await resync("revision_gap");
+  }
+
+  async function openWith(
+    kind: "create_project" | "open_project",
+    label: string,
+    requestedProjectId: string | null,
+    load: () => Promise<ProjectSnapshotV1>,
+  ): Promise<void> {
+    connection?.stop();
+    connection = null;
+    sessionGeneration += 1;
+    const generation = sessionGeneration;
+    ownCommandIds.clear();
+    setState((current) => ({
+      ...current,
+      project: { status: "loading", requestedProjectId, snapshot: null, error: null },
+      selection: { clips: [] },
+      playheadUs: 0,
+      save: INITIAL_EDITOR_STATE.save,
+      autosave: INITIAL_EDITOR_STATE.autosave,
+      connection: "idle",
+      lastError: null,
+    }));
+    const operationId = beginOperation(kind, label);
+    try {
+      const snapshot = await load();
+      if (generation !== sessionGeneration) return;
+      acceptSnapshot(snapshot);
+      setState((current) => ({
+        ...current,
+        save: { ...current.save, lastSavedRevision: snapshot.revision },
+      }));
+      connect(snapshot.projectId);
+    } catch (error) {
+      if (generation !== sessionGeneration) return;
+      const structured = toServiceError(error).toStructured();
+      setState((current) => ({
+        ...current,
+        project: { status: "error", requestedProjectId, snapshot: null, error: structured },
+      }));
+    } finally {
+      endOperation(operationId);
+    }
+  }
+
+  async function resync(reason: ResyncReason = "reconnected"): Promise<void> {
+    const snapshot = state.project.snapshot;
+    if (snapshot === null) return;
+    const generation = sessionGeneration;
+    const operationId = beginOperation(
+      "resync",
+      reason === "reconnected" ? "Refreshing after reconnect" : "Refreshing project",
+    );
+    try {
+      const latest = await client.loadProject(snapshot.projectId);
+      if (generation === sessionGeneration) acceptSnapshot(latest);
+    } catch (error) {
+      if (generation === sessionGeneration) reportError(error);
+    } finally {
+      endOperation(operationId);
+    }
+  }
+
+  async function runHistory(action: "undo" | "redo"): Promise<boolean> {
+    return enqueueMutation(async () => {
+      const allowed = action === "undo" ? canUndo(state) : canRedo(state);
+      if (!allowed) return false;
+      const snapshot = requireOpenProject();
+      const generation = sessionGeneration;
+      const operationId = beginOperation(action, action === "undo" ? "Undo" : "Redo");
+      try {
+        const input = { expectedRevision: snapshot.revision, idempotencyKey: createId() };
+        const next =
+          action === "undo"
+            ? await client.undo(snapshot.projectId, input)
+            : await client.redo(snapshot.projectId, input);
+        if (generation !== sessionGeneration) return false;
+        acceptSnapshot(next);
+        return true;
+      } catch (error) {
+        await handleMutationFailure(error, generation);
+        return false;
+      } finally {
+        endOperation(operationId);
+      }
+    });
+  }
+
+  async function loadProjects(): Promise<void> {
+    setState((current) => ({
+      ...current,
+      projects: { ...current.projects, status: "loading", error: null },
+    }));
+    const operationId = beginOperation("list_projects", "Loading projects");
+    try {
+      const items = await client.listProjects();
+      setState((current) => ({
+        ...current,
+        projects: { status: "ready", items: deepFreeze(items), error: null },
+      }));
+    } catch (error) {
+      const structured = toServiceError(error).toStructured();
+      setState((current) => ({
+        ...current,
+        projects: { ...current.projects, status: "error", error: structured },
+      }));
+    } finally {
+      endOperation(operationId);
+    }
+  }
+
+  return {
+    getState: () => state,
+
+    subscribe(listener) {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+
+    loadProjects,
+
+    createProject(name) {
+      const trimmed = name.trim();
+      return openWith("create_project", `Creating ${trimmed}`, null, () =>
+        client.createProject({ name: trimmed, autosaveInactivityMs }),
+      );
+    },
+
+    openProject(projectId) {
+      return openWith("open_project", "Opening project", projectId, () =>
+        client.loadProject(projectId),
+      );
+    },
+
+    closeProject() {
+      connection?.stop();
+      connection = null;
+      sessionGeneration += 1;
+      ownCommandIds.clear();
+      setState((current) => ({
+        ...INITIAL_EDITOR_STATE,
+        projects: current.projects,
+        recovery: current.recovery,
+        pendingOperations: current.pendingOperations.filter(
+          (operation) => operation.kind === "list_projects",
+        ),
+      }));
+    },
+
+    dispatchCommand(command) {
+      return enqueueMutation(async () => {
+        const generation = sessionGeneration;
+        let operationId: string | null = null;
+        let commandId: string | null = null;
+        try {
+          const snapshot = requireOpenProject();
+          const envelope: CommandEnvelopeV1 = {
+            id: createId(),
+            idempotencyKey: createId(),
+            expectedRevision: snapshot.revision,
+            actor: "creator",
+            command,
+          };
+          commandId = envelope.id;
+          ownCommandIds.add(commandId);
+          operationId = beginOperation("command", command.type);
+          const next = await client.applyCommand(snapshot.projectId, envelope);
+          if (generation !== sessionGeneration) return false;
+          acceptSnapshot(next);
+          return true;
+        } catch (error) {
+          await handleMutationFailure(error, generation);
+          return false;
+        } finally {
+          // Once the response is applied, the event client drops this revision as stale.
+          if (commandId !== null) ownCommandIds.delete(commandId);
+          if (operationId !== null) endOperation(operationId);
+        }
+      });
+    },
+
+    undo: () => runHistory("undo"),
+    redo: () => runHistory("redo"),
+
+    save() {
+      // Saves are pessimistic: the status reads "saved" only after the service confirms.
+      return enqueueMutation(async () => {
+        if (state.project.snapshot === null || isSaving(state)) return false;
+        const snapshot = state.project.snapshot;
+        const generation = sessionGeneration;
+        setState((current) => ({
+          ...current,
+          save: { ...current.save, status: "saving", error: null },
+        }));
+        const operationId = beginOperation("save", "Saving project");
+        try {
+          const result = await client.save(snapshot.projectId, {
+            expectedRevision: snapshot.revision,
+            idempotencyKey: createId(),
+          });
+          if (generation !== sessionGeneration) return false;
+          setState((current) => ({
+            ...current,
+            save: {
+              status: "saved",
+              lastSavedRevision: result.revision,
+              lastSavedAt: result.savedAt,
+              error: null,
+            },
+          }));
+          return true;
+        } catch (error) {
+          if (generation !== sessionGeneration) return false;
+          const structured = toServiceError(error).toStructured();
+          setState((current) => ({
+            ...current,
+            save: { ...current.save, status: "failed", error: structured },
+            lastError: structured,
+          }));
+          if (structured.code === SERVICE_ERROR_CODES.revisionConflict)
+            await resync("revision_gap");
+          return false;
+        } finally {
+          endOperation(operationId);
+        }
+      });
+    },
+
+    resync,
+
+    setSelection(clips) {
+      const snapshot = state.project.snapshot;
+      const next = snapshot === null ? [] : pruneSelection([...clips], snapshot);
+      setState((current) => ({ ...current, selection: { clips: Object.freeze([...next]) } }));
+    },
+
+    setPlayhead(timeUs) {
+      const duration = activeVariant(state.project.snapshot)?.durationUs ?? 0;
+      const clamped = Math.min(
+        Math.max(0, Math.round(Number.isFinite(timeUs) ? timeUs : 0)),
+        duration,
+      );
+      setState((current) =>
+        current.playheadUs === clamped ? current : { ...current, playheadUs: clamped },
+      );
+    },
+
+    dismissError() {
+      setState((current) =>
+        current.lastError === null ? current : { ...current, lastError: null },
+      );
+    },
+
+    async loadRecovery() {
+      setState((current) => ({
+        ...current,
+        recovery: { ...current.recovery, status: "loading", error: null },
+      }));
+      const operationId = beginOperation("recovery", "Checking for recovered work");
+      try {
+        const result = await client.getRecovery();
+        setState((current) => ({
+          ...current,
+          recovery: {
+            ...current.recovery,
+            status: "ready",
+            offers: deepFreeze(result.offers),
+            error: null,
+          },
+        }));
+      } catch (error) {
+        const structured = toServiceError(error).toStructured();
+        setState((current) => ({
+          ...current,
+          recovery: { ...current.recovery, status: "error", error: structured },
+        }));
+      } finally {
+        endOperation(operationId);
+      }
+    },
+
+    async decideRecovery(projectId, decision) {
+      if (state.recovery.decidingProjectId !== null) return false;
+      setState((current) => ({
+        ...current,
+        recovery: {
+          ...current.recovery,
+          decidingProjectId: projectId,
+          error: null,
+          announcement: null,
+        },
+      }));
+      const operationId = beginOperation(
+        "recovery",
+        decision === "accept" ? "Recovering project" : "Dismissing recovery",
+      );
+      try {
+        const result = await client.decideRecovery(projectId, {
+          decision,
+          idempotencyKey: createId(),
+        });
+        setState((current) => ({
+          ...current,
+          recovery: {
+            ...current.recovery,
+            offers: current.recovery.offers.filter((offer) => offer.projectId !== projectId),
+            decidingProjectId: null,
+            announcement: result.message,
+          },
+        }));
+        if (result.decision === "accepted") void loadProjects();
+        return true;
+      } catch (error) {
+        const structured = toServiceError(error).toStructured();
+        setState((current) => ({
+          ...current,
+          recovery: { ...current.recovery, decidingProjectId: null, error: structured },
+        }));
+        return false;
+      } finally {
+        endOperation(operationId);
+      }
+    },
+
+    dispose() {
+      connection?.stop();
+      connection = null;
+      sessionGeneration += 1;
+      listeners.clear();
+    },
+  };
+}

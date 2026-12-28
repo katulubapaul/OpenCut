@@ -1,0 +1,24 @@
+{
+  "name": "@opencut/media-process",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "tsc --project tsconfig.build.json",
+    "test": "vitest run --root ../.. packages/media-process/src",
+    "typecheck": "tsc --project tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "@opencut/contracts": "0.0.0"
+  },
+  "devDependencies": {
+    "@opencut/test-fixtures": "0.0.0",
+    "@types/node": "^22.10.0",
+    "fast-check": "^4.0.0",
+    "vitest": "^4.0.0"
+  },
+  "exports": {
+    ".": "./dist/index.js"
+  },
+  "types": "./dist/index.d.ts"
+}
