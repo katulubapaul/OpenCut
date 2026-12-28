@@ -6,6 +6,16 @@ import {
   ImportAssetsRequestV1Schema,
   ImportAssetsResponseV1Schema,
   MediaUrlResponseV1Schema,
+  CreateTranscriptionConsentRequestV1Schema,
+  CreateTranscriptionRequestV1Schema,
+  TranscriptionConsentResponseV1Schema,
+  TranscriptionListResponseV1Schema,
+  TranscriptionProvidersResponseV1Schema,
+  TranscriptionResponseV1Schema,
+  type TimeRange,
+  type TranscriptionConsentResponseV1,
+  type TranscriptionProviderInfoV1,
+  type TranscriptionV1,
   RecoveryDecisionRequestV1Schema,
   SaveProjectRequestV1Schema,
   type CommandEnvelopeV1,
@@ -62,6 +72,22 @@ export interface ImportAssetsInput {
   idempotencyKey: string;
 }
 
+export interface TranscriptionConsentInput {
+  providerId: string;
+  assetId: string;
+  /** Source ranges; empty means the whole asset. */
+  ranges: TimeRange[];
+  idempotencyKey: string;
+}
+
+export interface StartTranscriptionInput {
+  assetId: string;
+  ranges: TimeRange[];
+  language: string;
+  consentRecordId: string;
+  idempotencyKey: string;
+}
+
 export interface EventsEndpoint {
   url: string;
   protocols: string[];
@@ -75,6 +101,14 @@ export interface ServiceClient {
   importAssets(projectId: string, input: ImportAssetsInput): Promise<ImportAssetsResponseV1>;
   /** A short-lived, same-origin link that media elements can load for one asset. */
   getMediaUrl(projectId: string, assetId: string): Promise<MediaUrlResponseV1>;
+  listTranscriptionProviders(): Promise<TranscriptionProviderInfoV1[]>;
+  /** Records what would be sent; nothing is sent until startTranscription. */
+  createTranscriptionConsent(
+    projectId: string,
+    input: TranscriptionConsentInput,
+  ): Promise<TranscriptionConsentResponseV1>;
+  startTranscription(projectId: string, input: StartTranscriptionInput): Promise<TranscriptionV1>;
+  listTranscriptions(projectId: string): Promise<TranscriptionV1[]>;
   applyCommand(projectId: string, envelope: CommandEnvelopeV1): Promise<ProjectSnapshotV1>;
   undo(projectId: string, input: HistoryInput): Promise<ProjectSnapshotV1>;
   redo(projectId: string, input: HistoryInput): Promise<ProjectSnapshotV1>;
@@ -230,6 +264,53 @@ export function createServiceClient(options: ServiceClientOptions): ServiceClien
         projectPath(projectId, `/assets/${encodeURIComponent(assetId)}/media-url`),
         MediaUrlResponseV1Schema,
       );
+    },
+
+    async listTranscriptionProviders() {
+      const result = await request(
+        "GET",
+        "/api/transcription/providers",
+        TranscriptionProvidersResponseV1Schema,
+      );
+      return result.providers;
+    },
+
+    async createTranscriptionConsent(projectId, input) {
+      const body = validateRequest(CreateTranscriptionConsentRequestV1Schema, {
+        schemaVersion: CONTRACT_SCHEMA_VERSION,
+        ...input,
+      });
+      return request(
+        "POST",
+        projectPath(projectId, "/transcription-consents"),
+        TranscriptionConsentResponseV1Schema,
+        body,
+        input.idempotencyKey,
+      );
+    },
+
+    async startTranscription(projectId, input) {
+      const body = validateRequest(CreateTranscriptionRequestV1Schema, {
+        schemaVersion: CONTRACT_SCHEMA_VERSION,
+        ...input,
+      });
+      const result = await request(
+        "POST",
+        projectPath(projectId, "/transcriptions"),
+        TranscriptionResponseV1Schema,
+        body,
+        input.idempotencyKey,
+      );
+      return result.transcription;
+    },
+
+    async listTranscriptions(projectId) {
+      const result = await request(
+        "GET",
+        projectPath(projectId, "/transcriptions"),
+        TranscriptionListResponseV1Schema,
+      );
+      return result.transcriptions;
     },
 
     async importAssets(projectId, input) {

@@ -8,6 +8,7 @@ import { useEditorState } from "./editor-context.js";
 import { MediaBin } from "./MediaBin.js";
 import { PreviewMonitor } from "./PreviewMonitor.js";
 import { Timeline } from "./Timeline.js";
+import { TranscriptPanel } from "./TranscriptPanel.js";
 
 export { formatTimecode } from "./timecode.js";
 
@@ -110,10 +111,7 @@ export function EditorShell({
 
         <Timeline />
 
-        <section aria-labelledby="transcript-heading">
-          <h3 id="transcript-heading">Transcript</h3>
-          <p>{Object.keys(snapshot.transcripts).length} transcripts</p>
-        </section>
+        <TranscriptPanel />
       </main>
     </div>
   );

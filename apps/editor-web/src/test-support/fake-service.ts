@@ -2,6 +2,9 @@ import type {
   CommandEnvelopeV1,
   ImportAssetsResponseV1,
   MediaUrlResponseV1,
+  TranscriptionConsentResponseV1,
+  TranscriptionProviderInfoV1,
+  TranscriptionV1,
   ProjectSnapshotV1,
 } from "@opencut/contracts";
 import { ProjectBuilder } from "@opencut/test-fixtures/builders";
@@ -20,6 +23,8 @@ import type {
   CreateProjectInput,
   HistoryInput,
   ImportAssetsInput,
+  StartTranscriptionInput,
+  TranscriptionConsentInput,
   RecoveryDecisionInput,
   ServiceClient,
 } from "../api/service-client.js";
@@ -165,6 +170,74 @@ export class FakeServiceClient implements ServiceClient {
       source,
       mimeType: "video/mp4",
     };
+  }
+
+  public transcriptionProviders: TranscriptionProviderInfoV1[] = [];
+  public transcriptions: TranscriptionV1[] = [];
+  /** Whether the next consent reports a first transfer to its provider. */
+  public firstTransfer = false;
+
+  public async listTranscriptionProviders(): Promise<TranscriptionProviderInfoV1[]> {
+    this.record("listTranscriptionProviders", []);
+    return structuredClone(this.transcriptionProviders);
+  }
+
+  public async createTranscriptionConsent(
+    projectId: string,
+    input: TranscriptionConsentInput,
+  ): Promise<TranscriptionConsentResponseV1> {
+    this.record("createTranscriptionConsent", [projectId, input]);
+    const provider = this.transcriptionProviders.find((item) => item.id === input.providerId);
+    const asset = this.snapshot.assets[input.assetId];
+    return {
+      firstTransfer: this.firstTransfer,
+      consent: {
+        id: `consent-${input.idempotencyKey}`,
+        projectId,
+        providerId: input.providerId,
+        destination: provider?.destination ?? "unknown",
+        contentCategories: ["audio"],
+        assetId: input.assetId,
+        ranges:
+          input.ranges.length > 0
+            ? input.ranges
+            : [{ startUs: 0, endUs: asset?.probe.durationUs ?? 1 }],
+        createdAt: "2025-01-01T00:00:00.000Z",
+        usedByTranscriptionId: null,
+      },
+    };
+  }
+
+  public async startTranscription(
+    projectId: string,
+    input: StartTranscriptionInput,
+  ): Promise<TranscriptionV1> {
+    this.record("startTranscription", [projectId, input]);
+    const transcription: TranscriptionV1 = {
+      schemaVersion: 1,
+      id: `transcription-${input.idempotencyKey}`,
+      projectId,
+      assetId: input.assetId,
+      transcriptId: `transcript-${input.assetId}`,
+      providerId: this.transcriptionProviders[0]?.id ?? "fake",
+      consentRecordId: input.consentRecordId,
+      language: input.language,
+      status: "queued",
+      ranges: input.ranges,
+      completedRanges: [],
+      failedRanges: [],
+      errorCode: null,
+      errorMessage: null,
+      createdAt: "2025-01-01T00:00:00.000Z",
+      updatedAt: "2025-01-01T00:00:00.000Z",
+    };
+    this.transcriptions = [...this.transcriptions, transcription];
+    return structuredClone(transcription);
+  }
+
+  public async listTranscriptions(projectId: string): Promise<TranscriptionV1[]> {
+    this.record("listTranscriptions", [projectId]);
+    return structuredClone(this.transcriptions);
   }
 
   private checkRevision(expected: number): void {

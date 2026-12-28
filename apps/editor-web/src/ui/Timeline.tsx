@@ -205,6 +205,7 @@ export function Timeline() {
   const selection = useEditorState((state) => state.selection.clips);
   const playheadUs = useEditorState((state) => state.playheadUs);
   const view = useEditorState((state) => state.timelineView);
+  const proposal = useEditorState((state) => state.transcription.proposal);
   const [drag, setDragState] = useState<DragState | null>(null);
   // Pointer handlers read the ref so a second event in one frame sees the latest drag.
   const dragRef = useRef<DragState | null>(null);
@@ -524,6 +525,21 @@ export function Timeline() {
               </div>
             );
           })}
+          {(proposal?.ranges ?? []).map((range) => (
+            <div
+              key={`${String(range.startUs)}-${String(range.endUs)}`}
+              className="timeline-proposal"
+              data-testid="timeline-proposal"
+              aria-hidden="true"
+              style={{
+                position: "absolute",
+                top: 0,
+                bottom: 0,
+                left: usToPx(range.startUs, pxPerSecond),
+                width: Math.max(2, usToPx(range.endUs - range.startUs, pxPerSecond)),
+              }}
+            />
+          ))}
           <div
             className="timeline-playhead"
             aria-hidden="true"

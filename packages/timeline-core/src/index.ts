@@ -7,3 +7,4 @@ export * from "./domain-errors.js";
 export * from "./preview-invalidations.js";
 export * from "./history.js";
 export * from "./source-asset-registry.js";
+export * from "./transcript-mapping.js";
