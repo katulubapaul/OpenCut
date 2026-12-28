@@ -116,6 +116,8 @@ export const TimelineVariantV1Schema = z
   .object({
     id: IdSchema,
     derivedFromVariantId: IdSchema.nullable(),
+    /** Shown in the variant list. Projects made before variants had names have none. */
+    name: z.string().min(1).max(80).optional(),
     aspectRatio: AspectRatioSchema,
     durationUs: TimeUsSchema,
     tracks: z.array(TrackV1Schema),

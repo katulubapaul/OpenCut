@@ -371,6 +371,7 @@ function validateVariantCommand(
       }
       return;
     case "set_aspect_ratio":
+    case "select_variant":
       return;
   }
 }
@@ -437,11 +438,15 @@ export function reduceEditCommand(
   if (!validation.valid) throw new InvalidEditCommandError(validation.errors);
 
   if (command.type === "create_variant") {
+    // Structural sharing: the new variant reuses the source's Track objects. Snapshots
+    // are immutable and every later edit clones the variant it changes, so editing
+    // either variant never touches the other.
     const source = snapshot.variants[command.sourceVariantId]!;
     const variant: TimelineVariantV1 = {
-      ...structuredClone(source),
+      ...source,
       id: command.variantId,
       derivedFromVariantId: source.id,
+      name: command.name,
       aspectRatio: command.aspectRatio,
       safeZonePreset: command.aspectRatio === "16:9" ? "youtube" : "tiktok",
     };
@@ -450,6 +455,10 @@ export function reduceEditCommand(
       variants: { ...snapshot.variants, [variant.id]: variant },
       activeVariantId: variant.id,
     };
+  }
+
+  if (command.type === "select_variant") {
+    return { ...snapshot, activeVariantId: command.variantId };
   }
 
   const cloned = cloneVariantForEdit(snapshot, command.variantId);

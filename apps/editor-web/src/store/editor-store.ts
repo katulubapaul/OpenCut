@@ -387,6 +387,7 @@ const COMMAND_LABELS: Readonly<Record<EditCommandV1["type"], string>> = {
   set_aspect_ratio: "aspect ratio change",
   apply_layout_template: "layout change",
   create_variant: "new variant",
+  select_variant: "version switch",
 };
 
 export function commandLabel(type: EditCommandV1["type"]): string {

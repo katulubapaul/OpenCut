@@ -9,3 +9,4 @@ export * from "./history.js";
 export * from "./source-asset-registry.js";
 export * from "./transcript-mapping.js";
 export * from "./captions.js";
+export * from "./layout-templates.js";

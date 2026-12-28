@@ -386,3 +386,60 @@ describe("undo, redo, and save", () => {
     ).rejects.toMatchObject({ status: 409, code: "REVISION_CONFLICT" });
   });
 });
+
+describe("variants", () => {
+  function command(
+    snapshot: ProjectSnapshotV1,
+    edit: CommandEnvelopeV1["command"],
+  ): ProjectSnapshotV1 {
+    const key = nextId();
+    return service.applyCommand(
+      snapshot.projectId,
+      {
+        schemaVersion: CONTRACT_SCHEMA_VERSION,
+        envelope: {
+          id: key,
+          idempotencyKey: key,
+          expectedRevision: snapshot.revision,
+          actor: "creator",
+          command: edit,
+        },
+      },
+      key,
+    ).body.snapshot;
+  }
+
+  it("keeps the original version after a conversion, through edits, undo, and reload", async () => {
+    const created = await create();
+    const mainId = created.activeVariantId;
+    const withCaption = apply(created, "caption-1");
+    const converted = command(withCaption, {
+      type: "create_variant",
+      sourceVariantId: mainId,
+      variantId: "vertical",
+      aspectRatio: "9:16",
+      name: "TikTok",
+    });
+    expect(converted.activeVariantId).toBe("vertical");
+    const edited = command(converted, {
+      type: "delete_clip",
+      variantId: "vertical",
+      trackId: "track-caption-1",
+      clipId: "caption-1",
+    });
+    const switched = command(edited, { type: "select_variant", variantId: mainId });
+    const reloaded = service.loadProject(created.projectId);
+    expect(reloaded).toEqual(switched);
+    expect(reloaded.activeVariantId).toBe(mainId);
+    expect(reloaded.variants[mainId]).toEqual(withCaption.variants[mainId]);
+    expect(reloaded.variants["vertical"]?.name).toBe("TikTok");
+    expect(
+      reloaded.variants["vertical"]?.tracks.find((track) => track.id === "track-caption-1")?.clips,
+    ).toEqual([]);
+
+    const undone = history(history(switched, "undo"), "undo");
+    expect(undone.activeVariantId).toBe("vertical");
+    expect(undone.variants["vertical"]).toEqual(converted.variants["vertical"]);
+    expect(undone.variants[mainId]).toEqual(withCaption.variants[mainId]);
+  });
+});

@@ -1,0 +1,273 @@
+import type { ProjectSnapshotV1, TimelineVariantV1 } from "@opencut/contracts";
+import {
+  buildLayoutCommand,
+  LayoutTemplateError,
+  templatesFor,
+  type LayoutTemplateId,
+} from "@opencut/timeline-core";
+import { useId, useState } from "react";
+
+import { activeVariant } from "../store/editor-store.js";
+import { useEditor, useEditorState } from "./editor-context.js";
+import { clipName, trackLabels } from "./Timeline.js";
+
+/*
+ * Versions and layouts (Requirements 6.1–6.3).
+ *
+ * A Project can hold a horizontal (YouTube, 16:9) and a vertical (TikTok, 9:16) version
+ * of the same edit. Making a version copies the current one and leaves it unchanged and
+ * editable; either can be chosen for editing. Changing a version's canvas changes only
+ * its frame, never timing. A Layout Template arranges the chosen clips and captions in
+ * one undoable edit.
+ */
+
+const PLATFORM: Readonly<Record<TimelineVariantV1["aspectRatio"], string>> = {
+  "16:9": "horizontal 16:9, YouTube",
+  "9:16": "vertical 9:16, TikTok",
+};
+
+export function variantLabel(variant: TimelineVariantV1): string {
+  return variant.name ?? (variant.derivedFromVariantId === null ? "Main" : "Version");
+}
+
+function variantList(snapshot: ProjectSnapshotV1): TimelineVariantV1[] {
+  return Object.values(snapshot.variants);
+}
+
+function Versions({ snapshot }: { snapshot: ProjectSnapshotV1 }) {
+  const { store } = useEditor();
+  const current = activeVariant(snapshot);
+  const other = current?.aspectRatio === "9:16" ? "16:9" : "9:16";
+  const [name, setName] = useState("");
+  const nameId = useId();
+  if (current === undefined) return null;
+  const defaultName = other === "9:16" ? "TikTok" : "YouTube";
+
+  return (
+    <section aria-labelledby={`${nameId}-heading`}>
+      <h4 id={`${nameId}-heading`}>Versions</h4>
+      <ul aria-label="Versions" className="variant-list">
+        {variantList(snapshot).map((variant) => {
+          const active = variant.id === snapshot.activeVariantId;
+          const source =
+            variant.derivedFromVariantId === null
+              ? undefined
+              : snapshot.variants[variant.derivedFromVariantId];
+          return (
+            <li key={variant.id} data-testid={`variant-${variant.id}`} data-active={active}>
+              <strong>{variantLabel(variant)}</strong> ({PLATFORM[variant.aspectRatio]})
+              {source === undefined ? null : `, made from ${variantLabel(source)}`}.{" "}
+              {active ? (
+                <span aria-current="true">Editing this version.</span>
+              ) : (
+                <button
+                  type="button"
+                  aria-label={`Edit ${variantLabel(variant)}`}
+                  onClick={() =>
+                    void store.dispatchCommand({ type: "select_variant", variantId: variant.id })
+                  }
+                >
+                  Edit this version
+                </button>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+      <form
+        aria-label="Make a new version"
+        onSubmit={(event) => {
+          event.preventDefault();
+          void store
+            .dispatchCommand({
+              type: "create_variant",
+              sourceVariantId: current.id,
+              variantId: `variant-${store.newId()}`,
+              aspectRatio: other,
+              name: name.trim() === "" ? defaultName : name.trim(),
+            })
+            .then((done) => {
+              if (done) setName("");
+            });
+        }}
+      >
+        <label htmlFor={nameId}>Name of the new {other} version</label>{" "}
+        <input
+          id={nameId}
+          value={name}
+          maxLength={80}
+          placeholder={defaultName}
+          onChange={(event) => setName(event.target.value)}
+        />{" "}
+        <button type="submit">Make {other === "9:16" ? "vertical" : "horizontal"} version</button>
+        <p className="hint">
+          {variantLabel(current)} stays as it is and can still be edited. The new version starts
+          with the same clips and timing.
+        </p>
+      </form>
+    </section>
+  );
+}
+
+function Canvas({ variant }: { variant: TimelineVariantV1 }) {
+  const { store } = useEditor();
+  const groupId = useId();
+  return (
+    <fieldset>
+      <legend id={groupId}>Canvas of {variantLabel(variant)}</legend>
+      {(["16:9", "9:16"] as const).map((ratio) => (
+        <label key={ratio}>
+          <input
+            type="radio"
+            name={`${groupId}-ratio`}
+            checked={variant.aspectRatio === ratio}
+            onChange={() =>
+              void store.dispatchCommand({
+                type: "set_aspect_ratio",
+                variantId: variant.id,
+                aspectRatio: ratio,
+              })
+            }
+          />{" "}
+          {PLATFORM[ratio]}{" "}
+        </label>
+      ))}
+      <p className="hint">
+        Changing the canvas changes the frame only; clip timing stays the same.
+      </p>
+    </fieldset>
+  );
+}
+
+function Layouts({
+  snapshot,
+  variant,
+}: {
+  snapshot: ProjectSnapshotV1;
+  variant: TimelineVariantV1;
+}) {
+  const { store } = useEditor();
+  const templates = templatesFor(variant.aspectRatio);
+  const [templateId, setTemplateId] = useState<LayoutTemplateId | "">("");
+  const [main, setMain] = useState("");
+  const [presenter, setPresenter] = useState("");
+  const [captions, setCaptions] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const ids = { template: useId(), main: useId(), presenter: useId(), captions: useId() };
+  const template = templates.find((item) => item.id === templateId) ?? templates[0];
+  if (template === undefined) return null;
+
+  const labels = trackLabels(variant.tracks);
+  const visualClips = variant.tracks
+    .filter((track) => track.kind === "video" || track.kind === "graphic")
+    .flatMap((track) =>
+      track.clips.map((clip) => ({
+        id: clip.id,
+        label: `${clipName(snapshot, clip)} (${labels.get(track.id) ?? track.kind})`,
+      })),
+    );
+  const captionIds = variant.tracks
+    .filter((track) => track.kind === "caption")
+    .flatMap((track) => track.clips.map((clip) => clip.id));
+  const mainId =
+    main !== "" && visualClips.some((clip) => clip.id === main) ? main : (visualClips[0]?.id ?? "");
+  const needsPresenter = template.roles.includes("presenter");
+  const presenterId =
+    presenter !== "" && presenter !== mainId && visualClips.some((clip) => clip.id === presenter)
+      ? presenter
+      : (visualClips.find((clip) => clip.id !== mainId)?.id ?? "");
+
+  return (
+    <form
+      aria-label="Apply a layout"
+      onSubmit={(event) => {
+        event.preventDefault();
+        setError(null);
+        try {
+          const command = buildLayoutCommand(snapshot, variant.id, template.id, {
+            main: mainId === "" ? [] : [mainId],
+            ...(needsPresenter ? { presenter: presenterId === "" ? [] : [presenterId] } : {}),
+            captions: captions ? captionIds : [],
+          });
+          void store.dispatchCommand(command);
+        } catch (caught) {
+          if (caught instanceof LayoutTemplateError) setError(caught.message);
+          else throw caught;
+        }
+      }}
+    >
+      <h4>Layout</h4>
+      <label htmlFor={ids.template}>Layout template</label>{" "}
+      <select
+        id={ids.template}
+        value={template.id}
+        onChange={(event) => setTemplateId(event.target.value as LayoutTemplateId)}
+      >
+        {templates.map((item) => (
+          <option key={item.id} value={item.id}>
+            {item.name}
+          </option>
+        ))}
+      </select>
+      <p className="hint" data-testid="layout-description">
+        {template.description}
+      </p>
+      {visualClips.length === 0 ? (
+        <p>Add a video or image clip to this version to use a layout.</p>
+      ) : (
+        <>
+          <label htmlFor={ids.main}>Main video</label>{" "}
+          <select id={ids.main} value={mainId} onChange={(event) => setMain(event.target.value)}>
+            {visualClips.map((clip) => (
+              <option key={clip.id} value={clip.id}>
+                {clip.label}
+              </option>
+            ))}
+          </select>{" "}
+          {needsPresenter ? (
+            <>
+              <label htmlFor={ids.presenter}>Presenter video</label>{" "}
+              <select
+                id={ids.presenter}
+                value={presenterId}
+                onChange={(event) => setPresenter(event.target.value)}
+              >
+                {visualClips
+                  .filter((clip) => clip.id !== mainId)
+                  .map((clip) => (
+                    <option key={clip.id} value={clip.id}>
+                      {clip.label}
+                    </option>
+                  ))}
+              </select>{" "}
+            </>
+          ) : null}
+          <input
+            id={ids.captions}
+            type="checkbox"
+            checked={captions}
+            disabled={captionIds.length === 0}
+            onChange={(event) => setCaptions(event.target.checked)}
+          />{" "}
+          <label htmlFor={ids.captions}>Place the captions ({captionIds.length})</label>{" "}
+          <button type="submit">Apply layout</button>
+        </>
+      )}
+      {error === null ? null : <p role="alert">{error}</p>}
+    </form>
+  );
+}
+
+export function LayoutPanel() {
+  const snapshot = useEditorState((state) => state.project.snapshot);
+  const variant = activeVariant(snapshot);
+  if (snapshot === null || variant === undefined) return null;
+  return (
+    <section aria-labelledby="layout-heading" className="layout-panel">
+      <h3 id="layout-heading">Versions and layout</h3>
+      <Versions snapshot={snapshot} />
+      <Canvas variant={variant} />
+      <Layouts snapshot={snapshot} variant={variant} />
+    </section>
+  );
+}

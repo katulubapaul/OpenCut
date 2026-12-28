@@ -146,7 +146,7 @@ Implement the focused OpenCut MVP as a local-first TypeScript workspace. Build t
 
 ### 9. Add YouTube and TikTok Layout Variants
 
-- [ ] 9.1 Implement editable 16:9 and 9:16 Timeline variants, aspect-ratio canvas changes, structural sharing, and horizontal and vertical Layout Templates.
+- [x] 9.1 Implement editable 16:9 and 9:16 Timeline variants, aspect-ratio canvas changes, structural sharing, and horizontal and vertical Layout Templates.
   - _Requirements: 6.1, 6.2, 6.3_
 
 - [ ] 9.2 Add YouTube and TikTok Safe Zone overlays, subject designation, automatic-reframing integration, and flagged Timeline ranges when subject tracking fails.

@@ -141,11 +141,18 @@ export const EditCommandV1Schema = z.discriminatedUnion("type", [
     .strict(),
   z
     .object({
+      /** Makes a variant the one the editor shows and edits. Changes no Clip. */
+      type: z.literal("select_variant"),
+      ...commandTargetSchema,
+    })
+    .strict(),
+  z
+    .object({
       type: z.literal("create_variant"),
       sourceVariantId: IdSchema,
       variantId: IdSchema,
       aspectRatio: AspectRatioSchema,
-      name: z.string().min(1),
+      name: z.string().trim().min(1).max(80),
     })
     .strict(),
 ]);
