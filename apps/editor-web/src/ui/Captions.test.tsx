@@ -10,6 +10,7 @@ import { createEditorStore } from "../store/editor-store.js";
 import { FakeServiceClient, sequentialIds } from "../test-support/fake-service.js";
 import { fakePreviewEnvironment } from "../test-support/fake-preview.js";
 import { App } from "./App.js";
+import { showTool } from "../test-support/inspector.js";
 
 afterEach(() => {
   cleanup();
@@ -103,6 +104,7 @@ async function open(snapshot = lesson()) {
   );
   await act(() => store.openProject(snapshot.projectId));
   await screen.findByRole("heading", { level: 2, name: snapshot.name });
+  showTool("Captions");
   return { client, store, preview };
 }
 

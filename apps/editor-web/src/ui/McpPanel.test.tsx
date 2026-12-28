@@ -21,6 +21,7 @@ import {
 import { fakePreviewEnvironment } from "../test-support/fake-preview.js";
 import { App } from "./App.js";
 import { toolCallStatusView, toolRiskText } from "./operation-status.js";
+import { showTool } from "../test-support/inspector.js";
 
 afterEach(() => {
   cleanup();
@@ -106,6 +107,7 @@ async function open(
   // Opening a project moves focus to its heading. Wait for that so it cannot land later
   // and take focus away from what a test checks.
   await waitFor(() => expect(document.activeElement).toBe(heading));
+  showTool("MCP");
   return { client, store, recorder, snapshot };
 }
 
@@ -368,6 +370,7 @@ describe("Tool Call activity", () => {
       fake.aiPlans = [plan];
       fake.toolCalls = [toolCall(snapshot, { planId: "plan-1", dependentPlanItemIds: ["item-1"] })];
     });
+    showTool("AI plan");
     const item = await screen.findByTestId("plan-item-item-1");
     expect(within(item).getByTestId("item-blocked").textContent).toBe(
       "Waits for the tool call publish_summary (Waiting for your approval). It can be approved after the call succeeds.",
@@ -379,6 +382,7 @@ describe("Tool Call activity", () => {
         }) as HTMLButtonElement
       ).disabled,
     ).toBe(true);
+    showTool("MCP");
     expect(within(panel()).getByTestId("tool-call-call-1").textContent).toContain(
       "1 proposed change waits for this call.",
     );

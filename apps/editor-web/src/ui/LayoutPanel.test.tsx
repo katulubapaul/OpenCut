@@ -13,6 +13,7 @@ import {
 } from "../test-support/fake-service.js";
 import { fakePreviewEnvironment } from "../test-support/fake-preview.js";
 import { App } from "./App.js";
+import { showTool } from "../test-support/inspector.js";
 
 afterEach(() => {
   cleanup();
@@ -69,6 +70,7 @@ async function open() {
   );
   await act(() => store.openProject(snapshot.projectId));
   await screen.findByRole("heading", { level: 2, name: snapshot.name });
+  showTool("Layout");
   return { client, store, snapshot };
 }
 

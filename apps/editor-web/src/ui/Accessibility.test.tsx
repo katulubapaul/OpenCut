@@ -20,6 +20,7 @@ import {
 } from "../test-support/fake-service.js";
 import { fakePreviewEnvironment } from "../test-support/fake-preview.js";
 import { App } from "./App.js";
+import { showTool } from "../test-support/inspector.js";
 
 /*
  * Operation feedback, labels, keyboard access, and focus management (Requirements 8.3,
@@ -222,6 +223,7 @@ describe("focus management", () => {
     await open((fake) => {
       fake.mcpServers = [server];
     });
+    showTool("MCP");
     const card = await screen.findByTestId("mcp-server-mcp-1");
     const opener = within(card).getByRole("button", { name: "Allow Research for this project…" });
     fireEvent.click(opener);
@@ -293,6 +295,7 @@ describe("focus management", () => {
       fake.toolCalls = [call(snapshot)];
       fake.aiPlans = [plan(snapshot)];
     });
+    showTool("MCP");
     const item = await screen.findByTestId("tool-call-call-1");
     fireEvent.click(within(item).getByRole("button", { name: "Deny publish_summary" }));
     await waitFor(() =>
@@ -300,6 +303,7 @@ describe("focus management", () => {
     );
     expect(document.activeElement?.textContent).toMatch(/^Denied\./);
 
+    showTool("AI plan");
     const planItem = screen.getByTestId("plan-item-item-1");
     fireEvent.click(within(planItem).getByRole("button", { name: "Reject: Add a track" }));
     await waitFor(() =>
@@ -310,6 +314,7 @@ describe("focus management", () => {
 
   it("moves focus to a new export's status", async () => {
     await open();
+    showTool("Export");
     const panel = screen.getByRole("region", { name: "Export" });
     const form = await within(panel).findByRole("form", { name: "Export a video" });
     fireEvent.click(within(form).getByRole("button", { name: "Export YouTube video" }));

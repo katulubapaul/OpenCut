@@ -25,12 +25,23 @@ function AppShell({
   const projectReady = useEditorState((state) => state.project.status === "ready");
 
   return (
-    <div className="app-shell">
-      <header className="app-header">
-        <h1>OpenCut</h1>
-      </header>
+    <div className="app-shell" data-view={projectReady ? "editor" : "projects"}>
+      {projectReady ? (
+        <EditorShell previewEnvironment={previewEnvironment} />
+      ) : (
+        <>
+          <header className="topbar">
+            <div className="topbar-start">
+              <h1 className="brand">
+                <span className="brand-mark" aria-hidden="true" />
+                OpenCut
+              </h1>
+            </div>
+          </header>
+          <ProjectBrowser />
+        </>
+      )}
       <ErrorBanner />
-      {projectReady ? <EditorShell previewEnvironment={previewEnvironment} /> : <ProjectBrowser />}
     </div>
   );
 }

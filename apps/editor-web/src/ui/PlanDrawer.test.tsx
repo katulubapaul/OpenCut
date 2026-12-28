@@ -13,6 +13,7 @@ import {
 } from "../test-support/fake-service.js";
 import { fakePreviewEnvironment } from "../test-support/fake-preview.js";
 import { App } from "./App.js";
+import { showTool } from "../test-support/inspector.js";
 
 afterEach(() => {
   cleanup();
@@ -153,6 +154,7 @@ async function open(
   // Opening a project moves focus to its heading. Wait for that so it cannot land later
   // and take focus away from what a test checks.
   await waitFor(() => expect(document.activeElement).toBe(heading));
+  showTool("AI plan");
   return { client, store, recorder, snapshot };
 }
 

@@ -7,6 +7,7 @@ import { CaptionInspector } from "./CaptionInspector.js";
 import { CommandBar } from "./CommandBar.js";
 import { useEditorState } from "./editor-context.js";
 import { ExportPanel } from "./ExportPanel.js";
+import { Inspector, InspectorProvider } from "./Inspector.js";
 import { LayoutPanel } from "./LayoutPanel.js";
 import { McpPanel } from "./McpPanel.js";
 import { MediaBin } from "./MediaBin.js";
@@ -79,59 +80,107 @@ export function EditorShell({
 
   if (snapshot === null) return null;
   const busyLabels = state.pendingOperations.map((operation) => operation.label);
+  const saveText = saveStatusText(state);
+  const saveTone =
+    state.save.status === "failed"
+      ? "danger"
+      : state.save.status === "saving" || hasUnsavedChanges(state)
+        ? "pending"
+        : "ok";
+  const connectionTone =
+    state.connection === "open"
+      ? "ok"
+      : state.connection === "unauthorized" || state.connection === "closed"
+        ? "danger"
+        : "pending";
 
   return (
-    <div className="editor-shell" aria-busy={state.pendingOperations.length > 0}>
-      <header className="editor-header">
-        <h2 ref={headingRef} tabIndex={-1}>
-          {snapshot.name}
-        </h2>
-        <CommandBar label="Project and history" groups={["project", "history"]} />
+    <InspectorProvider>
+      <div className="editor-shell" aria-busy={state.pendingOperations.length > 0}>
         <PanelNavigation />
-        <KeyboardHelp />
-      </header>
+        <header className="topbar">
+          <div className="topbar-start">
+            <h1 className="brand">
+              <span className="brand-mark" aria-hidden="true" />
+              OpenCut
+            </h1>
+            <span className="topbar-divider" aria-hidden="true" />
+            <h2 ref={headingRef} tabIndex={-1} className="project-title">
+              {snapshot.name}
+            </h2>
+          </div>
+          <CommandBar label="Project and history" groups={["project", "history"]} display="icons" />
+          <div className="topbar-end">
+            <p
+              role="status"
+              aria-live="polite"
+              data-testid="save-status"
+              className="chip"
+              data-tone={saveTone}
+            >
+              {saveText}
+            </p>
+            <p
+              role="status"
+              aria-live="polite"
+              data-testid="connection-status"
+              className="chip chip-quiet"
+              data-tone={connectionTone}
+            >
+              {CONNECTION_TEXT[state.connection]}
+            </p>
+            <KeyboardHelp />
+          </div>
+        </header>
 
-      <div className="status-bar">
-        <p role="status" aria-live="polite" data-testid="save-status">
-          {saveStatusText(state)}
-        </p>
-        <p
-          role="status"
-          aria-live="polite"
-          data-testid="autosave-status"
-          data-tone={autosaveStatusView(state.autosave.status).tone}
-        >
-          {autosaveStatusText(state)}
-        </p>
-        <p role="status" aria-live="polite" data-testid="connection-status">
-          {CONNECTION_TEXT[state.connection]}
-        </p>
-        <p role="status" aria-live="polite" data-testid="activity-status">
-          {busyLabels.length > 0 ? `Working: ${busyLabels.join(", ")}` : "Idle"}
-        </p>
-        <p role="status" aria-live="polite" data-testid="edit-announcement">
-          {state.editAnnouncement ?? ""}
-        </p>
-        <p>
-          Revision {snapshot.revision}
-          {state.pendingEdits > 0 ? ` (${String(state.pendingEdits)} pending)` : ""}
-        </p>
+        <main className="workspace">
+          <div className="workspace-media">
+            <MediaBin />
+          </div>
+          <div className="workspace-preview">
+            <PreviewMonitor environment={previewEnvironment} />
+          </div>
+          <Inspector
+            panels={{
+              transcript: <TranscriptPanel />,
+              caption: <CaptionInspector />,
+              layout: <LayoutPanel />,
+              plan: <PlanDrawer />,
+              mcp: <McpPanel />,
+              export: <ExportPanel />,
+            }}
+          />
+          <div className="workspace-timeline">
+            <Timeline />
+          </div>
+        </main>
+
+        <footer className="statusbar">
+          <p
+            role="status"
+            aria-live="polite"
+            data-testid="autosave-status"
+            data-tone={autosaveStatusView(state.autosave.status).tone}
+          >
+            {autosaveStatusText(state)}
+          </p>
+          <p role="status" aria-live="polite" data-testid="activity-status">
+            {busyLabels.length > 0 ? `Working: ${busyLabels.join(", ")}` : "Idle"}
+          </p>
+          <p
+            role="status"
+            aria-live="polite"
+            data-testid="edit-announcement"
+            className="statusbar-grow"
+          >
+            {state.editAnnouncement ?? ""}
+          </p>
+          <p>
+            Revision {snapshot.revision}
+            {state.pendingEdits > 0 ? ` (${String(state.pendingEdits)} pending)` : ""}
+          </p>
+        </footer>
       </div>
-
-      <main className="editor-workspace">
-        <MediaBin />
-
-        <PreviewMonitor environment={previewEnvironment} />
-
-        <Timeline />
-
-        <TranscriptPanel />
-        <CaptionInspector />
-        <LayoutPanel />
-        <ExportPanel />
-        <PlanDrawer />
-        <McpPanel />
-      </main>
-    </div>
+    </InspectorProvider>
   );
 }

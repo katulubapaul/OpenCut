@@ -14,6 +14,7 @@ import {
 import { fakePreviewEnvironment } from "../test-support/fake-preview.js";
 import { App } from "./App.js";
 import { renderStatusView } from "./operation-status.js";
+import { showTool } from "../test-support/inspector.js";
 
 afterEach(() => {
   cleanup();
@@ -48,6 +49,7 @@ async function open() {
   );
   await act(() => store.openProject(snapshot.projectId));
   await screen.findByRole("heading", { level: 2, name: snapshot.name });
+  showTool("Export");
   return { client, store, recorder, snapshot };
 }
 

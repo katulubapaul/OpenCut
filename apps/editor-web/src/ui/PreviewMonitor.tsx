@@ -216,11 +216,12 @@ export function PreviewMonitor({ environment }: { environment?: PreviewEnvironme
           Preview is not available in this browser because it cannot draw to a canvas.
         </p>
       )}
-      <p data-testid="preview-position">
+      <CommandBar label="Playback" groups={["playback"]} display="icons" className="transport" />
+      <p data-testid="preview-position" className="preview-position">
         {aspectRatio} canvas, playhead {formatTimecode(playheadUs)} of {formatTimecode(durationUs)}
         {preview.status === "playing" ? ", playing" : preview.status === "ended" ? ", ended" : ""}
       </p>
-      <p>
+      <p className="preview-option">
         <input
           id={safeZoneId}
           type="checkbox"
@@ -244,7 +245,6 @@ export function PreviewMonitor({ environment }: { environment?: PreviewEnvironme
               )
               .join("; ")}.`}
       </p>
-      <CommandBar label="Playback" groups={["playback"]} />
       <div className="preview-quality">
         <label htmlFor={qualityId}>Preview quality</label>{" "}
         <select
