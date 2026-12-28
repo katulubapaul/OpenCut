@@ -8,7 +8,7 @@ import { useEffect, useId, useRef, useState } from "react";
 
 import { activeVariant } from "../store/editor-store.js";
 import { useEditor, useEditorState } from "./editor-context.js";
-import { toolCallStatusView } from "./operation-status.js";
+import { planItemStatusView, planStatusView, toolCallStatusView } from "./operation-status.js";
 import { formatTimecode } from "./timecode.js";
 
 /*
@@ -25,20 +25,15 @@ const CATEGORY_TEXT: Readonly<Record<string, string>> = {
   transcript: "the transcript words on the timeline",
 };
 
-const DECISION_TEXT: Readonly<Record<EditPlanItemV1["decision"], string>> = {
-  pending: "Waiting for your decision",
-  approved: "Approved",
-  rejected: "Rejected",
-  applied: "Applied",
-  stale: "Out of date",
-};
-
 export function planStatusText(plan: EditPlanV1): string {
   switch (plan.status) {
     case "draft":
       return "The AI service is making a plan…";
     case "failed":
-      return plan.error?.message ?? "No plan could be made. Nothing was changed.";
+      // Always name the state; the service's reason follows.
+      return plan.error === null
+        ? "No plan could be made. Nothing was changed."
+        : `No plan could be made: ${plan.error.message}`;
     case "ready": {
       const pending = plan.items.filter((item) => item.decision === "pending").length;
       return `Plan ready: ${String(pending)} proposed change${pending === 1 ? "" : "s"} waiting for your decision.`;
@@ -99,12 +94,21 @@ function RequestForm() {
   const [busy, setBusy] = useState(false);
   const ids = { request: useId(), provider: useId(), limit: useId() };
   const confirmRef = useRef<HTMLButtonElement>(null);
+  const reviewRef = useRef<HTMLButtonElement>(null);
+  const wasPending = useRef(false);
 
   useEffect(() => {
     if (store.getState().ai.providers.status === "idle") void store.loadAiProviders();
   }, [store]);
   useEffect(() => {
-    if (pending !== null) confirmRef.current?.focus();
+    if (pending !== null) {
+      wasPending.current = true;
+      confirmRef.current?.focus();
+    } else if (wasPending.current) {
+      // Back from the confirmation: focus the button that opened it.
+      wasPending.current = false;
+      reviewRef.current?.focus();
+    }
   }, [pending]);
 
   const provider =
@@ -210,7 +214,7 @@ function RequestForm() {
         onChange={(event) => setLimit(event.target.checked)}
       />{" "}
       <label htmlFor={ids.limit}>Only the selected clips</label>{" "}
-      <button type="submit" disabled={busy || request.trim().length === 0}>
+      <button ref={reviewRef} type="submit" disabled={busy || request.trim().length === 0}>
         Review what will be sent
       </button>
     </form>
@@ -228,9 +232,14 @@ function PlanItem({ plan, item }: { plan: EditPlanV1; item: EditPlanItemV1 }) {
       call.status !== "succeeded",
   );
   const decided = item.decision !== "pending";
+  const stateRef = useRef<HTMLSpanElement>(null);
   const decide = (decision: "approved" | "rejected") => {
     setBusy(true);
-    void store.decideAiItem(plan.id, item.id, decision).then(() => setBusy(false));
+    void store.decideAiItem(plan.id, item.id, decision).then(() => {
+      setBusy(false);
+      // The decided item's buttons are disabled; move focus to its new state.
+      stateRef.current?.focus();
+    });
   };
   return (
     <li className="plan-item" data-decision={item.decision} data-testid={`plan-item-${item.id}`}>
@@ -238,7 +247,15 @@ function PlanItem({ plan, item }: { plan: EditPlanV1; item: EditPlanItemV1 }) {
       <p>{item.reason}</p>
       <p className="hint">
         {itemRangeText(item.affectedRange)}.{" "}
-        <span data-testid="item-state">{DECISION_TEXT[item.decision]}</span>
+        <span
+          ref={stateRef}
+          tabIndex={-1}
+          data-testid="item-state"
+          data-tone={planItemStatusView(item.decision).tone}
+        >
+          {planItemStatusView(item.decision).label}
+        </span>
+        <span className="visually-hidden">. {planItemStatusView(item.decision).description}</span>
       </p>
       {decided || blocking.length === 0 ? null : (
         <p className="hint" data-testid="item-blocked">
@@ -279,7 +296,12 @@ function PlanView({ plan }: { plan: EditPlanV1 }) {
       <p>
         <strong>Request:</strong> {plan.request}
       </p>
-      <p role="status" aria-live="polite" data-testid="plan-status">
+      <p
+        role="status"
+        aria-live="polite"
+        data-testid="plan-status"
+        data-tone={planStatusView(plan.status).tone}
+      >
         {planStatusText(plan)}
       </p>
       {plan.status === "failed" ? <p role="alert">{plan.error?.message}</p> : null}

@@ -8,6 +8,7 @@ import type {
   EditPlanV1,
   McpProjectServerV1,
   ExportOptionsResponseV1,
+  MediaJobV1,
   RenderJobV1,
   TimeRange,
   ToolCallRecordV1,
@@ -165,6 +166,8 @@ export interface EditorState {
   readonly ai: AiState;
   readonly mcp: McpState;
   readonly renders: RenderState;
+  /** Derived-media jobs (preview copies, thumbnails, waveforms) of the open Project. */
+  readonly mediaJobs: readonly MediaJobV1[];
   /** Media bin import state. */
   readonly media: {
     readonly importing: boolean;
@@ -254,6 +257,8 @@ export interface EditorStore {
     subject: { x: number; y: number },
     atSourceUs: number,
   ): Promise<boolean>;
+  /** Retries or cancels a derived-media job. */
+  mediaJobAction(jobId: string, action: "retry" | "cancel"): Promise<boolean>;
   loadExportOptions(): Promise<void>;
   /** Queues an export of the current revision. Rendering never changes the Project. */
   startRender(input: {
@@ -348,6 +353,7 @@ export const INITIAL_EDITOR_STATE: EditorState = {
   ai: { providers: { status: "idle", items: [] }, plans: [] },
   mcp: { servers: { status: "idle", items: [] }, toolCalls: [], announcement: null },
   renders: { options: { status: "idle", value: null }, jobs: [] },
+  mediaJobs: [],
   preview: {
     status: "paused",
     quality: "full",
@@ -576,6 +582,22 @@ export function createEditorStore(options: EditorStoreOptions): EditorStore {
     });
   }
 
+  function upsertMediaJob(job: MediaJobV1): void {
+    setState((current) => {
+      const jobs = current.mediaJobs;
+      const index = jobs.findIndex((item) => item.id === job.id);
+      const existing = index >= 0 ? jobs[index] : undefined;
+      if (existing !== undefined && existing.updatedAt > job.updatedAt) return current;
+      if (existing !== undefined && JSON.stringify(existing) === JSON.stringify(job))
+        return current;
+      const next =
+        index >= 0
+          ? jobs.map((item, position) => (position === index ? job : item))
+          : [...jobs, job];
+      return { ...current, mediaJobs: deepFreeze(next) };
+    });
+  }
+
   function upsertRender(job: RenderJobV1): void {
     setState((current) => {
       const jobs = current.renders.jobs;
@@ -661,6 +683,7 @@ export function createEditorStore(options: EditorStoreOptions): EditorStore {
         return;
       case "job.changed":
         if (event.payload.kind === "render") upsertRender(event.payload);
+        else upsertMediaJob(event.payload);
         return;
       case "project.autosave_changed":
         setState((current) => ({
@@ -747,6 +770,7 @@ export function createEditorStore(options: EditorStoreOptions): EditorStore {
       ai: { ...INITIAL_EDITOR_STATE.ai, providers: current.ai.providers },
       mcp: INITIAL_EDITOR_STATE.mcp,
       renders: INITIAL_EDITOR_STATE.renders,
+      mediaJobs: INITIAL_EDITOR_STATE.mediaJobs,
       save: INITIAL_EDITOR_STATE.save,
       autosave: INITIAL_EDITOR_STATE.autosave,
       connection: "idle",
@@ -767,6 +791,13 @@ export function createEditorStore(options: EditorStoreOptions): EditorStore {
         (plans) => {
           if (generation !== sessionGeneration) return;
           for (const plan of plans) upsertPlan(plan);
+        },
+        () => undefined,
+      );
+      void client.listMediaJobs(snapshot.projectId).then(
+        (jobs) => {
+          if (generation !== sessionGeneration) return;
+          for (const job of jobs) upsertMediaJob(job);
         },
         () => undefined,
       );
@@ -1158,6 +1189,18 @@ export function createEditorStore(options: EditorStoreOptions): EditorStore {
         return false;
       } finally {
         endOperation(operationId);
+      }
+    },
+
+    async mediaJobAction(jobId, action) {
+      const snapshot = state.project.snapshot;
+      if (snapshot === null) return false;
+      try {
+        upsertMediaJob(await client.mediaJobAction(snapshot.projectId, jobId, action));
+        return true;
+      } catch (error) {
+        reportError(error);
+        return false;
       }
     },
 

@@ -1,8 +1,9 @@
-import type { SourceAssetV1 } from "@opencut/contracts";
+import type { MediaJobV1, SourceAssetV1 } from "@opencut/contracts";
 import { useId, useState, type FormEvent } from "react";
 
 import { buildAddAsset } from "../timeline/timeline-edits.js";
 import { useEditor, useEditorState } from "./editor-context.js";
+import { mediaJobStatusView, mediaOperationText } from "./operation-status.js";
 import { formatTimecode } from "./timecode.js";
 
 /** The file name of a Source Asset, from its file: URI. */
@@ -24,6 +25,47 @@ const AVAILABILITY_TEXT: Readonly<Record<SourceAssetV1["availability"], string>>
   missing: "Missing: the source file cannot be found",
   unsupported: "Unsupported",
 };
+
+/** The latest job of each derived-media kind for an asset, with its state. */
+function DerivedMedia({ assetId }: { assetId: string }) {
+  const { store } = useEditor();
+  const jobs = useEditorState((state) => state.mediaJobs);
+  const latest = new Map<string, MediaJobV1>();
+  for (const job of jobs) {
+    if (job.assetId !== assetId || job.operation === "probe") continue;
+    const seen = latest.get(job.operation);
+    if (seen === undefined || seen.createdAt <= job.createdAt) latest.set(job.operation, job);
+  }
+  if (latest.size === 0) return null;
+  return (
+    <ul className="media-jobs" aria-label="Preview files">
+      {[...latest.values()].map((job) => {
+        const view = mediaJobStatusView(job.status);
+        const name = mediaOperationText(job.operation);
+        return (
+          <li key={job.id} data-status={job.status} data-testid={`media-job-${job.id}`}>
+            <span role="status" aria-live="polite">
+              {name.charAt(0).toUpperCase() + name.slice(1)}: {view.label}
+              {job.status === "running"
+                ? ` ${String(Math.floor(job.progress.percent))}%`
+                : ""}.{" "}
+              {job.status === "failed" ? (job.errorMessage ?? view.description) : view.description}
+            </span>{" "}
+            {job.status === "failed" || job.status === "cancelled" ? (
+              <button type="button" onClick={() => void store.mediaJobAction(job.id, "retry")}>
+                Retry {name}
+              </button>
+            ) : job.status === "queued" || job.status === "running" ? (
+              <button type="button" onClick={() => void store.mediaJobAction(job.id, "cancel")}>
+                Cancel {name}
+              </button>
+            ) : null}
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
 
 function AssetItem({ asset }: { asset: SourceAssetV1 }) {
   const { store } = useEditor();
@@ -66,6 +108,7 @@ function AssetItem({ asset }: { asset: SourceAssetV1 }) {
           {check.reason}
         </span>
       )}
+      <DerivedMedia assetId={asset.id} />
     </li>
   );
 }

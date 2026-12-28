@@ -1,5 +1,5 @@
 import { defaultRenderFileName, type RenderJobV1 } from "@opencut/contracts";
-import { useEffect, useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 
 import { activeVariant } from "../store/editor-store.js";
 import { useEditor, useEditorState } from "./editor-context.js";
@@ -33,7 +33,15 @@ function etaText(at: string | null, now: number): string {
     : `About ${String(Math.round(seconds / 60))} min left.`;
 }
 
-function RenderItem({ job, folder }: { job: RenderJobV1; folder: string | null }) {
+function RenderItem({
+  job,
+  folder,
+  focus,
+}: {
+  job: RenderJobV1;
+  folder: string | null;
+  focus: boolean;
+}) {
   const { store } = useEditor();
   const [playUrl, setPlayUrl] = useState<string | null>(null);
   const [downloadUrl, setDownloadUrl] = useState<string | null>(null);
@@ -41,6 +49,10 @@ function RenderItem({ job, folder }: { job: RenderJobV1; folder: string | null }
   const statusId = useId();
   const active = ACTIVE.includes(job.status);
   const variant = useEditorState((state) => state.project.snapshot?.variants[job.variantId]);
+  const statusRef = useRef<HTMLParagraphElement>(null);
+  useEffect(() => {
+    if (focus) statusRef.current?.focus();
+  }, [focus]);
 
   useEffect(() => {
     if (job.status !== "completed") return;
@@ -62,7 +74,14 @@ function RenderItem({ job, folder }: { job: RenderJobV1; folder: string | null }
     >
       <strong>{job.fileName}</strong> ({job.preset === "youtube" ? "YouTube" : "TikTok"}
       {variant === undefined ? "" : `, ${variantLabel(variant)}`}, revision {job.projectRevision})
-      <p role="status" aria-live="polite" id={statusId} data-testid="render-status">
+      <p
+        ref={statusRef}
+        tabIndex={-1}
+        role="status"
+        aria-live="polite"
+        id={statusId}
+        data-testid="render-status"
+      >
         {[
           `${status.label}. ${status.description}`,
           active && job.status !== "queued" ? `${String(Math.floor(job.progress.percent))}%.` : "",
@@ -149,6 +168,7 @@ export function ExportPanel() {
   const [variantId, setVariantId] = useState("");
   const [presetId, setPresetId] = useState<"youtube" | "tiktok" | "">("");
   const [fileName, setFileName] = useState("");
+  const [focusJobId, setFocusJobId] = useState<string | null>(null);
   const ids = { variant: useId(), preset: useId(), file: useId() };
   const projectId = snapshot?.projectId ?? null;
 
@@ -195,7 +215,9 @@ export function ExportPanel() {
                 fileName: fileName.trim() === "" ? null : fileName.trim(),
               })
               .then((job) => {
-                if (job !== null) setFileName("");
+                if (job === null) return;
+                setFileName("");
+                setFocusJobId(job.id);
               });
           }}
         >
@@ -273,7 +295,7 @@ export function ExportPanel() {
       {jobs.length === 0 ? null : (
         <ul aria-label="Exports" className="render-jobs">
           {[...jobs].reverse().map((job) => (
-            <RenderItem key={job.id} job={job} folder={folder} />
+            <RenderItem key={job.id} job={job} folder={folder} focus={job.id === focusJobId} />
           ))}
         </ul>
       )}

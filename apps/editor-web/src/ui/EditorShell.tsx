@@ -10,6 +10,8 @@ import { ExportPanel } from "./ExportPanel.js";
 import { LayoutPanel } from "./LayoutPanel.js";
 import { McpPanel } from "./McpPanel.js";
 import { MediaBin } from "./MediaBin.js";
+import { autosaveStatusView } from "./operation-status.js";
+import { KeyboardHelp, PanelNavigation } from "./PanelNavigation.js";
 import { PlanDrawer } from "./PlanDrawer.js";
 import { PreviewMonitor } from "./PreviewMonitor.js";
 import { Timeline } from "./Timeline.js";
@@ -85,13 +87,20 @@ export function EditorShell({
           {snapshot.name}
         </h2>
         <CommandBar label="Project and history" groups={["project", "history"]} />
+        <PanelNavigation />
+        <KeyboardHelp />
       </header>
 
       <div className="status-bar">
         <p role="status" aria-live="polite" data-testid="save-status">
           {saveStatusText(state)}
         </p>
-        <p role="status" aria-live="polite" data-testid="autosave-status">
+        <p
+          role="status"
+          aria-live="polite"
+          data-testid="autosave-status"
+          data-tone={autosaveStatusView(state.autosave.status).tone}
+        >
           {autosaveStatusText(state)}
         </p>
         <p role="status" aria-live="polite" data-testid="connection-status">

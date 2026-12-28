@@ -182,10 +182,10 @@ Implement the focused OpenCut MVP as a local-first TypeScript workspace. Build t
 
 ### 12. Finish Accessibility and Operation Feedback
 
-- [ ] 12.1 Add visible and assistive status mappings for AI plans, Tool Calls, media jobs, autosave, and Render Jobs; add semantic labels, focus management, and keyboard access for every core workflow.
+- [x] 12.1 Add visible and assistive status mappings for AI plans, Tool Calls, media jobs, autosave, and Render Jobs; add semantic labels, focus management, and keyboard access for every core workflow.
   - _Requirements: 8.3, 9.2, 10.4, 10.5, 10.6_
 
-- [ ] 12.2 Write and run the PBT for Design Property 12, Operation Status Mapping Is Total.
+- [x] 12.2 Write and run the PBT for Design Property 12, Operation Status Mapping Is Total.
   - _Requirements: 10.6_
 
 - [ ] 12.3 Add automated accessibility scans and keyboard-only browser tests for Timeline, Preview, Transcript, Caption, approval, save, recovery, and export workflows.

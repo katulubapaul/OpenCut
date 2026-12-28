@@ -1,0 +1,71 @@
+import { toDisplayShortcut } from "../commands/shortcuts.js";
+import { useEditor } from "./editor-context.js";
+
+/*
+ * Keyboard access to every workflow (Requirements 10.4, 10.5): a "Go to" list moves focus
+ * to any panel's heading, and a list of keyboard shortcuts names every command that has
+ * one, with the keys for this platform.
+ */
+
+const PANELS: readonly { readonly id: string; readonly label: string }[] = [
+  { id: "media-bin-heading", label: "Media bin" },
+  { id: "preview-heading", label: "Preview" },
+  { id: "timeline-heading", label: "Timeline" },
+  { id: "transcript-heading", label: "Transcript" },
+  { id: "caption-inspector-heading", label: "Caption" },
+  { id: "layout-heading", label: "Versions and layout" },
+  { id: "export-heading", label: "Export" },
+  { id: "plan-heading", label: "AI edit plan" },
+  { id: "mcp-heading", label: "MCP tools" },
+];
+
+export function focusHeading(id: string): boolean {
+  const heading = document.getElementById(id);
+  if (heading === null) return false;
+  if (!heading.hasAttribute("tabindex")) heading.setAttribute("tabindex", "-1");
+  heading.focus();
+  heading.scrollIntoView?.({ block: "start" });
+  return true;
+}
+
+export function PanelNavigation() {
+  return (
+    <nav aria-label="Go to panel" className="panel-navigation">
+      <ul>
+        {PANELS.map((panel) => (
+          <li key={panel.id}>
+            <button type="button" onClick={() => focusHeading(panel.id)}>
+              {panel.label}
+            </button>
+          </li>
+        ))}
+      </ul>
+    </nav>
+  );
+}
+
+export function KeyboardHelp() {
+  const { registry, isApple } = useEditor();
+  const commands = registry.list().filter((command) => command.shortcuts.length > 0);
+  return (
+    <details className="keyboard-help">
+      <summary>Keyboard shortcuts</summary>
+      <dl data-testid="keyboard-shortcuts">
+        {commands.map((command) => (
+          <div key={command.id}>
+            <dt>{command.label}</dt>
+            <dd>
+              {command.shortcuts
+                .map((shortcut) => toDisplayShortcut(shortcut, isApple))
+                .join(" or ")}
+            </dd>
+          </div>
+        ))}
+      </dl>
+      <p className="hint">
+        Shortcuts work when focus is not in a text field. Every action also has a button, and Tab
+        moves between them.
+      </p>
+    </details>
+  );
+}
