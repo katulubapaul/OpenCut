@@ -391,10 +391,17 @@ export function Timeline() {
 
   return (
     <section aria-labelledby="timeline-heading" className="timeline">
-      <h3 id="timeline-heading">Timeline</h3>
-      <CommandBar label="Timeline" groups={["timeline"]} />
-      <CommandBar label="Timeline view" groups={["view"]} />
-      <p className="hint" data-testid="timeline-summary">
+      <div className="timeline-header">
+        <h3 id="timeline-heading">Timeline</h3>
+        <CommandBar label="Timeline" groups={["timeline"]} display="icons" />
+        <CommandBar
+          label="Timeline view"
+          groups={["view"]}
+          display="icons"
+          className="timeline-view-tools"
+        />
+      </div>
+      <p className="hint timeline-summary" data-testid="timeline-summary">
         Zoom {pxPerSecond} pixels per second. Snapping {view.snapping ? "on" : "off"}.{" "}
         {hasClips
           ? `${String(selection.length)} selected.`

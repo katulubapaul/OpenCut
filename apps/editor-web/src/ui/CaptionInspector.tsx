@@ -1,9 +1,10 @@
-import type { ClipV1, TrackV1 } from "@opencut/contracts";
+import type { ClipV1, SourceAssetV1, TrackV1, TranscriptV1 } from "@opencut/contracts";
 import { useId, useState, type FormEvent } from "react";
 
 import { activeVariant } from "../store/editor-store.js";
 import { orderedTracks } from "../timeline/timeline-geometry.js";
 import { useEditor, useEditorState } from "./editor-context.js";
+import { assetDisplayName } from "./MediaBin.js";
 import { trackLabels } from "./Timeline.js";
 import { formatTimecode } from "./timecode.js";
 
@@ -222,20 +223,116 @@ function Form({ track, clip, label }: { track: TrackV1; clip: CaptionClip; label
   );
 }
 
-export function CaptionInspector() {
+function SelectedCaption() {
   const snapshot = useEditorState((state) => state.project.snapshot);
   const selection = useEditorState((state) => state.selection.clips);
   const variant = activeVariant(snapshot);
   const ref = selection.length === 1 ? selection[0] : undefined;
   const track = variant?.tracks.find((item) => item.id === ref?.trackId);
   const clip = track?.clips.find((item) => item.id === ref?.clipId);
-  if (variant === undefined || track === undefined || !isCaption(clip)) return null;
+  if (variant === undefined || track === undefined || !isCaption(clip)) {
+    return (
+      <p className="hint" data-testid="caption-selection-hint">
+        Select a caption on the timeline to edit its text, timing, and style.
+      </p>
+    );
+  }
   const label = trackLabels(orderedTracks(variant)).get(track.id) ?? track.id;
+  // Remount when the clip or its stored values change, so the form shows them.
+  return (
+    <Form key={`${clip.id}:${JSON.stringify(clip)}`} track={track} clip={clip} label={label} />
+  );
+}
+
+/** The Captions tab: make captions from a transcript, then edit the selected one. */
+export function CaptionInspector() {
+  const snapshot = useEditorState((state) => state.project.snapshot);
+  const transcripts = Object.values(snapshot?.transcripts ?? {});
+  const assets: Readonly<Record<string, SourceAssetV1>> = snapshot?.assets ?? {};
   return (
     <section aria-labelledby="caption-inspector-heading" className="caption-panel">
-      <h3 id="caption-inspector-heading">Caption</h3>
-      {/* Remount when the clip or its stored values change, so the form shows them. */}
-      <Form key={`${clip.id}:${JSON.stringify(clip)}`} track={track} clip={clip} label={label} />
+      <h3 id="caption-inspector-heading">Captions</h3>
+      {transcripts.length === 0 ? (
+        <p className="hint">
+          Transcribe a video in the Transcript tab to make captions from what is said.
+        </p>
+      ) : (
+        transcripts.map((transcript) => {
+          const asset = assets[transcript.assetId];
+          return (
+            <div key={transcript.id} className="caption-source">
+              {transcripts.length > 1 && asset !== undefined ? (
+                <h4>{assetDisplayName(asset)}</h4>
+              ) : null}
+              <CaptionGenerator transcript={transcript} />
+            </div>
+          );
+        })
+      )}
+      <h4>Selected caption</h4>
+      <SelectedCaption />
     </section>
+  );
+}
+
+function CaptionGenerator({ transcript }: { transcript: TranscriptV1 }) {
+  const { store } = useEditor();
+  const snapshot = useEditorState((state) => state.project.snapshot);
+  const variant = activeVariant(snapshot);
+  const tracks = variant === undefined ? [] : orderedTracks(variant);
+  const labels = trackLabels(tracks);
+  const captionTracks = tracks.filter((track) => track.kind === "caption");
+  const [choice, setChoice] = useState<string>("");
+  const [confirming, setConfirming] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const fieldId = useId();
+  const target = choice === "" ? (captionTracks[0]?.id ?? "new") : choice;
+  const existing = captionTracks.find((track) => track.id === target)?.clips.length ?? 0;
+  const targetLabel = target === "new" ? "a new caption track" : (labels.get(target) ?? target);
+
+  function generate(): void {
+    setBusy(true);
+    setConfirming(false);
+    void store.generateCaptions(transcript.id, target).then(() => setBusy(false));
+  }
+
+  return (
+    <div role="group" aria-label="Generate captions" className="caption-generator">
+      <label htmlFor={fieldId}>Captions track</label>{" "}
+      <select
+        id={fieldId}
+        value={target}
+        onChange={(event) => {
+          setChoice(event.target.value);
+          setConfirming(false);
+        }}
+      >
+        {captionTracks.map((track) => (
+          <option key={track.id} value={track.id}>
+            {labels.get(track.id)} ({track.clips.length} captions)
+          </option>
+        ))}
+        <option value="new">New caption track</option>
+      </select>{" "}
+      {confirming ? (
+        <span role="alert">
+          {`Replace the ${String(existing)} caption${existing === 1 ? "" : "s"} on ${targetLabel}? You can undo this.`}{" "}
+          <button type="button" onClick={generate}>
+            Replace captions
+          </button>{" "}
+          <button type="button" onClick={() => setConfirming(false)}>
+            Keep current captions
+          </button>
+        </span>
+      ) : (
+        <button
+          type="button"
+          disabled={busy}
+          onClick={() => (existing > 0 ? setConfirming(true) : generate())}
+        >
+          Generate captions
+        </button>
+      )}
+    </div>
   );
 }

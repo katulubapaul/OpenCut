@@ -20,10 +20,7 @@ import {
   type KeyboardEvent as ReactKeyboardEvent,
 } from "react";
 
-import { activeVariant } from "../store/editor-store.js";
-import { orderedTracks } from "../timeline/timeline-geometry.js";
 import { useEditor, useEditorState } from "./editor-context.js";
-import { trackLabels } from "./Timeline.js";
 import { assetDisplayName } from "./MediaBin.js";
 import { formatTimecode } from "./timecode.js";
 
@@ -417,68 +414,6 @@ function TranscriptWords({
   );
 }
 
-function CaptionGenerator({ transcript }: { transcript: TranscriptV1 }) {
-  const { store } = useEditor();
-  const snapshot = useEditorState((state) => state.project.snapshot);
-  const variant = activeVariant(snapshot);
-  const tracks = variant === undefined ? [] : orderedTracks(variant);
-  const labels = trackLabels(tracks);
-  const captionTracks = tracks.filter((track) => track.kind === "caption");
-  const [choice, setChoice] = useState<string>("");
-  const [confirming, setConfirming] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const fieldId = useId();
-  const target = choice === "" ? (captionTracks[0]?.id ?? "new") : choice;
-  const existing = captionTracks.find((track) => track.id === target)?.clips.length ?? 0;
-  const targetLabel = target === "new" ? "a new caption track" : (labels.get(target) ?? target);
-
-  function generate(): void {
-    setBusy(true);
-    setConfirming(false);
-    void store.generateCaptions(transcript.id, target).then(() => setBusy(false));
-  }
-
-  return (
-    <div role="group" aria-label="Generate captions" className="caption-generator">
-      <label htmlFor={fieldId}>Captions track</label>{" "}
-      <select
-        id={fieldId}
-        value={target}
-        onChange={(event) => {
-          setChoice(event.target.value);
-          setConfirming(false);
-        }}
-      >
-        {captionTracks.map((track) => (
-          <option key={track.id} value={track.id}>
-            {labels.get(track.id)} ({track.clips.length} captions)
-          </option>
-        ))}
-        <option value="new">New caption track</option>
-      </select>{" "}
-      {confirming ? (
-        <span role="alert">
-          {`Replace the ${String(existing)} caption${existing === 1 ? "" : "s"} on ${targetLabel}? You can undo this.`}{" "}
-          <button type="button" onClick={generate}>
-            Replace captions
-          </button>{" "}
-          <button type="button" onClick={() => setConfirming(false)}>
-            Keep current captions
-          </button>
-        </span>
-      ) : (
-        <button
-          type="button"
-          disabled={busy}
-          onClick={() => (existing > 0 ? setConfirming(true) : generate())}
-        >
-          Generate captions
-        </button>
-      )}
-    </div>
-  );
-}
-
 function AssetTranscript({ asset }: { asset: SourceAssetV1 }) {
   const snapshot = useEditorState((state) => state.project.snapshot);
   const operations = useEditorState((state) => state.transcription.operations);
@@ -510,7 +445,6 @@ function AssetTranscript({ asset }: { asset: SourceAssetV1 }) {
           {transcript === undefined ? `Transcribe ${name}…` : `Transcribe ${name} again…`}
         </button>
       )}
-      {transcript === undefined ? null : <CaptionGenerator transcript={transcript} />}
       {transcript === undefined ? null : <TranscriptWords transcript={transcript} asset={asset} />}
     </section>
   );

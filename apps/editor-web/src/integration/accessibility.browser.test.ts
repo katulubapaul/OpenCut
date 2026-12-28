@@ -327,6 +327,7 @@ describe.skipIf(!available)("accessibility and keyboard-only workflows", () => {
       await expect.poll(durationOf).not.toBe(before);
 
       // Captions: generate from the transcript, then edit one caption's text.
+      await goToPanel(page, "Captions");
       await tabTo(
         page,
         page
@@ -341,7 +342,7 @@ describe.skipIf(!available)("accessibility and keyboard-only workflows", () => {
       await goToPanel(page, "Timeline");
       await tabTo(page, caption);
       await page.keyboard.press("Enter");
-      await goToPanel(page, "Caption");
+      await goToPanel(page, "Captions");
       const captionText = page.getByLabel("Caption text");
       await tabTo(page, captionText);
       await page.keyboard.press("Control+a");
