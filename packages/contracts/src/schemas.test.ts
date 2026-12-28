@@ -152,6 +152,12 @@ describe("transcript, plan, MCP, and job schemas", () => {
       projectId: "project-1",
       request: "Add the opening clip",
       status: "ready",
+      baseRevision: 0,
+      omittedItems: [],
+      error: null,
+      disclosureRecordId: "disclosure-1",
+      createdAt: "2025-01-01T00:00:00.000Z",
+      updatedAt: "2025-01-01T00:00:00.000Z",
       items: [
         {
           id: "item-1",
@@ -237,6 +243,7 @@ describe("API request and WebSocket event schemas", () => {
         expectedRevision: 0,
         selectedRanges: [{ startUs: 0, endUs: 1_000_000 }],
         disclosureRecordId: "disclosure-1",
+        idempotencyKey: "plan-1",
       }).success,
     ).toBe(true);
   });

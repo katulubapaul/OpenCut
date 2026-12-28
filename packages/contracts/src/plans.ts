@@ -3,6 +3,7 @@ import { z } from "zod";
 import {
   ContractSchemaVersionSchema,
   IdSchema,
+  IsoDateTimeSchema,
   JsonValueSchema,
   ProjectRevisionSchema,
   TimeRangeSchema,
@@ -38,17 +39,76 @@ export const RedactedProviderMetadataV1Schema = z
   })
   .strict();
 
+/** A proposal from the AI provider that was not usable and is not in the plan. */
+export const OmittedPlanItemV1Schema = z
+  .object({
+    /** Position in the provider's answer. */
+    index: z.number().int().nonnegative(),
+    code: z.string().min(1),
+    /** Plain-language reason; never provider text. */
+    message: z.string().min(1),
+  })
+  .strict();
+
 export const EditPlanV1Schema = z
   .object({
     schemaVersion: ContractSchemaVersionSchema,
     id: IdSchema,
     projectId: IdSchema,
     request: z.string().min(1),
-    status: z.enum(["draft", "ready", "partially_applied", "applied", "cancelled"]),
+    /**
+     * `draft` while the provider is working; `failed` when no plan could be made (see
+     * `error`); the other states follow decisions on the items.
+     */
+    status: z.enum(["draft", "ready", "partially_applied", "applied", "cancelled", "failed"]),
+    /** Project revision the plan was made for. */
+    baseRevision: ProjectRevisionSchema,
     items: z.array(EditPlanItemV1Schema),
+    omittedItems: z.array(OmittedPlanItemV1Schema),
+    error: z
+      .object({ code: z.string().min(1), message: z.string().min(1) })
+      .strict()
+      .nullable(),
+    disclosureRecordId: IdSchema,
     providerMetadata: RedactedProviderMetadataV1Schema,
+    createdAt: IsoDateTimeSchema,
+    updatedAt: IsoDateTimeSchema,
+  })
+  .strict();
+
+/** What an AI request may send, shown to the Creator before the first transfer. */
+export const AiContentCategorySchema = z.enum(["project_structure", "transcript"]);
+
+export const AiProviderInfoV1Schema = z
+  .object({
+    id: IdSchema,
+    name: z.string().min(1),
+    destination: z.string().min(1),
+    location: z.enum(["local", "remote"]),
+    contentCategories: z.array(AiContentCategorySchema).min(1),
+  })
+  .strict();
+
+/** The Creator's approval to send this context to this provider for one plan. */
+export const AiDisclosureV1Schema = z
+  .object({
+    id: IdSchema,
+    projectId: IdSchema,
+    providerId: IdSchema,
+    destination: z.string().min(1),
+    contentCategories: z.array(AiContentCategorySchema).min(1),
+    /** Timeline ranges whose transcript is sent. Empty: the whole Timeline. */
+    selectedRanges: z.array(TimeRangeSchema),
+    /** Exactly what would be sent, so the Creator can inspect it. */
+    contextPreview: z.string(),
+    createdAt: IsoDateTimeSchema,
+    usedByPlanId: IdSchema.nullable(),
   })
   .strict();
 
 export type EditPlanItemV1 = z.infer<typeof EditPlanItemV1Schema>;
 export type EditPlanV1 = z.infer<typeof EditPlanV1Schema>;
+export type OmittedPlanItemV1 = z.infer<typeof OmittedPlanItemV1Schema>;
+export type AiContentCategory = z.infer<typeof AiContentCategorySchema>;
+export type AiProviderInfoV1 = z.infer<typeof AiProviderInfoV1Schema>;
+export type AiDisclosureV1 = z.infer<typeof AiDisclosureV1Schema>;

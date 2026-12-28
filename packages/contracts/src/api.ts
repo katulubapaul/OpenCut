@@ -10,6 +10,7 @@ import {
   TimeRangeSchema,
 } from "./common.js";
 import { CommandEnvelopeV1Schema } from "./commands.js";
+import { AiDisclosureV1Schema, AiProviderInfoV1Schema, EditPlanV1Schema } from "./plans.js";
 import {
   TranscriptionConsentV1Schema,
   TranscriptionProviderInfoV1Schema,
@@ -180,15 +181,41 @@ export const TranscriptionListResponseV1Schema = z
   .object({ transcriptions: z.array(TranscriptionV1Schema) })
   .strict();
 
+/** Body of `POST /api/projects/:projectId/ai/disclosures`. Nothing is sent. */
+export const CreateAiDisclosureRequestV1Schema = z
+  .object({
+    ...versionedRequest,
+    providerId: IdSchema,
+    selectedRanges: z.array(TimeRangeSchema),
+    idempotencyKey: z.string().min(1).max(512),
+  })
+  .strict();
+
+export const AiDisclosureResponseV1Schema = z
+  .object({ disclosure: AiDisclosureV1Schema, firstTransfer: z.boolean() })
+  .strict();
+
+export const AiProvidersResponseV1Schema = z
+  .object({ providers: z.array(AiProviderInfoV1Schema) })
+  .strict();
+
+/**
+ * Body of `POST /api/projects/:projectId/ai/plans`. `selectedRanges` must equal the
+ * disclosure's, and `expectedRevision` the current Project revision.
+ */
 export const CreateEditPlanRequestV1Schema = z
   .object({
     ...versionedRequest,
-    request: z.string().min(1),
+    request: z.string().min(1).max(2_000),
     expectedRevision: ProjectRevisionSchema,
     selectedRanges: z.array(TimeRangeSchema),
     disclosureRecordId: IdSchema,
+    idempotencyKey: z.string().min(1).max(512),
   })
   .strict();
+
+export const EditPlanResponseV1Schema = z.object({ plan: EditPlanV1Schema }).strict();
+export const EditPlanListResponseV1Schema = z.object({ plans: z.array(EditPlanV1Schema) }).strict();
 
 export const EditPlanDecisionRequestV1Schema = z
   .object({
@@ -261,5 +288,7 @@ export type CreateTranscriptionConsentRequestV1 = z.infer<
 >;
 export type TranscriptionConsentResponseV1 = z.infer<typeof TranscriptionConsentResponseV1Schema>;
 export type CreateEditPlanRequestV1 = z.infer<typeof CreateEditPlanRequestV1Schema>;
+export type CreateAiDisclosureRequestV1 = z.infer<typeof CreateAiDisclosureRequestV1Schema>;
+export type AiDisclosureResponseV1 = z.infer<typeof AiDisclosureResponseV1Schema>;
 export type ProposeToolCallRequestV1 = z.infer<typeof ProposeToolCallRequestV1Schema>;
 export type CreateRenderRequestV1 = z.infer<typeof CreateRenderRequestV1Schema>;

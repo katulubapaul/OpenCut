@@ -103,7 +103,7 @@ Implement the focused OpenCut MVP as a local-first TypeScript workspace. Build t
 
 ### 7. Implement the AI Editing Agent
 
-- [ ] 7.1 Implement provider-neutral AI interfaces, first-transfer disclosure, context minimization, structured Edit Plan parsing, schema validation, semantic validation, and unsupported-request errors.
+- [x] 7.1 Implement provider-neutral AI interfaces, first-transfer disclosure, context minimization, structured Edit Plan parsing, schema validation, semantic validation, and unsupported-request errors.
   - _Requirements: 4.1, 4.2, 4.7, 10.1, 10.2_
 
 - [ ] 7.2 Implement Education Edit proposal builders for silence and filler removal, jump cuts, chapter markers, title cards, Caption styling, emphasis overlays, and B-roll search suggestions.
