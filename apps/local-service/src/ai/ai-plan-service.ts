@@ -271,6 +271,7 @@ export class AiPlanService {
       baseRevision: snapshot.revision,
       items: [],
       omittedItems: [],
+      suggestions: [],
       error: null,
       disclosureRecordId: disclosure.id,
       providerMetadata: { provider: provider.info.id, model: null, requestId: null, details: {} },
@@ -418,7 +419,13 @@ export class AiPlanService {
       this.#writePlan(
         plan,
         { ...state, operations },
-        { status: "ready", items, omittedItems: [...compiled.omitted], providerMetadata: metadata },
+        {
+          status: "ready",
+          items,
+          omittedItems: [...compiled.omitted],
+          suggestions: [...compiled.suggestions],
+          providerMetadata: metadata,
+        },
       ),
     );
   }

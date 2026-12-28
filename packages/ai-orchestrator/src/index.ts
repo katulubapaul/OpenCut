@@ -9,3 +9,5 @@ export * from "./planning/draft.js";
 export * from "./planning/fake-provider.js";
 export * from "./planning/provider.js";
 export * from "./shared/abortable.js";
+export * from "./education/builders.js";
+export * from "./education/planner.js";

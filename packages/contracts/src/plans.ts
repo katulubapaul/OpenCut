@@ -50,6 +50,19 @@ export const OmittedPlanItemV1Schema = z
   })
   .strict();
 
+/**
+ * An advisory suggestion that cannot change the Project, such as footage to look for. It
+ * is shown with the plan and has no approval state.
+ */
+export const PlanSuggestionV1Schema = z
+  .object({
+    kind: z.literal("b_roll"),
+    range: TimeRangeSchema,
+    query: z.string().min(1).max(120),
+    reason: z.string().min(1).max(500),
+  })
+  .strict();
+
 export const EditPlanV1Schema = z
   .object({
     schemaVersion: ContractSchemaVersionSchema,
@@ -65,6 +78,7 @@ export const EditPlanV1Schema = z
     baseRevision: ProjectRevisionSchema,
     items: z.array(EditPlanItemV1Schema),
     omittedItems: z.array(OmittedPlanItemV1Schema),
+    suggestions: z.array(PlanSuggestionV1Schema).default([]),
     error: z
       .object({ code: z.string().min(1), message: z.string().min(1) })
       .strict()
@@ -108,6 +122,7 @@ export const AiDisclosureV1Schema = z
 
 export type EditPlanItemV1 = z.infer<typeof EditPlanItemV1Schema>;
 export type EditPlanV1 = z.infer<typeof EditPlanV1Schema>;
+export type PlanSuggestionV1 = z.infer<typeof PlanSuggestionV1Schema>;
 export type OmittedPlanItemV1 = z.infer<typeof OmittedPlanItemV1Schema>;
 export type AiContentCategory = z.infer<typeof AiContentCategorySchema>;
 export type AiProviderInfoV1 = z.infer<typeof AiProviderInfoV1Schema>;

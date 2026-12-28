@@ -215,6 +215,21 @@ describe("AI Edit Plans", () => {
           },
           { op: "teleport", summary: "x", reason: "y" },
         ],
+        suggestions: [
+          {
+            kind: "b_roll",
+            range: { startUs: 0, endUs: 1_000_000 },
+            query: "fraction pizza",
+            reason: "Shows the idea.",
+          },
+          {
+            kind: "b_roll",
+            range: { startUs: 0, endUs: 90_000_000 },
+            query: "past the end",
+            reason: "Too long.",
+          },
+          { kind: "buy_stock", query: "x" },
+        ],
       }),
     });
     const service = await launch([provider]);
@@ -290,6 +305,15 @@ describe("AI Edit Plans", () => {
         index: 2,
         code: "AI_ITEM_INVALID",
         message: "This proposed change is not one OpenCut supports, or it has no reason.",
+      },
+    ]);
+    // Suggestions are advisory; only usable ones are kept.
+    expect(ready.suggestions).toEqual([
+      {
+        kind: "b_roll",
+        range: { startUs: 0, endUs: 1_000_000 },
+        query: "fraction pizza",
+        reason: "Shows the idea.",
       },
     ]);
     expect(ready.providerMetadata).toEqual({
