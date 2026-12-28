@@ -3,6 +3,7 @@ import { useEffect, useId, useRef, useState } from "react";
 
 import { activeVariant } from "../store/editor-store.js";
 import { useEditor, useEditorState } from "./editor-context.js";
+import { Icon } from "./icons.js";
 import { variantLabel } from "./LayoutPanel.js";
 import { renderStatusView } from "./operation-status.js";
 import { formatTimecode } from "./timecode.js";
@@ -204,6 +205,7 @@ export function ExportPanel() {
         <p role="status">Loading export presets…</p>
       ) : (
         <form
+          className="panel-card"
           aria-label="Export a video"
           onSubmit={(event) => {
             event.preventDefault();
@@ -221,30 +223,36 @@ export function ExportPanel() {
               });
           }}
         >
-          <label htmlFor={ids.variant}>Version</label>{" "}
-          <select
-            id={ids.variant}
-            value={variant.id}
-            onChange={(event) => setVariantId(event.target.value)}
-          >
-            {variants.map((item) => (
-              <option key={item.id} value={item.id}>
-                {variantLabel(item)} ({item.aspectRatio})
-              </option>
-            ))}
-          </select>{" "}
-          <label htmlFor={ids.preset}>Preset</label>{" "}
-          <select
-            id={ids.preset}
-            value={preset.id}
-            onChange={(event) => setPresetId(event.target.value as "youtube" | "tiktok")}
-          >
-            {presets.map((item) => (
-              <option key={item.id} value={item.id}>
-                {item.name}
-              </option>
-            ))}
-          </select>
+          <div className="field-row">
+            <div className="field">
+              <label htmlFor={ids.variant}>Version</label>
+              <select
+                id={ids.variant}
+                value={variant.id}
+                onChange={(event) => setVariantId(event.target.value)}
+              >
+                {variants.map((item) => (
+                  <option key={item.id} value={item.id}>
+                    {variantLabel(item)} ({item.aspectRatio})
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="field">
+              <label htmlFor={ids.preset}>Preset</label>
+              <select
+                id={ids.preset}
+                value={preset.id}
+                onChange={(event) => setPresetId(event.target.value as "youtube" | "tiktok")}
+              >
+                {presets.map((item) => (
+                  <option key={item.id} value={item.id}>
+                    {item.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
           <dl className="export-details" data-testid="export-details">
             <dt>Aspect ratio</dt>
             <dd>{preset.aspectRatio === "16:9" ? "16:9 horizontal" : "9:16 vertical"}</dd>
@@ -265,14 +273,16 @@ export function ExportPanel() {
               {folder === null ? chosenName : `${folder}/${chosenName}`}
             </dd>
           </dl>
-          <label htmlFor={ids.file}>File name</label>{" "}
-          <input
-            id={ids.file}
-            value={fileName}
-            placeholder={defaultName}
-            maxLength={120}
-            onChange={(event) => setFileName(event.target.value)}
-          />{" "}
+          <div className="field">
+            <label htmlFor={ids.file}>File name</label>
+            <input
+              id={ids.file}
+              value={fileName}
+              placeholder={defaultName}
+              maxLength={120}
+              onChange={(event) => setFileName(event.target.value)}
+            />
+          </div>
           {mismatch ? (
             <p role="alert">
               The {preset.name} preset makes {preset.aspectRatio} videos, but{" "}
@@ -280,9 +290,16 @@ export function ExportPanel() {
               {preset.aspectRatio} version in Versions and layout.
             </p>
           ) : null}
-          <button type="submit" disabled={mismatch || pendingEdits > 0 || variant.durationUs === 0}>
-            Export {preset.name} video
-          </button>
+          <div className="actions">
+            <button
+              type="submit"
+              className="button-large"
+              disabled={mismatch || pendingEdits > 0 || variant.durationUs === 0}
+            >
+              <Icon name="import" />
+              Export {preset.name} video
+            </button>
+          </div>
           {variant.durationUs === 0 ? (
             <p className="hint">The timeline is empty, so there is nothing to export.</p>
           ) : null}

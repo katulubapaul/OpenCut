@@ -176,6 +176,7 @@ function RequestForm() {
 
   return (
     <form
+      className="panel-card"
       aria-label="Ask for an edit plan"
       onSubmit={(event) => {
         event.preventDefault();
@@ -187,37 +188,46 @@ function RequestForm() {
         });
       }}
     >
-      <label htmlFor={ids.request}>What should change?</label>
-      <textarea
-        id={ids.request}
-        rows={2}
-        value={request}
-        maxLength={2000}
-        onChange={(event) => setRequest(event.target.value)}
-      />
-      <label htmlFor={ids.provider}>AI service</label>{" "}
-      <select
-        id={ids.provider}
-        value={provider.id}
-        onChange={(event) => setProviderId(event.target.value)}
-      >
-        {providers.items.map((item) => (
-          <option key={item.id} value={item.id}>
-            {item.name} ({item.destination})
-          </option>
-        ))}
-      </select>{" "}
-      <input
-        id={ids.limit}
-        type="checkbox"
-        checked={limit}
-        disabled={selection.length === 0}
-        onChange={(event) => setLimit(event.target.checked)}
-      />{" "}
-      <label htmlFor={ids.limit}>Only the selected clips</label>{" "}
-      <button ref={reviewRef} type="submit" disabled={busy || request.trim().length === 0}>
-        Review what will be sent
-      </button>
+      <div className="field">
+        <label htmlFor={ids.request}>What should change?</label>
+        <textarea
+          id={ids.request}
+          rows={3}
+          value={request}
+          maxLength={2000}
+          placeholder="For example: remove long pauses and add chapters"
+          onChange={(event) => setRequest(event.target.value)}
+        />
+      </div>
+      <div className="field">
+        <label htmlFor={ids.provider}>AI service</label>
+        <select
+          id={ids.provider}
+          value={provider.id}
+          onChange={(event) => setProviderId(event.target.value)}
+        >
+          {providers.items.map((item) => (
+            <option key={item.id} value={item.id}>
+              {item.name} ({item.destination})
+            </option>
+          ))}
+        </select>
+      </div>
+      <div className="field field-inline">
+        <input
+          id={ids.limit}
+          type="checkbox"
+          checked={limit}
+          disabled={selection.length === 0}
+          onChange={(event) => setLimit(event.target.checked)}
+        />
+        <label htmlFor={ids.limit}>Only the selected clips</label>
+      </div>
+      <div className="actions">
+        <button ref={reviewRef} type="submit" disabled={busy || request.trim().length === 0}>
+          Review what will be sent
+        </button>
+      </div>
     </form>
   );
 }
@@ -360,12 +370,14 @@ export function PlanDrawer() {
       <h3 id="plan-heading">AI edit plan</h3>
       <RequestForm />
       {latest === undefined ? (
-        <p>
+        <p className="hint">
           No plan yet. Describe what should change, review what will be sent, and decide on each
           proposed change.
         </p>
       ) : (
-        <PlanView plan={latest} />
+        <div className="panel-card plan-result">
+          <PlanView plan={latest} />
+        </div>
       )}
     </section>
   );

@@ -52,7 +52,7 @@ function Versions({ snapshot }: { snapshot: ProjectSnapshotV1 }) {
   const defaultName = other === "9:16" ? "TikTok" : "YouTube";
 
   return (
-    <section aria-labelledby={`${nameId}-heading`}>
+    <section aria-labelledby={`${nameId}-heading`} className="panel-card">
       <h4 id={`${nameId}-heading`}>Versions</h4>
       <ul aria-label="Versions" className="variant-list">
         {variantList(snapshot).map((variant) => {
@@ -99,15 +99,21 @@ function Versions({ snapshot }: { snapshot: ProjectSnapshotV1 }) {
             });
         }}
       >
-        <label htmlFor={nameId}>Name of the new {other} version</label>{" "}
-        <input
-          id={nameId}
-          value={name}
-          maxLength={80}
-          placeholder={defaultName}
-          onChange={(event) => setName(event.target.value)}
-        />{" "}
-        <button type="submit">Make {other === "9:16" ? "vertical" : "horizontal"} version</button>
+        <div className="field">
+          <label htmlFor={nameId}>Name of the new {other} version</label>
+          <div className="input-with-button">
+            <input
+              id={nameId}
+              value={name}
+              maxLength={80}
+              placeholder={defaultName}
+              onChange={(event) => setName(event.target.value)}
+            />
+            <button type="submit">
+              Make {other === "9:16" ? "vertical" : "horizontal"} version
+            </button>
+          </div>
+        </div>
         <p className="hint">
           {variantLabel(current)} stays as it is and can still be edited. The new version starts
           with the same clips and timing.
@@ -121,10 +127,10 @@ function Canvas({ variant }: { variant: TimelineVariantV1 }) {
   const { store } = useEditor();
   const groupId = useId();
   return (
-    <fieldset>
+    <fieldset className="panel-card segmented-field">
       <legend id={groupId}>Canvas of {variantLabel(variant)}</legend>
       {(["16:9", "9:16"] as const).map((ratio) => (
-        <label key={ratio}>
+        <label key={ratio} className="segment">
           <input
             type="radio"
             name={`${groupId}-ratio`}
@@ -187,6 +193,7 @@ function Layouts({
 
   return (
     <form
+      className="panel-card"
       aria-label="Apply a layout"
       onSubmit={(event) => {
         event.preventDefault();
@@ -205,18 +212,20 @@ function Layouts({
       }}
     >
       <h4>Layout</h4>
-      <label htmlFor={ids.template}>Layout template</label>{" "}
-      <select
-        id={ids.template}
-        value={template.id}
-        onChange={(event) => setTemplateId(event.target.value as LayoutTemplateId)}
-      >
-        {templates.map((item) => (
-          <option key={item.id} value={item.id}>
-            {item.name}
-          </option>
-        ))}
-      </select>
+      <div className="field">
+        <label htmlFor={ids.template}>Layout template</label>
+        <select
+          id={ids.template}
+          value={template.id}
+          onChange={(event) => setTemplateId(event.target.value as LayoutTemplateId)}
+        >
+          {templates.map((item) => (
+            <option key={item.id} value={item.id}>
+              {item.name}
+            </option>
+          ))}
+        </select>
+      </div>
       <p className="hint" data-testid="layout-description">
         {template.description}
       </p>
@@ -224,41 +233,49 @@ function Layouts({
         <p>Add a video or image clip to this version to use a layout.</p>
       ) : (
         <>
-          <label htmlFor={ids.main}>Main video</label>{" "}
-          <select id={ids.main} value={mainId} onChange={(event) => setMain(event.target.value)}>
-            {visualClips.map((clip) => (
-              <option key={clip.id} value={clip.id}>
-                {clip.label}
-              </option>
-            ))}
-          </select>{" "}
+          <div className="field">
+            <label htmlFor={ids.main}>Main video</label>
+            <select id={ids.main} value={mainId} onChange={(event) => setMain(event.target.value)}>
+              {visualClips.map((clip) => (
+                <option key={clip.id} value={clip.id}>
+                  {clip.label}
+                </option>
+              ))}
+            </select>
+          </div>
           {needsPresenter ? (
             <>
-              <label htmlFor={ids.presenter}>Presenter video</label>{" "}
-              <select
-                id={ids.presenter}
-                value={presenterId}
-                onChange={(event) => setPresenter(event.target.value)}
-              >
-                {visualClips
-                  .filter((clip) => clip.id !== mainId)
-                  .map((clip) => (
-                    <option key={clip.id} value={clip.id}>
-                      {clip.label}
-                    </option>
-                  ))}
-              </select>{" "}
+              <div className="field">
+                <label htmlFor={ids.presenter}>Presenter video</label>
+                <select
+                  id={ids.presenter}
+                  value={presenterId}
+                  onChange={(event) => setPresenter(event.target.value)}
+                >
+                  {visualClips
+                    .filter((clip) => clip.id !== mainId)
+                    .map((clip) => (
+                      <option key={clip.id} value={clip.id}>
+                        {clip.label}
+                      </option>
+                    ))}
+                </select>
+              </div>
             </>
           ) : null}
-          <input
-            id={ids.captions}
-            type="checkbox"
-            checked={captions}
-            disabled={captionIds.length === 0}
-            onChange={(event) => setCaptions(event.target.checked)}
-          />{" "}
-          <label htmlFor={ids.captions}>Place the captions ({captionIds.length})</label>{" "}
-          <button type="submit">Apply layout</button>
+          <div className="field field-inline">
+            <input
+              id={ids.captions}
+              type="checkbox"
+              checked={captions}
+              disabled={captionIds.length === 0}
+              onChange={(event) => setCaptions(event.target.checked)}
+            />
+            <label htmlFor={ids.captions}>Place the captions ({captionIds.length})</label>
+          </div>
+          <div className="actions">
+            <button type="submit">Apply layout</button>
+          </div>
         </>
       )}
       {error === null ? null : <p role="alert">{error}</p>}
@@ -298,7 +315,7 @@ function Reframe({
   const zone = SAFE_ZONES[variant.safeZonePreset];
 
   return (
-    <section aria-label="Reframe" className="reframe">
+    <section aria-label="Reframe" className="reframe panel-card">
       <h4>Keep the subject in frame</h4>
       {chosen === undefined ? (
         <p>Add a video clip to this version to reframe it.</p>
@@ -317,39 +334,49 @@ function Reframe({
             void store.reframeClip(clip.id, { x: x / 100, y: y / 100 }, atSourceUs);
           }}
         >
-          <label htmlFor={ids.clip}>Clip</label>{" "}
-          <select
-            id={ids.clip}
-            value={chosen.clip.id}
-            onChange={(event) => setClipId(event.target.value)}
-          >
-            {clips.map((item) => (
-              <option key={item.clip.id} value={item.clip.id}>
-                {item.label}
-              </option>
-            ))}
-          </select>{" "}
-          <label htmlFor={ids.x}>Subject across (%)</label>{" "}
-          <input
-            id={ids.x}
-            type="number"
-            min={0}
-            max={100}
-            value={x}
-            onChange={(event) => setX(Math.min(100, Math.max(0, Number(event.target.value))))}
-          />{" "}
-          <label htmlFor={ids.y}>Subject down (%)</label>{" "}
-          <input
-            id={ids.y}
-            type="number"
-            min={0}
-            max={100}
-            value={y}
-            onChange={(event) => setY(Math.min(100, Math.max(0, Number(event.target.value))))}
-          />{" "}
-          <button type="submit" disabled={busy}>
-            Follow subject
-          </button>
+          <div className="field">
+            <label htmlFor={ids.clip}>Clip</label>
+            <select
+              id={ids.clip}
+              value={chosen.clip.id}
+              onChange={(event) => setClipId(event.target.value)}
+            >
+              {clips.map((item) => (
+                <option key={item.clip.id} value={item.clip.id}>
+                  {item.label}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div className="field-row">
+            <div className="field">
+              <label htmlFor={ids.x}>Subject across (%)</label>
+              <input
+                id={ids.x}
+                type="number"
+                min={0}
+                max={100}
+                value={x}
+                onChange={(event) => setX(Math.min(100, Math.max(0, Number(event.target.value))))}
+              />
+            </div>
+            <div className="field">
+              <label htmlFor={ids.y}>Subject down (%)</label>
+              <input
+                id={ids.y}
+                type="number"
+                min={0}
+                max={100}
+                value={y}
+                onChange={(event) => setY(Math.min(100, Math.max(0, Number(event.target.value))))}
+              />
+            </div>
+          </div>
+          <div className="actions">
+            <button type="submit" disabled={busy}>
+              Follow subject
+            </button>
+          </div>
           <p className="hint">
             Give the subject&apos;s position in the original picture at the playhead (0% is the left
             or top edge). OpenCut follows it on this computer and crops the clip to keep it inside

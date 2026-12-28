@@ -438,34 +438,38 @@ export function McpPanel() {
       <p role="status" aria-live="polite" data-testid="mcp-announcement">
         {mcp.announcement ?? ""}
       </p>
-      <h4>Servers</h4>
-      {mcp.servers.status === "loading" && mcp.servers.items.length === 0 ? (
-        <p role="status">Loading MCP servers…</p>
-      ) : mcp.servers.items.length === 0 ? (
-        <p>No MCP servers yet. Add one to let the AI use outside tools.</p>
-      ) : (
-        <ul aria-label="MCP servers" className="mcp-servers">
-          {mcp.servers.items.map((entry) => (
-            <ServerCard key={entry.server.id} entry={entry} />
-          ))}
-        </ul>
-      )}
-      <AddServerForm />
-      <h4>Tool call activity</h4>
-      {waiting === 0 ? null : (
-        <p role="alert" data-testid="tool-calls-waiting">
-          {waiting} tool call{waiting === 1 ? " is" : "s are"} waiting for your approval.
-        </p>
-      )}
-      {calls.length === 0 ? (
-        <p>No tool calls yet.</p>
-      ) : (
-        <ul aria-label="Tool calls" className="tool-calls">
-          {calls.map((call) => (
-            <ToolCallItem key={call.id} call={call} />
-          ))}
-        </ul>
-      )}
+      <div className="panel-card">
+        <h4>Servers</h4>
+        {mcp.servers.status === "loading" && mcp.servers.items.length === 0 ? (
+          <p role="status">Loading MCP servers…</p>
+        ) : mcp.servers.items.length === 0 ? (
+          <p className="hint">No MCP servers yet. Add one to let the AI use outside tools.</p>
+        ) : (
+          <ul aria-label="MCP servers" className="mcp-servers">
+            {mcp.servers.items.map((entry) => (
+              <ServerCard key={entry.server.id} entry={entry} />
+            ))}
+          </ul>
+        )}
+        <AddServerForm />
+      </div>
+      <div className="panel-card">
+        <h4>Tool call activity</h4>
+        {waiting === 0 ? null : (
+          <p role="alert" data-testid="tool-calls-waiting">
+            {waiting} tool call{waiting === 1 ? " is" : "s are"} waiting for your approval.
+          </p>
+        )}
+        {calls.length === 0 ? (
+          <p className="hint">No tool calls yet.</p>
+        ) : (
+          <ul aria-label="Tool calls" className="tool-calls">
+            {calls.map((call) => (
+              <ToolCallItem key={call.id} call={call} />
+            ))}
+          </ul>
+        )}
+      </div>
     </section>
   );
 }
