@@ -1,4 +1,4 @@
-import type { ToolCallStatus, ToolRisk } from "@opencut/contracts";
+import type { RenderJobV1, ToolCallStatus, ToolRisk } from "@opencut/contracts";
 
 /*
  * Visible labels and accessible descriptions for operation states (Requirement 10.6).
@@ -70,4 +70,42 @@ const RISK_TEXT: Readonly<Record<ToolRisk, string>> = {
 
 export function toolRiskText(risk: ToolRisk): string {
   return RISK_TEXT[risk];
+}
+
+const RENDER_STATUS: Readonly<Record<RenderJobV1["status"], StatusView>> = {
+  queued: {
+    label: "Waiting",
+    description: "Waiting for earlier exports to finish.",
+    tone: "waiting",
+  },
+  preparing: {
+    label: "Preparing",
+    description: "Checking the timeline and media before rendering.",
+    tone: "active",
+  },
+  rendering: {
+    label: "Rendering",
+    description: "Encoding the video. You can keep editing.",
+    tone: "active",
+  },
+  verifying: {
+    label: "Checking the file",
+    description: "Making sure the finished file matches the preset.",
+    tone: "active",
+  },
+  completed: { label: "Finished", description: "The video is ready.", tone: "done" },
+  failed: {
+    label: "Failed",
+    description: "The export did not finish. Your project is unchanged.",
+    tone: "failed",
+  },
+  cancelled: {
+    label: "Cancelled",
+    description: "The export was stopped. Your project is unchanged.",
+    tone: "stopped",
+  },
+};
+
+export function renderStatusView(status: RenderJobV1["status"]): StatusView {
+  return RENDER_STATUS[status];
 }

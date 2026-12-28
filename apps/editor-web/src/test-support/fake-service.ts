@@ -13,6 +13,9 @@ import type {
   McpProjectServerV1,
   McpServerV1,
   ToolCallRecordV1,
+  ExportOptionsResponseV1,
+  RenderFileUrlResponseV1,
+  RenderJobV1,
 } from "@opencut/contracts";
 import { ProjectBuilder } from "@opencut/test-fixtures/builders";
 import {
@@ -40,6 +43,7 @@ import type {
   CreateAiPlanInput,
   CreateMcpServerInput,
   ReframeClipInput,
+  CreateRenderInput,
   McpConsentInput,
   ToolCallDecisionInput,
   ImportAssetsInput,
@@ -521,6 +525,106 @@ export class FakeServiceClient implements ServiceClient {
         409,
       );
     }
+  }
+
+  public renders: RenderJobV1[] = [];
+  public exportOptions: ExportOptionsResponseV1 = {
+    destinationFolder: "/Users/me/.opencut/projects/p/renders",
+    presets: [
+      {
+        id: "youtube",
+        name: "YouTube",
+        aspectRatio: "16:9",
+        width: 1920,
+        height: 1080,
+        fps: 30,
+        format: "MP4",
+        videoCodec: "H.264",
+        audioCodec: "AAC",
+        summary: "Horizontal 16:9, 1920 x 1080, 30 fps, MP4 (H.264 video, AAC audio)",
+      },
+      {
+        id: "tiktok",
+        name: "TikTok",
+        aspectRatio: "9:16",
+        width: 1080,
+        height: 1920,
+        fps: 30,
+        format: "MP4",
+        videoCodec: "H.264",
+        audioCodec: "AAC",
+        summary: "Vertical 9:16, 1080 x 1920, 30 fps, MP4 (H.264 video, AAC audio)",
+      },
+    ],
+  };
+
+  public async getExportOptions(projectId: string): Promise<ExportOptionsResponseV1> {
+    this.record("getExportOptions", [projectId]);
+    return structuredClone(this.exportOptions);
+  }
+
+  public async createRender(projectId: string, input: CreateRenderInput): Promise<RenderJobV1> {
+    this.record("createRender", [projectId, input]);
+    this.checkRevision(input.projectRevision);
+    const job: RenderJobV1 = {
+      schemaVersion: 1,
+      kind: "render",
+      id: `render-${input.idempotencyKey}`,
+      projectId,
+      projectRevision: input.projectRevision,
+      variantId: input.variantId,
+      preset: input.preset,
+      status: "queued",
+      progress: {
+        percent: 0,
+        phase: "queued",
+        processedDurationUs: null,
+        estimatedCompletionAt: null,
+      },
+      fileName: `${input.fileName ?? `lesson-${input.preset}`}.mp4`.replace(/\.mp4\.mp4$/, ".mp4"),
+      durationUs: this.snapshot.variants[input.variantId]?.durationUs ?? 0,
+      outputUri: null,
+      outputSizeBytes: null,
+      errorCode: null,
+      errorMessage: null,
+      createdAt: "2025-01-01T00:00:00.000Z",
+      updatedAt: "2025-01-01T00:00:00.000Z",
+    };
+    this.renders = [...this.renders, job];
+    return structuredClone(job);
+  }
+
+  public async listRenders(projectId: string): Promise<RenderJobV1[]> {
+    this.record("listRenders", [projectId]);
+    return structuredClone(this.renders);
+  }
+
+  public async cancelRender(projectId: string, renderId: string): Promise<RenderJobV1> {
+    this.record("cancelRender", [projectId, renderId]);
+    const job = this.renders.find((item) => item.id === renderId);
+    if (job === undefined) throw new Error("Unknown render");
+    const next: RenderJobV1 = {
+      ...job,
+      status: "cancelled",
+      progress: { ...job.progress, phase: "cancelled" },
+      updatedAt: "2025-01-01T00:00:09.000Z",
+    };
+    this.renders = this.renders.map((item) => (item.id === renderId ? next : item));
+    return structuredClone(next);
+  }
+
+  public async getRenderFileUrl(
+    projectId: string,
+    renderId: string,
+    download: boolean,
+  ): Promise<RenderFileUrlResponseV1> {
+    this.record("getRenderFileUrl", [projectId, renderId, download]);
+    const job = this.renders.find((item) => item.id === renderId);
+    return {
+      url: `/api/media/${renderId}${download ? "-download" : ""}`,
+      expiresAt: "2025-01-01T01:00:00.000Z",
+      fileName: job?.fileName ?? "x.mp4",
+    };
   }
 
   /** Tracking samples the next reframe uses; none means the designated point only. */

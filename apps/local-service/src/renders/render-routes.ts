@@ -8,6 +8,7 @@ import {
 } from "../projects/project-routes.js";
 import { defineRoute } from "../router.js";
 import type { LocalServiceContext, LocalServiceRoute } from "../server.js";
+import type { MediaAccess } from "../media/media-access.js";
 import type { RenderJobService } from "./render-job-service.js";
 
 /**
@@ -15,9 +16,36 @@ import type { RenderJobService } from "./render-job-service.js";
  *   GET    /api/projects/:projectId/renders             -> { renders }
  *   GET    /api/projects/:projectId/renders/:renderId   -> { render }
  *   DELETE /api/projects/:projectId/renders/:renderId   -> { render }   (cancels)
+ *   GET    /api/projects/:projectId/export-options      -> { presets, destinationFolder }
+ *   GET    /api/projects/:projectId/renders/:renderId/file-url[?download=1] -> { url, … }
  */
-export function renderRoutes(service: RenderJobService): LocalServiceRoute[] {
+export function renderRoutes(service: RenderJobService, media: MediaAccess): LocalServiceRoute[] {
   return [
+    defineRoute<LocalServiceContext>({
+      method: "GET",
+      path: "/api/projects/:projectId/export-options",
+      handler: ({ params }) => ({
+        status: 200,
+        body: service.exportOptions(requireParam(params, "projectId")),
+      }),
+    }),
+    defineRoute<LocalServiceContext>({
+      method: "GET",
+      path: "/api/projects/:projectId/renders/:renderId/file-url",
+      handler: ({ params, url }) => {
+        const projectId = requireParam(params, "projectId");
+        const renderId = requireParam(params, "renderId");
+        service.outputPath(projectId, renderId);
+        return {
+          status: 200,
+          body: media.issueRenderLink(
+            projectId,
+            renderId,
+            url.searchParams.get("download") === "1",
+          ),
+        };
+      },
+    }),
     defineRoute<LocalServiceContext, CreateRenderRequestV1>({
       method: "POST",
       path: "/api/projects/:projectId/renders",

@@ -1,0 +1,282 @@
+import { defaultRenderFileName, type RenderJobV1 } from "@opencut/contracts";
+import { useEffect, useId, useState } from "react";
+
+import { activeVariant } from "../store/editor-store.js";
+import { useEditor, useEditorState } from "./editor-context.js";
+import { variantLabel } from "./LayoutPanel.js";
+import { renderStatusView } from "./operation-status.js";
+import { formatTimecode } from "./timecode.js";
+
+/*
+ * Export (Requirements 8.1, 8.3, 8.5–8.8, 10.4).
+ *
+ * Before anything renders, the panel shows what the chosen preset produces (aspect
+ * ratio, size, frame rate, format) and the exact file it will write. An export renders
+ * the project as it is when it starts; editing continues meanwhile. Each export shows
+ * its status and progress, can be cancelled, and when finished can be played or saved.
+ * Failures say what went wrong and what to do, and can be retried.
+ */
+
+const ACTIVE: readonly RenderJobV1["status"][] = ["queued", "preparing", "rendering", "verifying"];
+
+function sizeText(bytes: number): string {
+  return bytes >= 1_000_000
+    ? `${(bytes / 1_000_000).toFixed(1)} MB`
+    : `${String(Math.max(1, Math.round(bytes / 1_000)))} kB`;
+}
+
+function etaText(at: string | null, now: number): string {
+  if (at === null) return "";
+  const seconds = Math.max(0, Math.round((Date.parse(at) - now) / 1_000));
+  return seconds < 60
+    ? `About ${String(seconds)} s left.`
+    : `About ${String(Math.round(seconds / 60))} min left.`;
+}
+
+function RenderItem({ job, folder }: { job: RenderJobV1; folder: string | null }) {
+  const { store } = useEditor();
+  const [playUrl, setPlayUrl] = useState<string | null>(null);
+  const [downloadUrl, setDownloadUrl] = useState<string | null>(null);
+  const status = renderStatusView(job.status);
+  const statusId = useId();
+  const active = ACTIVE.includes(job.status);
+  const variant = useEditorState((state) => state.project.snapshot?.variants[job.variantId]);
+
+  useEffect(() => {
+    if (job.status !== "completed") return;
+    let live = true;
+    void store.renderFileUrl(job.id, true).then((url) => {
+      if (live) setDownloadUrl(url);
+    });
+    return () => {
+      live = false;
+    };
+  }, [store, job.id, job.status]);
+
+  return (
+    <li
+      className="render-job"
+      data-status={job.status}
+      data-testid={`render-${job.id}`}
+      aria-describedby={statusId}
+    >
+      <strong>{job.fileName}</strong> ({job.preset === "youtube" ? "YouTube" : "TikTok"}
+      {variant === undefined ? "" : `, ${variantLabel(variant)}`}, revision {job.projectRevision})
+      <p role="status" aria-live="polite" id={statusId} data-testid="render-status">
+        {[
+          `${status.label}. ${status.description}`,
+          active && job.status !== "queued" ? `${String(Math.floor(job.progress.percent))}%.` : "",
+          job.status === "rendering" && job.progress.processedDurationUs !== null
+            ? `${formatTimecode(job.progress.processedDurationUs)} of ${formatTimecode(job.durationUs)} rendered.`
+            : "",
+          job.status === "rendering" ? etaText(job.progress.estimatedCompletionAt, Date.now()) : "",
+        ]
+          .filter((part) => part !== "")
+          .join(" ")}
+      </p>
+      {active ? (
+        <>
+          <progress
+            max={100}
+            value={job.status === "queued" ? 0 : job.progress.percent}
+            aria-label={`Progress of ${job.fileName}`}
+          />{" "}
+          <button
+            type="button"
+            aria-label={`Cancel export of ${job.fileName}`}
+            onClick={() => void store.cancelRender(job.id)}
+          >
+            Cancel
+          </button>
+        </>
+      ) : null}
+      {job.status === "completed" ? (
+        <div>
+          <p data-testid="render-saved">
+            Saved to {folder === null ? job.fileName : `${folder}/${job.fileName}`}
+            {job.outputSizeBytes === null ? "" : ` (${sizeText(job.outputSizeBytes)})`}.
+          </p>
+          {downloadUrl === null ? null : (
+            <a href={downloadUrl} download={job.fileName}>
+              Download {job.fileName}
+            </a>
+          )}{" "}
+          <button
+            type="button"
+            onClick={() => {
+              void store.renderFileUrl(job.id, false).then(setPlayUrl);
+            }}
+          >
+            Play here
+          </button>
+          {playUrl === null ? null : (
+            <video
+              className="render-player"
+              src={playUrl}
+              controls
+              aria-label={`Exported video ${job.fileName}`}
+            />
+          )}
+        </div>
+      ) : null}
+      {job.status === "failed" ? (
+        <div>
+          <p role="alert">{job.errorMessage ?? "The export failed. Your project is unchanged."}</p>
+          <button
+            type="button"
+            onClick={() =>
+              void store.startRender({
+                variantId: job.variantId,
+                preset: job.preset,
+                fileName: null,
+              })
+            }
+          >
+            Export again
+          </button>
+        </div>
+      ) : null}
+    </li>
+  );
+}
+
+export function ExportPanel() {
+  const { store } = useEditor();
+  const snapshot = useEditorState((state) => state.project.snapshot);
+  const options = useEditorState((state) => state.renders.options);
+  const jobs = useEditorState((state) => state.renders.jobs);
+  const pendingEdits = useEditorState((state) => state.pendingEdits);
+  const [variantId, setVariantId] = useState("");
+  const [presetId, setPresetId] = useState<"youtube" | "tiktok" | "">("");
+  const [fileName, setFileName] = useState("");
+  const ids = { variant: useId(), preset: useId(), file: useId() };
+  const projectId = snapshot?.projectId ?? null;
+
+  useEffect(() => {
+    if (projectId !== null) void store.loadExportOptions();
+  }, [store, projectId]);
+
+  if (snapshot === null) return null;
+  const variants = Object.values(snapshot.variants);
+  const variant = snapshot.variants[variantId] ?? activeVariant(snapshot);
+  if (variant === undefined) return null;
+  const presets = options.value?.presets ?? [];
+  const preset =
+    presets.find((item) => item.id === presetId) ??
+    presets.find((item) => item.aspectRatio === variant.aspectRatio) ??
+    presets[0];
+  const mismatch = preset !== undefined && preset.aspectRatio !== variant.aspectRatio;
+  const defaultName =
+    preset === undefined ? "" : defaultRenderFileName(snapshot.name, preset.id, snapshot.revision);
+  const chosenName =
+    fileName.trim() === ""
+      ? defaultName
+      : fileName.trim().toLowerCase().endsWith(".mp4")
+        ? fileName.trim()
+        : `${fileName.trim()}.mp4`;
+  const folder = options.value?.destinationFolder ?? null;
+
+  return (
+    <section aria-labelledby="export-heading" className="export-panel">
+      <h3 id="export-heading">Export</h3>
+      {options.status === "error" ? <p role="alert">Export settings could not be loaded.</p> : null}
+      {preset === undefined ? (
+        <p role="status">Loading export presets…</p>
+      ) : (
+        <form
+          aria-label="Export a video"
+          onSubmit={(event) => {
+            event.preventDefault();
+            if (mismatch) return;
+            void store
+              .startRender({
+                variantId: variant.id,
+                preset: preset.id,
+                fileName: fileName.trim() === "" ? null : fileName.trim(),
+              })
+              .then((job) => {
+                if (job !== null) setFileName("");
+              });
+          }}
+        >
+          <label htmlFor={ids.variant}>Version</label>{" "}
+          <select
+            id={ids.variant}
+            value={variant.id}
+            onChange={(event) => setVariantId(event.target.value)}
+          >
+            {variants.map((item) => (
+              <option key={item.id} value={item.id}>
+                {variantLabel(item)} ({item.aspectRatio})
+              </option>
+            ))}
+          </select>{" "}
+          <label htmlFor={ids.preset}>Preset</label>{" "}
+          <select
+            id={ids.preset}
+            value={preset.id}
+            onChange={(event) => setPresetId(event.target.value as "youtube" | "tiktok")}
+          >
+            {presets.map((item) => (
+              <option key={item.id} value={item.id}>
+                {item.name}
+              </option>
+            ))}
+          </select>
+          <dl className="export-details" data-testid="export-details">
+            <dt>Aspect ratio</dt>
+            <dd>{preset.aspectRatio === "16:9" ? "16:9 horizontal" : "9:16 vertical"}</dd>
+            <dt>Resolution</dt>
+            <dd>
+              {preset.width} x {preset.height}
+            </dd>
+            <dt>Frame rate</dt>
+            <dd>{preset.fps} fps</dd>
+            <dt>Format</dt>
+            <dd>
+              {preset.format} ({preset.videoCodec} video, {preset.audioCodec} audio)
+            </dd>
+            <dt>Length</dt>
+            <dd>{formatTimecode(variant.durationUs)}</dd>
+            <dt>Destination</dt>
+            <dd data-testid="export-destination">
+              {folder === null ? chosenName : `${folder}/${chosenName}`}
+            </dd>
+          </dl>
+          <label htmlFor={ids.file}>File name</label>{" "}
+          <input
+            id={ids.file}
+            value={fileName}
+            placeholder={defaultName}
+            maxLength={120}
+            onChange={(event) => setFileName(event.target.value)}
+          />{" "}
+          {mismatch ? (
+            <p role="alert">
+              The {preset.name} preset makes {preset.aspectRatio} videos, but{" "}
+              {variantLabel(variant)} is {variant.aspectRatio}. Choose the other preset, or make a{" "}
+              {preset.aspectRatio} version in Versions and layout.
+            </p>
+          ) : null}
+          <button type="submit" disabled={mismatch || pendingEdits > 0 || variant.durationUs === 0}>
+            Export {preset.name} video
+          </button>
+          {variant.durationUs === 0 ? (
+            <p className="hint">The timeline is empty, so there is nothing to export.</p>
+          ) : null}
+          <p className="hint">
+            The export uses the project as it is when you start it. You can keep editing while it
+            renders.
+          </p>
+        </form>
+      )}
+      {jobs.length === 0 ? null : (
+        <ul aria-label="Exports" className="render-jobs">
+          {[...jobs].reverse().map((job) => (
+            <RenderItem key={job.id} job={job} folder={folder} />
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}

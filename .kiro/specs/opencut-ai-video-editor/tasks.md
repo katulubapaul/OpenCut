@@ -163,7 +163,7 @@ Implement the focused OpenCut MVP as a local-first TypeScript workspace. Build t
 - [x] 10.2 Implement the isolated Render Worker, persistent Render Job queue, pinned Project revisions, progress events, cancellation escalation, temporary-output cleanup, and output probing.
   - _Requirements: 8.2, 8.3, 8.4, 8.5, 8.6_
 
-- [ ] 10.3 Build the export panel and YouTube and TikTok MP4 presets with displayed dimensions, Aspect Ratio, frame rate, format, destination, progress, completion, and actionable failure states.
+- [x] 10.3 Build the export panel and YouTube and TikTok MP4 presets with displayed dimensions, Aspect Ratio, frame rate, format, destination, progress, completion, and actionable failure states.
   - _Requirements: 8.1, 8.3, 8.5, 8.6, 8.7, 8.8, 10.4_
 
 - [ ] 10.4 Add golden-frame, synchronization, cancellation-race, worker-crash, disk-full, missing-asset, and output-probe tests for both platform presets.

@@ -29,6 +29,15 @@ import {
   type TranscriptionProviderInfoV1,
   type TranscriptionV1,
   ReframeClipRequestV1Schema,
+  CreateRenderRequestV1Schema,
+  ExportOptionsResponseV1Schema,
+  RenderFileUrlResponseV1Schema,
+  RenderJobListResponseV1Schema,
+  RenderJobResponseV1Schema,
+  type CreateRenderRequestV1,
+  type ExportOptionsResponseV1,
+  type RenderFileUrlResponseV1,
+  type RenderJobV1,
   type ReframeClipRequestV1,
   CreateMcpServerRequestV1Schema,
   McpActionRequestV1Schema,
@@ -138,6 +147,7 @@ export interface StartTranscriptionInput {
 export type CreateMcpServerInput = Omit<CreateMcpServerRequestV1, "schemaVersion">;
 
 export type ReframeClipInput = Omit<ReframeClipRequestV1, "schemaVersion">;
+export type CreateRenderInput = Omit<CreateRenderRequestV1, "schemaVersion">;
 
 export interface McpConsentInput {
   decision: "grant" | "revoke";
@@ -206,6 +216,17 @@ export interface ServiceClient {
     callId: string,
     idempotencyKey: string,
   ): Promise<ToolCallRecordV1>;
+  getExportOptions(projectId: string): Promise<ExportOptionsResponseV1>;
+  /** Queues an export of the revision the Creator saw. */
+  createRender(projectId: string, input: CreateRenderInput): Promise<RenderJobV1>;
+  listRenders(projectId: string): Promise<RenderJobV1[]>;
+  cancelRender(projectId: string, renderId: string): Promise<RenderJobV1>;
+  /** A short-lived same-origin link to a finished export. */
+  getRenderFileUrl(
+    projectId: string,
+    renderId: string,
+    download: boolean,
+  ): Promise<RenderFileUrlResponseV1>;
   /** Follows the designated subject and applies the crop and flags as one edit. */
   reframeClip(projectId: string, input: ReframeClipInput): Promise<ProjectSnapshotV1>;
   applyCommand(projectId: string, envelope: CommandEnvelopeV1): Promise<ProjectSnapshotV1>;
@@ -584,6 +605,58 @@ export function createServiceClient(options: ServiceClientOptions): ServiceClien
         idempotencyKey,
       );
       return result.toolCall;
+    },
+
+    async getExportOptions(projectId) {
+      return request(
+        "GET",
+        projectPath(projectId, "/export-options"),
+        ExportOptionsResponseV1Schema,
+      );
+    },
+
+    async createRender(projectId, input) {
+      const body = validateRequest(CreateRenderRequestV1Schema, {
+        schemaVersion: CONTRACT_SCHEMA_VERSION,
+        ...input,
+      });
+      const result = await request(
+        "POST",
+        projectPath(projectId, "/renders"),
+        RenderJobResponseV1Schema,
+        body,
+        input.idempotencyKey,
+      );
+      return result.render;
+    },
+
+    async listRenders(projectId) {
+      const result = await request(
+        "GET",
+        projectPath(projectId, "/renders"),
+        RenderJobListResponseV1Schema,
+      );
+      return result.renders;
+    },
+
+    async cancelRender(projectId, renderId) {
+      const result = await request(
+        "DELETE",
+        projectPath(projectId, `/renders/${encodeURIComponent(renderId)}`),
+        RenderJobResponseV1Schema,
+      );
+      return result.render;
+    },
+
+    async getRenderFileUrl(projectId, renderId, download) {
+      return request(
+        "GET",
+        projectPath(
+          projectId,
+          `/renders/${encodeURIComponent(renderId)}/file-url${download ? "?download=1" : ""}`,
+        ),
+        RenderFileUrlResponseV1Schema,
+      );
     },
 
     async reframeClip(projectId, input) {

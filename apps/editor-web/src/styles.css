@@ -349,3 +349,47 @@
 .timeline-flag[data-reason="outside_safe_zone"] {
   background: #e37400;
 }
+
+.render-jobs {
+  list-style: none;
+  padding: 0;
+}
+
+.render-job {
+  margin: 6px 0;
+  padding: 6px 8px;
+  border: 1px solid #aaa;
+  border-left-width: 4px;
+}
+
+.render-job[data-status="completed"] {
+  border-left-color: #188038;
+}
+
+.render-job[data-status="failed"] {
+  border-left-color: #b3261e;
+}
+
+.render-job[data-status="rendering"],
+.render-job[data-status="preparing"],
+.render-job[data-status="verifying"] {
+  border-left-color: #1a73e8;
+}
+
+.export-details {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 2px 12px;
+  overflow-wrap: anywhere;
+}
+
+.export-details dd {
+  margin: 0;
+}
+
+.render-player {
+  display: block;
+  max-width: 480px;
+  max-height: 360px;
+  margin-top: 6px;
+}

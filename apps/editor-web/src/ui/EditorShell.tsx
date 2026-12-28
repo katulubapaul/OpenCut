@@ -6,6 +6,7 @@ import { hasUnsavedChanges, type EditorState } from "../store/editor-store.js";
 import { CaptionInspector } from "./CaptionInspector.js";
 import { CommandBar } from "./CommandBar.js";
 import { useEditorState } from "./editor-context.js";
+import { ExportPanel } from "./ExportPanel.js";
 import { LayoutPanel } from "./LayoutPanel.js";
 import { McpPanel } from "./McpPanel.js";
 import { MediaBin } from "./MediaBin.js";
@@ -118,6 +119,7 @@ export function EditorShell({
         <TranscriptPanel />
         <CaptionInspector />
         <LayoutPanel />
+        <ExportPanel />
         <PlanDrawer />
         <McpPanel />
       </main>

@@ -7,6 +7,8 @@ import type {
   AiProviderInfoV1,
   EditPlanV1,
   McpProjectServerV1,
+  ExportOptionsResponseV1,
+  RenderJobV1,
   TimeRange,
   ToolCallRecordV1,
   TranscriptionConsentResponseV1,
@@ -84,6 +86,15 @@ export interface McpState {
   readonly announcement: string | null;
 }
 
+export interface RenderState {
+  readonly options: {
+    readonly status: LoadStatus;
+    readonly value: ExportOptionsResponseV1 | null;
+  };
+  /** Render Jobs of the open Project, oldest first. */
+  readonly jobs: readonly RenderJobV1[];
+}
+
 export interface PreviewState {
   /** Requested and reported playback state. Commands set it; the Preview reports `ended`. */
   readonly status: PreviewPlaybackStatus;
@@ -110,7 +121,8 @@ export type PendingOperationKind =
   | "ai_plan"
   | "ai_decision"
   | "mcp"
-  | "reframe";
+  | "reframe"
+  | "render";
 
 export interface PendingOperation {
   readonly id: string;
@@ -152,6 +164,7 @@ export interface EditorState {
   readonly transcription: TranscriptionState;
   readonly ai: AiState;
   readonly mcp: McpState;
+  readonly renders: RenderState;
   /** Media bin import state. */
   readonly media: {
     readonly importing: boolean;
@@ -241,6 +254,16 @@ export interface EditorStore {
     subject: { x: number; y: number },
     atSourceUs: number,
   ): Promise<boolean>;
+  loadExportOptions(): Promise<void>;
+  /** Queues an export of the current revision. Rendering never changes the Project. */
+  startRender(input: {
+    variantId: string;
+    preset: "youtube" | "tiktok";
+    fileName: string | null;
+  }): Promise<RenderJobV1 | null>;
+  cancelRender(renderId: string): Promise<boolean>;
+  /** A link to a finished export, to play it or (with `download`) save it. Null on failure. */
+  renderFileUrl(renderId: string, download: boolean): Promise<string | null>;
   loadMcpServers(): Promise<void>;
   /** Adds an MCP Server for this computer. It stays off in every Project until allowed. */
   addMcpServer(input: Omit<CreateMcpServerInput, "idempotencyKey">): Promise<boolean>;
@@ -324,6 +347,7 @@ export const INITIAL_EDITOR_STATE: EditorState = {
   },
   ai: { providers: { status: "idle", items: [] }, plans: [] },
   mcp: { servers: { status: "idle", items: [] }, toolCalls: [], announcement: null },
+  renders: { options: { status: "idle", value: null }, jobs: [] },
   preview: {
     status: "paused",
     quality: "full",
@@ -552,6 +576,22 @@ export function createEditorStore(options: EditorStoreOptions): EditorStore {
     });
   }
 
+  function upsertRender(job: RenderJobV1): void {
+    setState((current) => {
+      const jobs = current.renders.jobs;
+      const index = jobs.findIndex((item) => item.id === job.id);
+      const existing = index >= 0 ? jobs[index] : undefined;
+      if (existing !== undefined && existing.updatedAt > job.updatedAt) return current;
+      if (existing !== undefined && JSON.stringify(existing) === JSON.stringify(job))
+        return current;
+      const next =
+        index >= 0
+          ? jobs.map((item, position) => (position === index ? job : item))
+          : [...jobs, job];
+      return { ...current, renders: { ...current.renders, jobs: deepFreeze(next) } };
+    });
+  }
+
   function upsertMcpServer(server: McpProjectServerV1): void {
     setState((current) => {
       const items = current.mcp.servers.items;
@@ -618,6 +658,9 @@ export function createEditorStore(options: EditorStoreOptions): EditorStore {
         return;
       case "mcp.tool_call_changed":
         upsertToolCall(event.payload);
+        return;
+      case "job.changed":
+        if (event.payload.kind === "render") upsertRender(event.payload);
         return;
       case "project.autosave_changed":
         setState((current) => ({
@@ -703,6 +746,7 @@ export function createEditorStore(options: EditorStoreOptions): EditorStore {
       },
       ai: { ...INITIAL_EDITOR_STATE.ai, providers: current.ai.providers },
       mcp: INITIAL_EDITOR_STATE.mcp,
+      renders: INITIAL_EDITOR_STATE.renders,
       save: INITIAL_EDITOR_STATE.save,
       autosave: INITIAL_EDITOR_STATE.autosave,
       connection: "idle",
@@ -723,6 +767,13 @@ export function createEditorStore(options: EditorStoreOptions): EditorStore {
         (plans) => {
           if (generation !== sessionGeneration) return;
           for (const plan of plans) upsertPlan(plan);
+        },
+        () => undefined,
+      );
+      void client.listRenders(snapshot.projectId).then(
+        (jobs) => {
+          if (generation !== sessionGeneration) return;
+          for (const job of jobs) upsertRender(job);
         },
         () => undefined,
       );
@@ -1107,6 +1158,87 @@ export function createEditorStore(options: EditorStoreOptions): EditorStore {
         return false;
       } finally {
         endOperation(operationId);
+      }
+    },
+
+    async loadExportOptions() {
+      const snapshot = state.project.snapshot;
+      if (snapshot === null) return;
+      const generation = sessionGeneration;
+      setState((current) => ({
+        ...current,
+        renders: { ...current.renders, options: { ...current.renders.options, status: "loading" } },
+      }));
+      try {
+        const value = deepFreeze(await client.getExportOptions(snapshot.projectId));
+        if (generation !== sessionGeneration) return;
+        setState((current) => ({
+          ...current,
+          renders: { ...current.renders, options: { status: "ready", value } },
+        }));
+      } catch (error) {
+        if (generation !== sessionGeneration) return;
+        reportError(error);
+        setState((current) => ({
+          ...current,
+          renders: { ...current.renders, options: { ...current.renders.options, status: "error" } },
+        }));
+      }
+    },
+
+    async startRender(input) {
+      const snapshot = state.project.snapshot;
+      if (snapshot === null) return null;
+      if (state.pendingEdits > 0) {
+        setState((current) => ({
+          ...current,
+          editAnnouncement: "Wait for your edits to finish saving, then export.",
+        }));
+        return null;
+      }
+      const operationId = beginOperation("render", "Starting export");
+      try {
+        const job = await client.createRender(snapshot.projectId, {
+          projectRevision: snapshot.revision,
+          variantId: input.variantId,
+          preset: input.preset,
+          fileName: input.fileName,
+          idempotencyKey: createId(),
+        });
+        upsertRender(job);
+        setState((current) => ({
+          ...current,
+          editAnnouncement: `Export of ${job.fileName} started. You can keep editing; the export uses the project as it is now.`,
+        }));
+        return job;
+      } catch (error) {
+        await handleMutationFailure(error, sessionGeneration);
+        return null;
+      } finally {
+        endOperation(operationId);
+      }
+    },
+
+    async cancelRender(renderId) {
+      const snapshot = state.project.snapshot;
+      if (snapshot === null) return false;
+      try {
+        upsertRender(await client.cancelRender(snapshot.projectId, renderId));
+        return true;
+      } catch (error) {
+        reportError(error);
+        return false;
+      }
+    },
+
+    async renderFileUrl(renderId, download) {
+      const snapshot = state.project.snapshot;
+      if (snapshot === null) return null;
+      try {
+        return (await client.getRenderFileUrl(snapshot.projectId, renderId, download)).url;
+      } catch (error) {
+        reportError(error);
+        return null;
       }
     },
 
