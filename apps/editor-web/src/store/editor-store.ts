@@ -26,7 +26,7 @@ import {
   toServiceError,
 } from "../api/errors.js";
 import type { ConnectionStatus, EventClientHandlers, ResyncReason } from "../api/event-client.js";
-import type { ProjectSummary, RecoveryOffer } from "../api/responses.js";
+import type { ProjectSummary, RecoveryOffer, WaveformPeaks } from "../api/responses.js";
 import type { CreateMcpServerInput, ServiceClient } from "../api/service-client.js";
 import {
   generateCaptionClips,
@@ -276,6 +276,11 @@ export interface EditorStore {
   thumbnailUrl(assetId: string): Promise<string | null>;
   /** Like `thumbnailUrl`, for an asset of any Project (used by the project browser). */
   projectThumbnailUrl(projectId: string, assetId: string): Promise<string | null>;
+  /**
+   * The asset's waveform peaks, or null when there are none yet. `version` names the
+   * waveform job result (its update time), so a newer waveform replaces a cached one.
+   */
+  waveform(assetId: string, version: string): Promise<WaveformPeaks | null>;
   loadMcpServers(): Promise<void>;
   /** Adds an MCP Server for this computer. It stays off in every Project until allowed. */
   addMcpServer(input: Omit<CreateMcpServerInput, "idempotencyKey">): Promise<boolean>;
@@ -472,6 +477,8 @@ export function createEditorStore(options: EditorStoreOptions): EditorStore {
   const ownCommandIds = new Set<string>();
   /** Increments on open/close so late responses for a previous project are discarded. */
   let sessionGeneration = 0;
+  // Waveform peaks by project, asset, and waveform version. Small: one entry per audio asset.
+  const waveforms = new Map<string, Promise<WaveformPeaks | null>>();
 
   function setState(update: (current: EditorState) => EditorState): void {
     const next = update(state);
@@ -1303,6 +1310,24 @@ export function createEditorStore(options: EditorStoreOptions): EditorStore {
       } catch {
         return null;
       }
+    },
+
+    waveform(assetId, version) {
+      const snapshot = state.project.snapshot;
+      if (snapshot === null) return Promise.resolve(null);
+      const key = `${snapshot.projectId}\u0000${assetId}\u0000${version}`;
+      const cached = waveforms.get(key);
+      if (cached !== undefined) return cached;
+      const loading = client.getWaveform(snapshot.projectId, assetId).then(
+        (peaks) => deepFreeze(peaks),
+        () => {
+          // Try again on the next request instead of remembering the failure.
+          waveforms.delete(key);
+          return null;
+        },
+      );
+      waveforms.set(key, loading);
+      return loading;
     },
 
     async projectThumbnailUrl(projectId, assetId) {

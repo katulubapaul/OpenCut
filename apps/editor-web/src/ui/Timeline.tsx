@@ -28,8 +28,10 @@ import {
   US_PER_SECOND,
   usToPx,
 } from "../timeline/timeline-geometry.js";
+import { ClipFilmstrip, ClipWaveform } from "./ClipVisuals.js";
 import { CommandBar } from "./CommandBar.js";
 import { useEditor, useEditorState } from "./editor-context.js";
+import { Icon } from "./icons.js";
 import { assetDisplayName } from "./MediaBin.js";
 import { formatTimecode, spokenTime } from "./timecode.js";
 
@@ -200,6 +202,13 @@ function Ruler({
   );
 }
 
+const TRACK_ICONS: Readonly<Record<TrackV1["kind"], string>> = {
+  video: "film",
+  audio: "audio",
+  caption: "captions",
+  graphic: "layers",
+};
+
 export function Timeline() {
   const { store } = useEditor();
   const snapshot = useEditorState((state) => state.project.snapshot);
@@ -218,6 +227,21 @@ export function Timeline() {
   const scrollRef = useRef<HTMLDivElement>(null);
   const rowRefs = useRef(new Map<string, HTMLDivElement>());
   const pxPerSecond = pxPerSecondAt(view.zoomIndex);
+
+  // Ctrl (or ⌘) with the wheel, or a trackpad pinch, zooms as in other editors. The
+  // listener is not passive, so it can stop the browser from zooming the page instead.
+  useEffect(() => {
+    const scroller = scrollRef.current;
+    if (scroller === null) return;
+    const onWheel = (event: WheelEvent) => {
+      if (!event.ctrlKey && !event.metaKey) return;
+      event.preventDefault();
+      const zoom = store.getState().timelineView.zoomIndex;
+      store.setZoom(zoom + (event.deltaY < 0 ? 1 : -1));
+    };
+    scroller.addEventListener("wheel", onWheel, { passive: false });
+    return () => scroller.removeEventListener("wheel", onWheel);
+  }, [store]);
 
   // Keep the playhead in view when the zoom level changes.
   useEffect(() => {
@@ -481,6 +505,7 @@ export function Timeline() {
                 }}
               >
                 <span className="timeline-track-label" aria-hidden="true">
+                  <Icon name={TRACK_ICONS[track.kind]} />
                   {label}
                 </span>
                 {track.clips.map((clip) => {
@@ -520,6 +545,14 @@ export function Timeline() {
                         aria-hidden="true"
                         onPointerDown={(event) => beginDrag(event, "trim-start", ref, clip)}
                       />
+                      {track.kind === "audio" ? (
+                        <ClipWaveform
+                          clip={clip}
+                          widthPx={usToPx(clip.timelineDurationUs, pxPerSecond)}
+                        />
+                      ) : track.kind === "video" ? (
+                        <ClipFilmstrip clip={clip} />
+                      ) : null}
                       <span className="timeline-clip-name">{name}</span>
                       {problem === undefined ? null : (
                         <span className="timeline-clip-badge" aria-hidden="true">

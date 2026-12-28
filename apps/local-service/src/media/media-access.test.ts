@@ -53,12 +53,15 @@ function access(
   assets: Record<string, SourceAssetV1>,
   clock = { ms: Date.parse("2025-01-01T00:00:00Z") },
   thumbnails: Record<string, string> = {},
+  waveforms: Record<string, string> = {},
 ) {
   return new MediaAccess({
     storagePaths: getStoragePaths(dataRoot),
     mediaRoots: [mediaRoot],
-    loadThumbnail: (projectId, assetId) =>
-      projectId === "project-1" ? thumbnails[assetId] : undefined,
+    loadDerived: (projectId, assetId, kind) =>
+      projectId === "project-1"
+        ? (kind === "thumbnail" ? thumbnails : waveforms)[assetId]
+        : undefined,
     loadAsset: (projectId, assetId) => (projectId === "project-1" ? assets[assetId] : undefined),
     now: () => new Date(clock.ms),
     ttlMs: 60_000,
@@ -152,30 +155,50 @@ describe("MediaAccess", () => {
       "asset-2": pathToFileURL(join(mediaRoot, "outside.jpg")).href,
     });
 
-    const link = media.issueThumbnailLink("project-1", "asset-1");
+    const link = media.issueDerivedLink("project-1", "asset-1", "thumbnail");
     expect(link.url.startsWith("/api/media/")).toBe(true);
     const file = await media.open(tokenOf(link.url), undefined, false);
     expect(file.headers["Content-Type"]).toBe("image/jpeg");
     expect(file.headers["Content-Length"]).toBe("5");
 
-    const outside = media.issueThumbnailLink("project-1", "asset-2");
+    const outside = media.issueDerivedLink("project-1", "asset-2", "thumbnail");
     expect((await rejection(media.open(tokenOf(outside.url), undefined, false))).code).toBe(
       MEDIA_ERROR_CODES.unavailable,
     );
     // No thumbnail yet, or an unknown asset.
     const none = access({ "asset-1": asset() }, clock);
-    expect(() => none.issueThumbnailLink("project-1", "asset-1")).toThrow(ServiceError);
-    expect(() => media.issueThumbnailLink("project-1", "asset-9")).toThrow(ServiceError);
+    expect(() => none.issueDerivedLink("project-1", "asset-1", "thumbnail")).toThrow(ServiceError);
+    expect(() => media.issueDerivedLink("project-1", "asset-9", "thumbnail")).toThrow(ServiceError);
     // A thumbnail link cannot be turned into a link to the source file.
     const [payload] = tokenOf(link.url).split(".");
     const decoded = JSON.parse(Buffer.from(payload ?? "", "base64url").toString("utf8")) as {
       k: string;
     };
     expect(decoded.k).toBe("thumbnail");
+    // A thumbnail is not a waveform: the waveform link needs its own job output.
+    expect(() => media.issueDerivedLink("project-1", "asset-1", "waveform")).toThrow(ServiceError);
     clock.ms += 60_000;
     expect((await rejection(media.open(tokenOf(link.url), undefined, false))).code).toBe(
       MEDIA_ERROR_CODES.linkExpired,
     );
+  });
+
+  it("serves waveform peaks as JSON from the project proxy directory", async () => {
+    const proxyRoot = join(dataRoot, "projects", "project-1", "proxies");
+    await mkdir(proxyRoot, { recursive: true });
+    await writeFile(join(proxyRoot, "asset-1.peaks.json"), '{"version":2}');
+    const media = access(
+      { "asset-1": asset() },
+      undefined,
+      {},
+      {
+        "asset-1": pathToFileURL(join(proxyRoot, "asset-1.peaks.json")).href,
+      },
+    );
+    const link = media.issueDerivedLink("project-1", "asset-1", "waveform");
+    const file = await media.open(tokenOf(link.url), undefined, false);
+    expect(file.headers["Content-Type"]).toBe("application/json");
+    expect(file.headers["Content-Length"]).toBe("13");
   });
 
   it("rejects tampered, foreign, and expired links", async () => {

@@ -1399,8 +1399,10 @@ dl {
 .timeline-track-label {
   position: sticky;
   left: 0;
-  z-index: 2;
-  display: inline-block;
+  z-index: 4;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
   padding: 1px 6px;
   border-radius: 0 0 var(--radius-sm) 0;
   background: rgb(13 15 19 / 88%);
@@ -1409,11 +1411,16 @@ dl {
   line-height: 14px;
 }
 
+.timeline-track-label .icon {
+  width: 11px;
+  height: 11px;
+}
+
 .timeline-clip {
   display: block;
   top: 16px;
   height: 32px;
-  padding: 0 8px;
+  padding: 0 6px;
   overflow: hidden;
   border: 1px solid rgb(255 255 255 / 14%);
   border-radius: var(--radius-sm);
@@ -1425,6 +1432,38 @@ dl {
   white-space: nowrap;
   cursor: grab;
   touch-action: none;
+}
+
+/* Thumbnails and waveforms sit under the clip name and never take pointer events. */
+.timeline-filmstrip,
+.timeline-waveform {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.timeline-filmstrip {
+  background-repeat: repeat-x;
+  background-size: auto 100%;
+  opacity: 0.55;
+}
+
+.timeline-clip-name {
+  position: relative;
+  z-index: 1;
+  display: inline-block;
+  max-width: 100%;
+  margin-top: 6px;
+  padding: 0 5px;
+  overflow: hidden;
+  border-radius: 3px;
+  background: rgb(0 0 0 / 45%);
+  font-size: 11.5px;
+  line-height: 18px;
+  text-overflow: ellipsis;
+  vertical-align: top;
 }
 
 .timeline-clip:hover:not(:disabled) {
@@ -1478,6 +1517,7 @@ dl {
 
 .timeline-trim-handle {
   position: absolute;
+  z-index: 2;
   top: 0;
   bottom: 0;
   width: 7px;
@@ -1503,6 +1543,18 @@ dl {
   border: 2px dashed var(--accent-text);
   border-radius: var(--radius-sm);
   pointer-events: none;
+}
+
+/* The playhead's head sits on the ruler, where dragging scrubs. */
+.timeline-playhead::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: -6px;
+  width: 14px;
+  height: 14px;
+  border-radius: 3px 3px 7px 7px;
+  background: var(--playhead);
 }
 
 .timeline-playhead {

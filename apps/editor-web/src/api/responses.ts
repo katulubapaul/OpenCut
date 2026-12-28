@@ -25,6 +25,24 @@ export const ProjectSummarySchema = z
   })
   .strict();
 
+/**
+ * Waveform peaks written by the media worker (audiowaveform JSON, version 2): for each
+ * pixel, the minimum and maximum 16-bit sample of `samples_per_pixel` mono samples.
+ */
+export const WaveformPeaksSchema = z
+  .object({
+    version: z.literal(2),
+    channels: z.literal(1),
+    sample_rate: z.number().int().positive(),
+    samples_per_pixel: z.number().int().positive(),
+    bits: z.literal(16),
+    length: z.number().int().nonnegative(),
+    data: z.array(z.number().int().min(-32_768).max(32_767)),
+  })
+  .refine((peaks) => peaks.data.length === peaks.length * 2, {
+    message: "Waveform data must hold a minimum and a maximum for each pixel.",
+  });
+
 /** GET /api/projects */
 export const ProjectListResponseSchema = z
   .object({ projects: z.array(ProjectSummarySchema) })
@@ -105,6 +123,7 @@ export const RecoveryDecisionResponseSchema = z
   .strict();
 
 export type ProjectSummary = z.infer<typeof ProjectSummarySchema>;
+export type WaveformPeaks = z.infer<typeof WaveformPeaksSchema>;
 export type RecoveryOffer = z.infer<typeof RecoveryOfferSchema>;
 export type RecoveryStateResponse = z.infer<typeof RecoveryStateResponseSchema>;
 export type RecoveryDecisionResponse = z.infer<typeof RecoveryDecisionResponseSchema>;
