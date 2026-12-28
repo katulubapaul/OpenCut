@@ -415,6 +415,17 @@ function expectNoRoots(value: unknown): void {
   }
 }
 
+/** Entries left in a Project's media job work area. A missing work area counts as empty. */
+async function leftoverWorkDirectories(projectId: string): Promise<string[]> {
+  const workArea = join(dataRoot, "projects", projectId, "temporary", "media-jobs");
+  try {
+    return await readdir(workArea);
+  } catch (error) {
+    if (error instanceof Error && "code" in error && error.code === "ENOENT") return [];
+    throw error;
+  }
+}
+
 function clip(id: string, assetId: string, durationUs: number): ClipV1 {
   return {
     id,
@@ -442,6 +453,7 @@ async function addClip(
     "POST",
     `/api/projects/${project.projectId}/commands`,
     {
+      schemaVersion: CONTRACT_SCHEMA_VERSION,
       envelope: {
         id: `command-${key}`,
         idempotencyKey: key,
@@ -591,15 +603,15 @@ describe("unsupported and corrupt media", () => {
       [1, "spoken-audio.wav"],
       [6, "lesson.mp4"],
     ]);
-    expect(result.rejected.map(({ index, displayName, code }) => [index, displayName, code])).toEqual(
-      [
-        [0, "corrupt-video.mp4", MEDIA_PROCESS_ERROR_CODES.unsupportedInput],
-        [2, "unsupported.xyz", MEDIA_PROCESS_ERROR_CODES.unsupportedInput],
-        [3, "lecture.avi", MEDIA_PROCESS_ERROR_CODES.unsupportedFormat],
-        [4, "old-tape.mp4", MEDIA_PROCESS_ERROR_CODES.unsupportedCodec],
-        [5, "notes.txt", MEDIA_PROCESS_ERROR_CODES.unsupportedFormat],
-      ],
-    );
+    expect(
+      result.rejected.map(({ index, displayName, code }) => [index, displayName, code]),
+    ).toEqual([
+      [0, "corrupt-video.mp4", MEDIA_PROCESS_ERROR_CODES.unsupportedInput],
+      [2, "unsupported.xyz", MEDIA_PROCESS_ERROR_CODES.unsupportedInput],
+      [3, "lecture.avi", MEDIA_PROCESS_ERROR_CODES.unsupportedFormat],
+      [4, "old-tape.mp4", MEDIA_PROCESS_ERROR_CODES.unsupportedCodec],
+      [5, "notes.txt", MEDIA_PROCESS_ERROR_CODES.unsupportedFormat],
+    ]);
     const messages = result.rejected.map(({ message }) => message);
     expect(messages[0]).toMatch(/corrupt or uses a format OpenCut cannot decode/);
     expect(messages[2]).toMatch(/file format "avi" is not supported\. Supported formats: /);
@@ -609,8 +621,9 @@ describe("unsupported and corrupt media", () => {
     expectNoRoots(result.rejected);
 
     const snapshot = await loadProject(service, project.projectId);
-    expect(Object.values(snapshot.assets).map((asset) => basename(fileURLToPath(asset.sourceUri))))
-      .toEqual(["spoken-audio.wav", "lesson.mp4"]);
+    expect(
+      Object.values(snapshot.assets).map((asset) => basename(fileURLToPath(asset.sourceUri))),
+    ).toEqual(["spoken-audio.wav", "lesson.mp4"]);
     // Rejected files are only read.
     expect(await sourceStates(paths)).toEqual(before);
   });
@@ -698,16 +711,20 @@ describe("missing media", () => {
         service,
         "POST",
         `/api/projects/${project.projectId}/history/undo`,
-        { schemaVersion: CONTRACT_SCHEMA_VERSION, expectedRevision: edited.revision, idempotencyKey: "undo-1" },
+        {
+          schemaVersion: CONTRACT_SCHEMA_VERSION,
+          expectedRevision: edited.revision,
+          idempotencyKey: "undo-1",
+        },
         "undo-1",
       );
       expect(moved.status).toBe(200);
 
       // When the file comes back, the asset is available again.
       await writeMedia(MEDIA_FIXTURES.spokenAudio.name, MEDIA_FIXTURES.spokenAudio.bytes);
-      expect(
-        (await loadProject(service, project.projectId)).assets[audio.id]?.availability,
-      ).toBe("available");
+      expect((await loadProject(service, project.projectId)).assets[audio.id]?.availability).toBe(
+        "available",
+      );
     },
     SLOW_TEST_MS,
   );
@@ -757,8 +774,7 @@ describe("proxy fallback", () => {
         probe: asset.probe,
         availability: "available",
       });
-      const projectRoot = join(dataRoot, "projects", project.projectId);
-      expect(await readdir(join(projectRoot, "temporary", "media-jobs"))).toEqual([]);
+      expect(await leftoverWorkDirectories(project.projectId)).toEqual([]);
 
       // The Source Asset can still be edited onto the Timeline.
       const edited = await addClip(
@@ -768,9 +784,7 @@ describe("proxy fallback", () => {
         "track-video-1",
         clip("clip-lesson", asset.id, 2_000_000),
       );
-      expect(edited.variants[project.activeVariantId]?.tracks[0]?.clips[0]?.assetId).toBe(
-        asset.id,
-      );
+      expect(edited.variants[project.activeVariantId]?.tracks[0]?.clips[0]?.assetId).toBe(asset.id);
       expect(await sourceState(source)).toEqual(before);
     },
     SLOW_TEST_MS,
@@ -813,13 +827,20 @@ process.on("message", (message) => {
 });
 `;
 
-/** Starts every job and never finishes it, so jobs stay `running` until the "crash". */
-function hangingLauncher(): MediaWorkerLauncher & { readonly launched: string[] } {
-  const launched: string[] = [];
+/**
+ * Starts proxy jobs and never finishes them, so the proxy stays `running` until the
+ * "crash". Other jobs run normally, so the proxy starts whatever order the queue picks.
+ */
+function hangingProxyLauncher(
+  media: FakeMedia,
+): MediaWorkerLauncher & { readonly launchedProxies: string[] } {
+  const launchedProxies: string[] = [];
+  const normal = createInProcessMediaWorkerLauncher(media.adapters);
   return {
-    launched,
-    launch(job) {
-      launched.push(job.jobId);
+    launchedProxies,
+    launch(job, onProgress) {
+      if (job.settings.operation !== "proxy") return normal.launch(job, onProgress);
+      launchedProxies.push(job.jobId);
       return { outcome: new Promise(() => undefined), cancel: () => undefined };
     },
   };
@@ -866,8 +887,7 @@ describe("worker failure", () => {
       const snapshot = await loadProject(service, project.projectId);
       expect(snapshot.assets[asset.id]?.proxy?.status).toBe("failed");
       expect(snapshot.assets[asset.id]?.availability).toBe("available");
-      const projectRoot = join(dataRoot, "projects", project.projectId);
-      expect(await readdir(join(projectRoot, "temporary", "media-jobs"))).toEqual([]);
+      expect(await leftoverWorkDirectories(project.projectId)).toEqual([]);
       // Workers ran in their own processes, so no FFmpeg ran in the service.
       expect(ffmpegCalls(media)).toEqual([]);
       expect(await sourceState(source)).toEqual(before);
@@ -882,7 +902,7 @@ describe("worker failure", () => {
     "recovers a job left running by a crash (maxAttempts $maxAttempts)",
     async ({ maxAttempts, proxy }) => {
       const media = createFakeMedia();
-      const launcher = hangingLauncher();
+      const launcher = hangingProxyLauncher(media);
       const first = await launch(media, { maxAttempts, launcher });
       const project = await createProject(first);
       const source = await writeMedia("lesson.mp4", "1080p h264 lecture bytes");
@@ -895,7 +915,7 @@ describe("worker failure", () => {
         (jobs) => jobs.some((job) => job.operation === "proxy" && job.status === "running"),
         "the proxy job to start",
       );
-      expect(launcher.launched).toHaveLength(1);
+      expect(launcher.launchedProxies).toHaveLength(1);
 
       await crash(first);
       const second = await launch(media, { maxAttempts });
@@ -903,8 +923,11 @@ describe("worker failure", () => {
 
       const proxyJob = jobFor(jobs, asset.id, "proxy");
       expect([proxyJob.status, proxyJob.attempt, proxyJob.errorCode]).toEqual(proxy.slice(0, 3));
-      // Jobs that were still queued at the crash run normally after the restart.
-      expect(jobFor(jobs, asset.id, "thumbnail")).toMatchObject({ status: "completed", attempt: 1 });
+      // Jobs that finished before the crash or were still queued complete exactly once.
+      expect(jobFor(jobs, asset.id, "thumbnail")).toMatchObject({
+        status: "completed",
+        attempt: 1,
+      });
       expect(jobFor(jobs, asset.id, "waveform")).toMatchObject({ status: "completed", attempt: 1 });
       const snapshot = await loadProject(second, project.projectId);
       expect(snapshot.assets[asset.id]?.proxy?.status).toBe(proxy[3]);

@@ -65,7 +65,7 @@ Implement the focused OpenCut MVP as a local-first TypeScript workspace. Build t
 - [x] 4.3 Implement secure FFmpeg and FFprobe process adapters that use argument arrays, minimal environments, bounded paths, cancellation, and redacted diagnostics.
   - _Requirements: 1.4, 1.5, 8.4, 8.6_
 
-- [ ] 4.4 Add integration tests for supported, unsupported, corrupt, and missing media; source-byte preservation; proxy fallback; worker failure; and path-boundary rejection.
+- [x] 4.4 Add integration tests for supported, unsupported, corrupt, and missing media; source-byte preservation; proxy fallback; worker failure; and path-boundary rejection.
   - _Requirements: 1.2, 1.3, 1.4, 1.5, 7.4_
 
 ### 5. Build Timeline Editing and Preview
