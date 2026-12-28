@@ -426,13 +426,13 @@ describe("FFmpeg plan", () => {
     expect(filters[0]).toBe("color=c=black:s=1920x1080:r=30:d=4.000000,format=rgba[canvas]");
     expect(filters[1]).toBe("[canvas]ass=filename=/tmp/job/captions-0.ass[text_0]");
     expect(filters[2]).toBe(
-      "[0:v]setpts=(PTS-STARTPTS)*1.000000+0.000000/TB,fps=30,crop=320:180:0:0,scale=1920:1080:flags=bicubic,format=rgba[place_a]",
+      "[0:v]trim=start=0,setpts=(PTS-STARTPTS)*1.000000+0.000000/TB,fps=30,crop=320:180:0:0,scale=1920:1080:flags=bicubic,format=rgba[place_a]",
     );
     expect(filters[3]).toBe(
       "[text_0][place_a]overlay=x=960.00-w/2:y=540.00-h/2:eof_action=pass:enable='gte(t,0.000000)*lt(t,2.000000)'[overlay_a]",
     );
     expect(filters).toContain(
-      "[1:a]asetpts=PTS-STARTPTS,aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo,volume=1.000000,adelay=2000:all=1[audio_b]",
+      "[1:a]atrim=start=0,asetpts=PTS-STARTPTS+2.000000/TB,aresample=48000:async=1:first_pts=0,aformat=sample_fmts=fltp:channel_layouts=stereo,volume=1.000000[audio_b]",
     );
     expect(filters).toContain(
       "[audio_b][audio_voice_clip]amix=inputs=2:normalize=0:dropout_transition=0,apad,atrim=duration=4.000000,asetpts=PTS-STARTPTS[mix]",

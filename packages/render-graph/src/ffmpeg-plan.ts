@@ -97,7 +97,10 @@ export function buildFfmpegPlan(graph: RenderGraph, options: FfmpegPlanOptions):
         );
         const startUs = overlay?.type === "overlay" ? overlay.startUs : 0;
         const radians = (node.rotationDeg * Math.PI) / 180;
+        // After input seeking, decoders can return pre-roll with negative timestamps;
+        // drop it so the Clip starts exactly at its source start.
         const chain = [
+          ...(source.mediaKind === "image" ? [] : ["trim=start=0"]),
           `setpts=(PTS-STARTPTS)*${rate.toFixed(6)}+${secondsOf(startUs)}/TB`,
           `fps=${fps}`,
           `crop=${String(node.crop.width)}:${String(node.crop.height)}:${String(node.crop.x)}:${String(node.crop.y)}`,
@@ -138,15 +141,16 @@ export function buildFfmpegPlan(graph: RenderGraph, options: FfmpegPlanOptions):
         const { trim } = trimOf(node.input);
         const index = inputFor(node.input);
         const rate = trim.timelineDurationUs / trim.sourceDurationUs;
-        const delayMs = Math.round(node.delayUs / 1_000);
+        // The sound is placed by timestamp and the gap before it is filled with silence
+        // from time 0 (`first_pts=0`); adelay with padding and trimming drifted.
         filters.push(
           `[${String(index)}:a]${[
-            "asetpts=PTS-STARTPTS",
+            "atrim=start=0",
             ...(Math.abs(rate - 1) < 1e-9 ? [] : [`atempo=${(1 / rate).toFixed(6)}`]),
-            `aresample=${String(preset.audio.sampleRate)}`,
+            `asetpts=PTS-STARTPTS+${secondsOf(node.delayUs)}/TB`,
+            `aresample=${String(preset.audio.sampleRate)}:async=1:first_pts=0`,
             "aformat=sample_fmts=fltp:channel_layouts=stereo",
             `volume=${node.gain.toFixed(6)}`,
-            `adelay=${String(delayMs)}:all=1`,
           ].join(",")}${label(node.id)}`,
         );
         break;
