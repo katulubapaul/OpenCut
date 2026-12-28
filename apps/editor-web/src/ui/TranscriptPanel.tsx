@@ -427,7 +427,7 @@ function AssetTranscript({ asset }: { asset: SourceAssetV1 }) {
   const name = assetDisplayName(asset);
 
   return (
-    <section aria-label={`Transcript for ${name}`} className="asset-transcript">
+    <section aria-label={`Transcript for ${name}`} className="asset-transcript panel-card">
       <h4>{name}</h4>
       {latest === undefined ? null : (
         <p role="status" aria-live="polite" data-testid={`transcription-status-${asset.id}`}>
@@ -457,7 +457,7 @@ export function TranscriptPanel() {
     <section aria-labelledby="transcript-heading" className="transcript-panel">
       <h3 id="transcript-heading">Transcript</h3>
       {withAudio.length === 0 ? (
-        <p>Import media with speech to transcribe it.</p>
+        <p className="hint">Import media with speech to transcribe it.</p>
       ) : (
         withAudio.map((asset) => <AssetTranscript key={asset.id} asset={asset} />)
       )}

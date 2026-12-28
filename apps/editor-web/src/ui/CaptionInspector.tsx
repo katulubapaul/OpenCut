@@ -120,104 +120,130 @@ function Form({ track, clip, label }: { track: TrackV1; clip: CaptionClip; label
 
   return (
     <form aria-label={`Edit caption on ${label}`} onSubmit={onSubmit} className="caption-inspector">
-      <label htmlFor={ids.text}>Caption text</label>
-      <textarea
-        id={ids.text}
-        rows={2}
-        value={text}
-        onChange={(event) => setText(event.target.value)}
-      />
-      <div>
-        <label htmlFor={ids.start}>Start (seconds)</label>{" "}
-        <input
-          id={ids.start}
-          inputMode="decimal"
-          value={start}
-          aria-invalid={startUs === null}
-          aria-describedby={error === null ? undefined : ids.error}
-          onChange={(event) => setStart(event.target.value)}
-        />{" "}
-        <label htmlFor={ids.end}>End (seconds)</label>{" "}
-        <input
-          id={ids.end}
-          inputMode="decimal"
-          value={end}
-          aria-invalid={endUs === null || (startUs !== null && endUs <= startUs)}
-          aria-describedby={error === null ? undefined : ids.error}
-          onChange={(event) => setEnd(event.target.value)}
+      <div className="field">
+        <label htmlFor={ids.text}>Caption text</label>
+        <textarea
+          id={ids.text}
+          rows={2}
+          value={text}
+          onChange={(event) => setText(event.target.value)}
         />
+      </div>
+      <div className="field-row">
+        <div className="field">
+          <label htmlFor={ids.start}>Start (seconds)</label>
+          <input
+            id={ids.start}
+            inputMode="decimal"
+            value={start}
+            aria-invalid={startUs === null}
+            aria-describedby={error === null ? undefined : ids.error}
+            onChange={(event) => setStart(event.target.value)}
+          />
+        </div>
+        <div className="field">
+          <label htmlFor={ids.end}>End (seconds)</label>
+          <input
+            id={ids.end}
+            inputMode="decimal"
+            value={end}
+            aria-invalid={endUs === null || (startUs !== null && endUs <= startUs)}
+            aria-describedby={error === null ? undefined : ids.error}
+            onChange={(event) => setEnd(event.target.value)}
+          />
+        </div>
       </div>
       <fieldset>
         <legend>Style</legend>
-        <label htmlFor={ids.font}>Font</label>{" "}
-        <select
-          id={ids.font}
-          value={style.fontFamily}
-          onChange={(event) => set("fontFamily", event.target.value)}
-        >
-          {FONTS.some((font) => font.value === style.fontFamily) ? null : (
-            <option value={style.fontFamily}>{style.fontFamily}</option>
-          )}
-          {FONTS.map((font) => (
-            <option key={font.value} value={font.value}>
-              {font.label}
-            </option>
-          ))}
-        </select>{" "}
-        <label htmlFor={ids.size}>Font size (pixels)</label>{" "}
-        <input
-          id={ids.size}
-          type="number"
-          min={8}
-          max={200}
-          value={style.fontSizePx}
-          aria-invalid={!sizeValid}
-          onChange={(event) => set("fontSizePx", Number(event.target.value))}
-        />{" "}
-        <label htmlFor={ids.color}>Text color</label>{" "}
-        <input
-          id={ids.color}
-          type="color"
-          value={style.color}
-          onChange={(event) => set("color", event.target.value)}
-        />{" "}
-        <label htmlFor={ids.background}>Background color</label>{" "}
-        <input
-          id={ids.background}
-          type="color"
-          value={style.backgroundColor ?? "#000000"}
-          disabled={style.backgroundColor === null}
-          onChange={(event) => set("backgroundColor", event.target.value)}
-        />{" "}
-        <input
-          id={ids.noBackground}
-          type="checkbox"
-          checked={style.backgroundColor === null}
-          onChange={(event) => set("backgroundColor", event.target.checked ? null : "#000000")}
-        />{" "}
-        <label htmlFor={ids.noBackground}>No background</label>{" "}
-        <label htmlFor={ids.align}>Alignment</label>{" "}
-        <select
-          id={ids.align}
-          value={style.align}
-          onChange={(event) => set("align", event.target.value as CaptionStyle["align"])}
-        >
-          <option value="left">Left</option>
-          <option value="center">Center</option>
-          <option value="right">Right</option>
-        </select>
+        <div className="field-row">
+          <div className="field">
+            <label htmlFor={ids.font}>Font</label>
+            <select
+              id={ids.font}
+              value={style.fontFamily}
+              onChange={(event) => set("fontFamily", event.target.value)}
+            >
+              {FONTS.some((font) => font.value === style.fontFamily) ? null : (
+                <option value={style.fontFamily}>{style.fontFamily}</option>
+              )}
+              {FONTS.map((font) => (
+                <option key={font.value} value={font.value}>
+                  {font.label}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div className="field">
+            <label htmlFor={ids.size}>Font size (pixels)</label>
+            <input
+              id={ids.size}
+              type="number"
+              min={8}
+              max={200}
+              value={style.fontSizePx}
+              aria-invalid={!sizeValid}
+              onChange={(event) => set("fontSizePx", Number(event.target.value))}
+            />
+          </div>
+        </div>
+        <div className="field-row">
+          <div className="field field-inline">
+            <input
+              id={ids.color}
+              type="color"
+              value={style.color}
+              onChange={(event) => set("color", event.target.value)}
+            />
+            <label htmlFor={ids.color}>Text color</label>
+          </div>
+          <div className="field field-inline">
+            <input
+              id={ids.background}
+              type="color"
+              value={style.backgroundColor ?? "#000000"}
+              disabled={style.backgroundColor === null}
+              onChange={(event) => set("backgroundColor", event.target.value)}
+            />
+            <label htmlFor={ids.background}>Background color</label>
+          </div>
+        </div>
+        <div className="field-row">
+          <div className="field field-inline">
+            <input
+              id={ids.noBackground}
+              type="checkbox"
+              checked={style.backgroundColor === null}
+              onChange={(event) => set("backgroundColor", event.target.checked ? null : "#000000")}
+            />
+            <label htmlFor={ids.noBackground}>No background</label>
+          </div>
+          <div className="field">
+            <label htmlFor={ids.align}>Alignment</label>
+            <select
+              id={ids.align}
+              value={style.align}
+              onChange={(event) => set("align", event.target.value as CaptionStyle["align"])}
+            >
+              <option value="left">Left</option>
+              <option value="center">Center</option>
+              <option value="right">Right</option>
+            </select>
+          </div>
+        </div>
       </fieldset>
       {error === null ? null : (
         <p id={ids.error} role="alert">
           {error}
         </p>
       )}
-      <button type="submit" disabled={error !== null}>
-        Apply caption changes
-      </button>{" "}
-      <button type="button" disabled={!sizeValid} onClick={applyStyleToTrack}>
-        Apply style to all captions on {label}
-      </button>
+      <div className="actions">
+        <button type="submit" disabled={error !== null}>
+          Apply caption changes
+        </button>
+        <button type="button" disabled={!sizeValid} onClick={applyStyleToTrack}>
+          Apply style to all captions on {label}
+        </button>
+      </div>
       <p className="hint">Editing a caption never changes the transcript.</p>
     </form>
   );
@@ -252,25 +278,30 @@ export function CaptionInspector() {
   return (
     <section aria-labelledby="caption-inspector-heading" className="caption-panel">
       <h3 id="caption-inspector-heading">Captions</h3>
-      {transcripts.length === 0 ? (
-        <p className="hint">
-          Transcribe a video in the Transcript tab to make captions from what is said.
-        </p>
-      ) : (
-        transcripts.map((transcript) => {
-          const asset = assets[transcript.assetId];
-          return (
-            <div key={transcript.id} className="caption-source">
-              {transcripts.length > 1 && asset !== undefined ? (
-                <h4>{assetDisplayName(asset)}</h4>
-              ) : null}
-              <CaptionGenerator transcript={transcript} />
-            </div>
-          );
-        })
-      )}
-      <h4>Selected caption</h4>
-      <SelectedCaption />
+      <div className="panel-card">
+        <h4>Make captions from a transcript</h4>
+        {transcripts.length === 0 ? (
+          <p className="hint">
+            Transcribe a video in the Transcript tab to make captions from what is said.
+          </p>
+        ) : (
+          transcripts.map((transcript) => {
+            const asset = assets[transcript.assetId];
+            return (
+              <div key={transcript.id} className="caption-source">
+                {transcripts.length > 1 && asset !== undefined ? (
+                  <h5>{assetDisplayName(asset)}</h5>
+                ) : null}
+                <CaptionGenerator transcript={transcript} />
+              </div>
+            );
+          })
+        )}
+      </div>
+      <div className="panel-card">
+        <h4>Selected caption</h4>
+        <SelectedCaption />
+      </div>
     </section>
   );
 }
@@ -298,22 +329,24 @@ function CaptionGenerator({ transcript }: { transcript: TranscriptV1 }) {
 
   return (
     <div role="group" aria-label="Generate captions" className="caption-generator">
-      <label htmlFor={fieldId}>Captions track</label>{" "}
-      <select
-        id={fieldId}
-        value={target}
-        onChange={(event) => {
-          setChoice(event.target.value);
-          setConfirming(false);
-        }}
-      >
-        {captionTracks.map((track) => (
-          <option key={track.id} value={track.id}>
-            {labels.get(track.id)} ({track.clips.length} captions)
-          </option>
-        ))}
-        <option value="new">New caption track</option>
-      </select>{" "}
+      <div className="field">
+        <label htmlFor={fieldId}>Captions track</label>
+        <select
+          id={fieldId}
+          value={target}
+          onChange={(event) => {
+            setChoice(event.target.value);
+            setConfirming(false);
+          }}
+        >
+          {captionTracks.map((track) => (
+            <option key={track.id} value={track.id}>
+              {labels.get(track.id)} ({track.clips.length} captions)
+            </option>
+          ))}
+          <option value="new">New caption track</option>
+        </select>
+      </div>
       {confirming ? (
         <span role="alert">
           {`Replace the ${String(existing)} caption${existing === 1 ? "" : "s"} on ${targetLabel}? You can undo this.`}{" "}
