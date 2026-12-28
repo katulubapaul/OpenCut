@@ -188,7 +188,7 @@ Implement the focused OpenCut MVP as a local-first TypeScript workspace. Build t
 - [x] 12.2 Write and run the PBT for Design Property 12, Operation Status Mapping Is Total.
   - _Requirements: 10.6_
 
-- [ ] 12.3 Add automated accessibility scans and keyboard-only browser tests for Timeline, Preview, Transcript, Caption, approval, save, recovery, and export workflows.
+- [x] 12.3 Add automated accessibility scans and keyboard-only browser tests for Timeline, Preview, Transcript, Caption, approval, save, recovery, and export workflows.
   - _Requirements: 10.4, 10.5, 10.6_
 
 ### 13. Integrate and Verify the Focused MVP

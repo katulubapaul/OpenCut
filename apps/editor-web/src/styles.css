@@ -232,7 +232,8 @@
 }
 
 .transcript-word[data-on-timeline="false"] {
-  color: #777;
+  /* At least 4.5:1 on white and on the selection colour (WCAG AA). */
+  color: #4d4d4d;
   text-decoration: line-through;
 }
 

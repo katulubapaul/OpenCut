@@ -434,3 +434,34 @@ describe("AI plan drawer: deciding on changes", () => {
     expect(client.callsTo("decideAiPlan")).toEqual([]);
   });
 });
+
+describe("AI plan drawer: event and response order", () => {
+  it("keeps a finished plan when the slower create response arrives after its event", async () => {
+    const { client, recorder, snapshot } = await open();
+    const original = client.createAiPlan.bind(client);
+    client.createAiPlan = async (projectId, input) => {
+      const draft = await original(projectId, input);
+      // The plan finishes before the create response reaches the editor.
+      const ready = { ...plan(snapshot, { id: draft.id, updatedAt: "2025-01-01T00:00:01.000Z" }) };
+      recorder.connections[0]!.handlers.onEvent({
+        schemaVersion: 1,
+        eventId: "ready",
+        projectId: snapshot.projectId,
+        occurredAt: ready.updatedAt,
+        type: "ai.plan_changed",
+        payload: ready,
+      });
+      return draft;
+    };
+    const form = await screen.findByRole("form", { name: "Ask for an edit plan" });
+    fireEvent.change(within(form).getByLabelText("What should change?"), {
+      target: { value: "Tidy" },
+    });
+    fireEvent.click(within(form).getByRole("button", { name: "Review what will be sent" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Send and ask for a plan" }));
+    await waitFor(() => expect(client.callsTo("createAiPlan")).toHaveLength(1));
+    await waitFor(() =>
+      expect(screen.getByTestId("plan-status").textContent).toMatch(/^Plan ready/),
+    );
+  });
+});
