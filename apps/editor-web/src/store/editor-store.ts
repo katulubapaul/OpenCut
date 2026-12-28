@@ -274,6 +274,8 @@ export interface EditorStore {
    * are not reported: the media bin shows a placeholder instead.
    */
   thumbnailUrl(assetId: string): Promise<string | null>;
+  /** Like `thumbnailUrl`, for an asset of any Project (used by the project browser). */
+  projectThumbnailUrl(projectId: string, assetId: string): Promise<string | null>;
   loadMcpServers(): Promise<void>;
   /** Adds an MCP Server for this computer. It stays off in every Project until allowed. */
   addMcpServer(input: Omit<CreateMcpServerInput, "idempotencyKey">): Promise<boolean>;
@@ -1298,6 +1300,14 @@ export function createEditorStore(options: EditorStoreOptions): EditorStore {
       if (snapshot === null) return null;
       try {
         return (await client.getThumbnailUrl(snapshot.projectId, assetId)).url;
+      } catch {
+        return null;
+      }
+    },
+
+    async projectThumbnailUrl(projectId, assetId) {
+      try {
+        return (await client.getThumbnailUrl(projectId, assetId)).url;
       } catch {
         return null;
       }

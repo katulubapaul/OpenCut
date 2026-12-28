@@ -18,6 +18,10 @@ export const ProjectSummarySchema = z
     name: z.string().min(1).max(512),
     revision: ProjectRevisionSchema,
     updatedAt: IsoDateTimeSchema,
+    assetCount: z.number().int().nonnegative(),
+    durationUs: z.number().int().nonnegative(),
+    /** Asset whose thumbnail stands for the Project, if any. */
+    coverAssetId: IdSchema.nullable(),
   })
   .strict();
 

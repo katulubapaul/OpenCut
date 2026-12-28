@@ -204,6 +204,9 @@ describe("project REST routes", () => {
         name: "Lesson One",
         revision: 0,
         updatedAt: expect.any(String),
+        assetCount: 0,
+        durationUs: 0,
+        coverAssetId: null,
       },
     ]);
     expect(snapshotOf(await request(service, "GET", projectPath))).toEqual(created);

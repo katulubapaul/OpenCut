@@ -756,56 +756,196 @@ dl {
 /* ---------- Project browser ---------- */
 
 .project-browser {
-  width: min(640px, calc(100% - 32px));
-  margin: 48px auto;
-  padding: 28px;
+  width: min(1080px, calc(100% - 48px));
+  margin: 0 auto;
+  padding: 40px 0 64px;
+}
+
+.project-browser-header h2 {
+  font-size: 26px;
+  letter-spacing: -0.02em;
+}
+
+.project-browser-intro {
+  margin: 6px 0 24px;
+  color: var(--text-muted);
+  font-size: 14px;
+}
+
+.project-create {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px 10px;
+  max-width: 640px;
+  margin-bottom: 36px;
+  padding: 18px;
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
-  background: var(--surface-1);
+  background: linear-gradient(180deg, var(--surface-2), var(--surface-1));
 }
 
-.project-browser h2 {
-  margin-bottom: 18px;
-  font-size: 22px;
-}
-
-.project-browser form {
-  display: grid;
-  grid-template-columns: 1fr auto;
-  gap: 6px 10px;
-  margin-bottom: 28px;
-}
-
-.project-browser form label {
+.project-create label {
   grid-column: 1 / -1;
-  font-weight: 500;
+  font-weight: 600;
 }
 
-.project-browser form .hint {
+.project-create input {
+  min-height: 38px;
+  font-size: 14px;
+}
+
+.project-create button {
+  min-height: 38px;
+  padding: 0 16px;
+  font-size: 13px;
+}
+
+.project-create .hint {
   grid-column: 1 / -1;
-  grid-row: 3;
   margin: 0;
 }
 
-.project-browser ul {
+.inline-alert {
+  margin: 0 0 16px;
+  padding: 12px 14px;
+  border: 1px solid #6b2a2a;
+  border-left: 3px solid var(--danger);
+  border-radius: var(--radius);
+  background: var(--danger-bg);
+}
+
+.project-browser h3 {
+  margin-bottom: 12px;
+}
+
+.project-grid {
   display: grid;
-  gap: 6px;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 16px;
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
-.project-browser li {
+.project-card {
+  position: relative;
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 8px 8px 8px 12px;
+  flex-direction: column;
+  gap: 2px;
+  padding: 0 0 12px;
+  overflow: hidden;
   border: 1px solid var(--border);
-  border-radius: var(--radius);
+  border-radius: var(--radius-lg);
+  background: var(--surface-1);
+  transition:
+    border-color 120ms ease,
+    transform 120ms ease,
+    background 120ms ease;
+}
+
+.project-card:hover,
+.project-card:focus-within {
+  border-color: var(--border-strong);
   background: var(--surface-2);
+  transform: translateY(-2px);
+}
+
+.project-card:focus-within {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.project-card-open {
+  display: block;
+  min-height: 0;
+  padding: 0 12px;
+  overflow: hidden;
+  border: 0;
+  background: transparent;
+  font-size: 14px;
+  font-weight: 600;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.project-card-open:hover:not(:disabled) {
+  border: 0;
+  background: transparent;
+}
+
+/* Stretch the button's click area over the whole card. */
+.project-card-open::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+
+.project-card-open:focus-visible {
+  outline: none;
+}
+
+.project-cover {
+  position: relative;
+  display: grid;
+  place-items: center;
+  aspect-ratio: 16 / 9;
+  margin-bottom: 10px;
+  overflow: hidden;
+  background:
+    radial-gradient(circle at 30% 20%, rgb(111 123 255 / 35%), transparent 60%),
+    radial-gradient(circle at 80% 90%, rgb(180 107 255 / 30%), transparent 55%), var(--surface-3);
+}
+
+.project-cover img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.project-cover-initial {
+  color: rgb(255 255 255 / 85%);
+  font-size: 36px;
+  font-weight: 700;
+}
+
+.project-cover-duration {
+  position: absolute;
+  right: 8px;
+  bottom: 8px;
+  padding: 1px 6px;
+  border-radius: var(--radius-sm);
+  background: rgb(0 0 0 / 75%);
+  color: #fff;
+  font-family: var(--font-mono);
+  font-size: 11px;
+}
+
+.project-card-meta {
+  margin: 0;
+  padding: 0 12px;
   color: var(--text-muted);
   font-size: 12px;
+  font-weight: 400;
+}
+
+.project-browser .recovery-prompt {
+  max-width: 640px;
+  margin: 0 0 24px;
+}
+
+.recovery-prompt ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.recovery-prompt li + li {
+  margin-top: 12px;
+}
+
+.recovery-status:empty {
+  display: none;
 }
 
 /* ---------- Media bin ---------- */
