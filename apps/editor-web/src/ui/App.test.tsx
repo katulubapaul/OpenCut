@@ -26,6 +26,9 @@ function renderApp(configure: (client: FakeServiceClient) => void = () => {}) {
       name: "Lesson One",
       revision: 0,
       updatedAt: "2025-01-01T00:00:00.000Z",
+      assetCount: 2,
+      durationUs: 65_000_000,
+      coverAssetId: null,
     },
   ];
   configure(client);
@@ -52,6 +55,9 @@ describe("App", () => {
     const { client } = renderApp();
 
     const open = await screen.findByRole("button", { name: "Open Lesson One" });
+    // The card describes the project: its media, length, and when it changed.
+    const details = document.getElementById(open.getAttribute("aria-describedby") ?? "");
+    expect(details?.textContent).toMatch(/^2 media files · 1:05\. Updated /);
     fireEvent.click(open);
 
     const heading = await screen.findByRole("heading", { level: 2, name: "Lesson One" });

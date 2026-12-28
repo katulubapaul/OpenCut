@@ -70,7 +70,35 @@ import type { OutboxPublisher } from "./event-publisher.js";
 import { appendProjectEvents, type PendingEvent } from "./project-events.js";
 import { snapshotWriteError, writeProjectSnapshotFile } from "./project-snapshots.js";
 
-export type ProjectSummary = ProjectSummaryRecord;
+/** A Project in the project list, with what the project browser shows on its card. */
+export interface ProjectSummary extends ProjectSummaryRecord {
+  /** Source Assets in the Project. */
+  readonly assetCount: number;
+  /** Length of the active Timeline variant. */
+  readonly durationUs: number;
+  /**
+   * The asset whose thumbnail stands for the Project: the first video or image clip on
+   * the active variant, else the first video or image asset. Null when there is none.
+   */
+  readonly coverAssetId: string | null;
+}
+
+/** Exported for tests. */
+export function coverAssetOf(snapshot: ProjectSnapshotV1): string | null {
+  const visual = (assetId: string) => {
+    const kind = snapshot.assets[assetId]?.kind;
+    return kind === "video" || kind === "image";
+  };
+  const variant = snapshot.variants[snapshot.activeVariantId];
+  const clips = [...(variant?.tracks ?? [])]
+    .filter((track) => track.kind === "video")
+    .sort((a, b) => a.order - b.order)
+    .flatMap((track) => [...track.clips].sort((a, b) => a.timelineStartUs - b.timelineStartUs));
+  for (const clip of clips) {
+    if (clip.assetId !== null && visual(clip.assetId)) return clip.assetId;
+  }
+  return Object.keys(snapshot.assets).find(visual) ?? null;
+}
 
 /** Body of undo, redo, and save requests (HistoryRequestV1 and SaveProjectRequestV1). */
 export type HistoryRequest = z.infer<typeof HistoryRequestV1Schema>;
@@ -220,7 +248,21 @@ export class ProjectService {
   }
 
   public listProjects(): ProjectSummary[] {
-    return this.#projects.listProjects();
+    return this.#projects.listProjects().map((summary) => {
+      let snapshot: ProjectSnapshotV1;
+      try {
+        snapshot = this.#readHead(summary.projectId);
+      } catch {
+        // A damaged project still appears, so it can be opened and recovered.
+        return { ...summary, assetCount: 0, durationUs: 0, coverAssetId: null };
+      }
+      return {
+        ...summary,
+        assetCount: Object.keys(snapshot.assets).length,
+        durationUs: snapshot.variants[snapshot.activeVariantId]?.durationUs ?? 0,
+        coverAssetId: coverAssetOf(snapshot),
+      };
+    });
   }
 
   public projectExists(projectId: string): boolean {

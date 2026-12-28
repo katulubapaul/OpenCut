@@ -16,11 +16,12 @@ import {
 } from "@opencut/project-store/database";
 import { getProjectDirectoryPaths } from "@opencut/project-store/paths";
 import { ProjectRepository } from "@opencut/project-store/repository";
+import { MEDIA_FIXTURES, ProjectBuilder } from "@opencut/test-fixtures";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { ServiceError } from "../errors.js";
 import { OutboxPublisher } from "./event-publisher.js";
-import { ProjectService } from "./project-service.js";
+import { coverAssetOf, ProjectService } from "./project-service.js";
 
 let dataRoot: string;
 let storage: ProjectStoreDatabase;
@@ -160,7 +161,14 @@ describe("project creation and loading", () => {
 
     expect(service.loadProject(snapshot.projectId)).toEqual(snapshot);
     expect(service.listProjects()).toEqual([
-      expect.objectContaining({ projectId: snapshot.projectId, name: "Lesson One", revision: 0 }),
+      expect.objectContaining({
+        projectId: snapshot.projectId,
+        name: "Lesson One",
+        revision: 0,
+        assetCount: 0,
+        durationUs: 0,
+        coverAssetId: null,
+      }),
     ]);
     const directories = getProjectDirectoryPaths(storage.paths, snapshot.projectId);
     expect((await stat(directories.snapshotRoot)).isDirectory()).toBe(true);
@@ -441,5 +449,30 @@ describe("variants", () => {
     expect(undone.activeVariantId).toBe("vertical");
     expect(undone.variants["vertical"]).toEqual(converted.variants["vertical"]);
     expect(undone.variants[mainId]).toEqual(withCaption.variants[mainId]);
+  });
+});
+
+describe("project list cover", () => {
+  it("uses the first picture on the video track, then the first picture asset", () => {
+    const builder = new ProjectBuilder("cover");
+    builder.withAsset(MEDIA_FIXTURES.spokenAudio, { id: "voice" });
+    builder.withAsset(MEDIA_FIXTURES.youtubeImage, { id: "title-card" });
+    builder.withAsset(MEDIA_FIXTURES.tiktokImage, { id: "slides" });
+    builder.withTrack("video", { id: "v1" });
+    builder.withTrack("audio", { id: "a1" });
+    builder.withClip("a1", "voice", { id: "audio-first", timelineStartUs: 0 });
+    builder.withClip("v1", "slides", { id: "late", timelineStartUs: 2_000_000 });
+    builder.withClip("v1", "title-card", { id: "early", timelineStartUs: 0 });
+    // The earliest clip on the video track wins, not the first asset or an audio clip.
+    expect(coverAssetOf(builder.build())).toBe("title-card");
+
+    const unused = new ProjectBuilder("unused");
+    unused.withAsset(MEDIA_FIXTURES.spokenAudio, { id: "voice" });
+    unused.withAsset(MEDIA_FIXTURES.youtubeImage, { id: "picture" });
+    expect(coverAssetOf(unused.build())).toBe("picture");
+
+    const audioOnly = new ProjectBuilder("audio");
+    audioOnly.withAsset(MEDIA_FIXTURES.spokenAudio, { id: "voice" });
+    expect(coverAssetOf(audioOnly.build())).toBeNull();
   });
 });
