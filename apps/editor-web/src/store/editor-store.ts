@@ -3,6 +3,10 @@ import type {
   EditCommandV1,
   ImportAssetsResponseV1,
   ProjectSnapshotV1,
+  TimeRange,
+  TranscriptionConsentResponseV1,
+  TranscriptionProviderInfoV1,
+  TranscriptionV1,
   StructuredError,
   WebSocketEventV1,
 } from "@opencut/contracts";
@@ -16,7 +20,11 @@ import {
 import type { ConnectionStatus, EventClientHandlers, ResyncReason } from "../api/event-client.js";
 import type { ProjectSummary, RecoveryOffer } from "../api/responses.js";
 import type { ServiceClient } from "../api/service-client.js";
-import { reduceEditCommand } from "@opencut/timeline-core";
+import {
+  proposeTranscriptRemoval,
+  reduceEditCommand,
+  type TranscriptRemovalProposal,
+} from "@opencut/timeline-core";
 import { MediaUrlCache } from "../preview/media-url-cache.js";
 import { clampZoomIndex, DEFAULT_ZOOM_INDEX } from "../timeline/timeline-geometry.js";
 
@@ -25,6 +33,29 @@ export type SaveStatus = "idle" | "saving" | "saved" | "failed";
 export type AutosaveStatus = "idle" | "pending" | "saving" | "saved" | "failed";
 export type PreviewPlaybackStatus = "paused" | "playing" | "ended";
 export type PreviewQualityLevel = "full" | "half" | "quarter";
+
+/** A proposed removal of transcript words, shown on the Timeline until decided. */
+export interface TranscriptProposal {
+  readonly transcriptId: string;
+  readonly assetId: string;
+  readonly sourceRange: TimeRange;
+  /** The words, for display. */
+  readonly text: string;
+  readonly wordIds: readonly string[];
+  /** Timeline intervals at the revision it was made; recomputed on approval. */
+  readonly ranges: readonly TimeRange[];
+  readonly removedDurationUs: number;
+}
+
+export interface TranscriptionState {
+  readonly providers: {
+    readonly status: LoadStatus;
+    readonly items: readonly TranscriptionProviderInfoV1[];
+  };
+  /** Transcription operations of the open Project, oldest first. */
+  readonly operations: readonly TranscriptionV1[];
+  readonly proposal: TranscriptProposal | null;
+}
 
 export interface PreviewState {
   /** Requested and reported playback state. Commands set it; the Preview reports `ended`. */
@@ -47,7 +78,8 @@ export type PendingOperationKind =
   | "save"
   | "resync"
   | "recovery"
-  | "import_assets";
+  | "import_assets"
+  | "transcription";
 
 export interface PendingOperation {
   readonly id: string;
@@ -86,6 +118,7 @@ export interface EditorState {
   /** Timeline zoom (an index into ZOOM_LEVELS_PX_PER_SECOND) and snapping. */
   readonly timelineView: { readonly zoomIndex: number; readonly snapping: boolean };
   readonly preview: PreviewState;
+  readonly transcription: TranscriptionState;
   /** Media bin import state. */
   readonly media: {
     readonly importing: boolean;
@@ -153,6 +186,26 @@ export interface EditorStore {
   newId(): string;
   setZoom(zoomIndex: number): void;
   setPreviewStatus(status: PreviewPlaybackStatus): void;
+  loadTranscriptionProviders(): Promise<void>;
+  /**
+   * Records what transcription would send. Nothing is sent. Returns null on failure, with
+   * the error in `lastError`.
+   */
+  prepareTranscription(
+    assetId: string,
+    providerId: string,
+    ranges?: readonly TimeRange[],
+  ): Promise<TranscriptionConsentResponseV1 | null>;
+  /** Sends the consented audio. Call only after the Creator confirmed. */
+  startTranscription(
+    consent: TranscriptionConsentResponseV1["consent"],
+    language: string,
+  ): Promise<TranscriptionV1 | null>;
+  /** Proposes removing these words of a Transcript from the Timeline. Changes nothing. */
+  proposeTranscriptRemoval(transcriptId: string, wordIds: readonly string[]): boolean;
+  dismissTranscriptProposal(): void;
+  /** Applies the proposal to the current Timeline through the command pipeline. */
+  approveTranscriptProposal(): Promise<boolean>;
   setPreviewQuality(quality: PreviewQualityLevel): void;
   reportPreviewStats(stats: {
     readonly presentedFrames: number;
@@ -184,6 +237,11 @@ export const INITIAL_EDITOR_STATE: EditorState = {
   playheadUs: 0,
   timelineView: { zoomIndex: DEFAULT_ZOOM_INDEX, snapping: true },
   media: { importing: false, lastImport: null },
+  transcription: {
+    providers: { status: "idle", items: [] },
+    operations: [],
+    proposal: null,
+  },
   preview: {
     status: "paused",
     quality: "full",
@@ -373,6 +431,22 @@ export function createEditorStore(options: EditorStoreOptions): EditorStore {
     publish(announcement);
   }
 
+  function upsertTranscription(operation: TranscriptionV1): void {
+    setState((current) => {
+      const operations = current.transcription.operations;
+      const index = operations.findIndex((item) => item.id === operation.id);
+      if (index >= 0 && operations[index]?.updatedAt === operation.updatedAt) return current;
+      const next =
+        index >= 0
+          ? operations.map((item, position) => (position === index ? operation : item))
+          : [...operations, operation];
+      return {
+        ...current,
+        transcription: { ...current.transcription, operations: deepFreeze(next) },
+      };
+    });
+  }
+
   function resetOptimistic(): void {
     confirmed = null;
     pending = [];
@@ -395,6 +469,9 @@ export function createEditorStore(options: EditorStoreOptions): EditorStore {
       }
       case "preview.invalidated":
         setState((current) => ({ ...current, previewEpoch: current.previewEpoch + 1 }));
+        return;
+      case "transcription.changed":
+        upsertTranscription(event.payload);
         return;
       case "project.autosave_changed":
         setState((current) => ({
@@ -474,6 +551,10 @@ export function createEditorStore(options: EditorStoreOptions): EditorStore {
       playheadUs: 0,
       media: INITIAL_EDITOR_STATE.media,
       preview: INITIAL_EDITOR_STATE.preview,
+      transcription: {
+        ...INITIAL_EDITOR_STATE.transcription,
+        providers: current.transcription.providers,
+      },
       save: INITIAL_EDITOR_STATE.save,
       autosave: INITIAL_EDITOR_STATE.autosave,
       connection: "idle",
@@ -490,6 +571,13 @@ export function createEditorStore(options: EditorStoreOptions): EditorStore {
         preview: { ...current.preview, quality: snapshot.settings.previewQuality },
       }));
       connect(snapshot.projectId);
+      void client.listTranscriptions(snapshot.projectId).then(
+        (operations) => {
+          if (generation !== sessionGeneration) return;
+          for (const operation of operations) upsertTranscription(operation);
+        },
+        () => undefined,
+      );
     } catch (error) {
       if (generation !== sessionGeneration) return;
       const structured = toServiceError(error).toStructured();
@@ -708,6 +796,146 @@ export function createEditorStore(options: EditorStoreOptions): EditorStore {
           ? current
           : { ...current, timelineView: { ...current.timelineView, zoomIndex: next } },
       );
+    },
+
+    async loadTranscriptionProviders() {
+      if (state.transcription.providers.status === "loading") return;
+      setState((current) => ({
+        ...current,
+        transcription: {
+          ...current.transcription,
+          providers: { ...current.transcription.providers, status: "loading" },
+        },
+      }));
+      try {
+        const items = deepFreeze(await client.listTranscriptionProviders());
+        setState((current) => ({
+          ...current,
+          transcription: { ...current.transcription, providers: { status: "ready", items } },
+        }));
+      } catch (error) {
+        reportError(error);
+        setState((current) => ({
+          ...current,
+          transcription: {
+            ...current.transcription,
+            providers: { ...current.transcription.providers, status: "error" },
+          },
+        }));
+      }
+    },
+
+    async prepareTranscription(assetId, providerId, ranges = []) {
+      const snapshot = state.project.snapshot;
+      if (snapshot === null) return null;
+      try {
+        return await client.createTranscriptionConsent(snapshot.projectId, {
+          providerId,
+          assetId,
+          ranges: [...ranges],
+          idempotencyKey: createId(),
+        });
+      } catch (error) {
+        reportError(error);
+        return null;
+      }
+    },
+
+    async startTranscription(consent, language) {
+      const snapshot = state.project.snapshot;
+      if (snapshot === null || snapshot.projectId !== consent.projectId) return null;
+      const operationId = beginOperation("transcription", "Starting transcription");
+      try {
+        const operation = await client.startTranscription(snapshot.projectId, {
+          assetId: consent.assetId,
+          ranges: [...consent.ranges],
+          language,
+          consentRecordId: consent.id,
+          idempotencyKey: createId(),
+        });
+        upsertTranscription(operation);
+        return operation;
+      } catch (error) {
+        reportError(error);
+        return null;
+      } finally {
+        endOperation(operationId);
+      }
+    },
+
+    proposeTranscriptRemoval(transcriptId, wordIds) {
+      const snapshot = state.project.snapshot;
+      const transcript = snapshot?.transcripts[transcriptId];
+      if (snapshot === null || transcript === undefined) return false;
+      const wanted = new Set(wordIds);
+      const words = transcript.segments.flatMap((segment) =>
+        segment.words.filter((word) => wanted.has(word.id)),
+      );
+      if (words.length === 0) return false;
+      const sourceRange = {
+        startUs: Math.min(...words.map((word) => word.startUs)),
+        endUs: Math.max(...words.map((word) => word.endUs)),
+      };
+      const result = proposeTranscriptRemoval(snapshot, transcript.assetId, sourceRange);
+      if (!result.ok) {
+        setState((current) => ({ ...current, editAnnouncement: result.reason }));
+        return false;
+      }
+      const proposal: TranscriptProposal = deepFreeze({
+        transcriptId,
+        assetId: transcript.assetId,
+        sourceRange,
+        text: words.map((word) => word.text).join(" "),
+        wordIds: words.map((word) => word.id),
+        ranges: [...result.proposal.ranges],
+        removedDurationUs: result.proposal.removedDurationUs,
+      });
+      setState((current) => ({
+        ...current,
+        transcription: { ...current.transcription, proposal },
+      }));
+      return true;
+    },
+
+    dismissTranscriptProposal() {
+      setState((current) =>
+        current.transcription.proposal === null
+          ? current
+          : { ...current, transcription: { ...current.transcription, proposal: null } },
+      );
+    },
+
+    async approveTranscriptProposal() {
+      const proposal = state.transcription.proposal;
+      const snapshot = state.project.snapshot;
+      if (proposal === null || snapshot === null) return false;
+      // Recompute against the Timeline as it is now, so edits made meanwhile are respected.
+      const result:
+        { ok: true; proposal: TranscriptRemovalProposal } | { ok: false; reason: string } =
+        proposeTranscriptRemoval(snapshot, proposal.assetId, proposal.sourceRange);
+      setState((current) => ({
+        ...current,
+        transcription: { ...current.transcription, proposal: null },
+      }));
+      if (!result.ok) {
+        setState((current) => ({ ...current, editAnnouncement: result.reason }));
+        return false;
+      }
+      let applied = true;
+      for (const command of result.proposal.commands) {
+        applied = (await this.dispatchCommand(command)) && applied;
+        if (!applied) break;
+      }
+      if (applied) {
+        const first = result.proposal.ranges[0];
+        if (first !== undefined) this.setPlayhead(first.startUs);
+        const seconds = (result.proposal.removedDurationUs / 1_000_000).toFixed(2);
+        setState((current) => ({
+          ...current,
+          editAnnouncement: `Removed "${proposal.text}" (${seconds} s) and closed the gap.`,
+        }));
+      }
+      return applied;
     },
 
     setPreviewStatus(status) {
