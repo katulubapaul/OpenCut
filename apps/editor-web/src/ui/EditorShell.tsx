@@ -1,11 +1,12 @@
 import { useEffect, useRef } from "react";
 
 import type { ConnectionStatus } from "../api/event-client.js";
-import { activeVariant, hasUnsavedChanges, type EditorState } from "../store/editor-store.js";
+import type { PreviewEnvironment } from "../preview/preview-environment.js";
+import { hasUnsavedChanges, type EditorState } from "../store/editor-store.js";
 import { CommandBar } from "./CommandBar.js";
 import { useEditorState } from "./editor-context.js";
 import { MediaBin } from "./MediaBin.js";
-import { formatTimecode } from "./timecode.js";
+import { PreviewMonitor } from "./PreviewMonitor.js";
 import { Timeline } from "./Timeline.js";
 
 export { formatTimecode } from "./timecode.js";
@@ -55,7 +56,11 @@ const CONNECTION_TEXT: Record<ConnectionStatus, string> = {
   closed: "Live updates closed",
 };
 
-export function EditorShell() {
+export function EditorShell({
+  previewEnvironment,
+}: {
+  previewEnvironment?: PreviewEnvironment | undefined;
+}) {
   const state = useEditorState((current) => current);
   const headingRef = useRef<HTMLHeadingElement>(null);
   const snapshot = state.project.snapshot;
@@ -65,7 +70,6 @@ export function EditorShell() {
   }, [snapshot?.projectId]);
 
   if (snapshot === null) return null;
-  const variant = activeVariant(snapshot);
   const busyLabels = state.pendingOperations.map((operation) => operation.label);
 
   return (
@@ -96,14 +100,7 @@ export function EditorShell() {
       <main className="editor-workspace">
         <MediaBin />
 
-        <section aria-labelledby="preview-heading" data-preview-epoch={state.previewEpoch}>
-          <h3 id="preview-heading">Preview</h3>
-          <p>
-            {variant?.aspectRatio ?? "16:9"} canvas, playhead {formatTimecode(state.playheadUs)} of{" "}
-            {formatTimecode(variant?.durationUs ?? 0)}
-          </p>
-          <CommandBar label="Playback" groups={["playback"]} />
-        </section>
+        <PreviewMonitor environment={previewEnvironment} />
 
         <Timeline />
 

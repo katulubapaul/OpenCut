@@ -1,7 +1,7 @@
 import type { AudioVoice, MediaLayer, PreviewComposition } from "./composition.js";
 import type { DrawableFrame } from "./compositor.js";
 import type { FrameDecoder } from "./decode-scheduler.js";
-import { driftCorrection } from "./playback-clock.js";
+import { syncAction } from "./playback-clock.js";
 
 /*
  * Fallback media path with browser media elements, for browsers without WebCodecs.
@@ -10,8 +10,9 @@ import { driftCorrection } from "./playback-clock.js";
  *   and the frame is copied into an ImageBitmap. Seeks on one element run one at a time.
  * - Playing: each active Clip gets its own element that plays at normal speed. Its picture
  *   is drawn directly and its sound is the Clip's audio. On every presented frame the
- *   element is compared with the playback clock and re-seeked when it drifts more than
- *   the A/V tolerance, so sound, picture, and Captions stay together.
+ *   element is compared with the playback clock. Drift beyond the A/V tolerance is
+ *   removed by adjusting its playback rate, and large drift by seeking, so sound,
+ *   picture, and Captions stay together. Elements are never corrected mid-seek.
  */
 
 export interface VideoElementLike {
@@ -22,6 +23,8 @@ export interface VideoElementLike {
   crossOrigin: string | null;
   playsInline?: boolean;
   currentTime: number;
+  playbackRate: number;
+  readonly seeking: boolean;
   readonly paused: boolean;
   readonly readyState: number;
   readonly videoWidth: number;
@@ -87,6 +90,8 @@ interface LiveElement {
   readonly element: VideoElementLike;
   readonly assetId: string;
   ready: boolean;
+  /** Source time the clock wanted at the latest sync. */
+  wantedSourceUs: number;
 }
 
 export class MediaElementRuntime implements FrameDecoder<DrawableFrame> {
@@ -220,13 +225,13 @@ export class MediaElementRuntime implements FrameDecoder<DrawableFrame> {
       const element = live.element;
       element.muted = want.voice === null;
       element.volume = Math.min(1, Math.max(0, want.voice?.gain ?? 0));
+      live.wantedSourceUs = want.sourceTimeUs;
       if (!live.ready) continue;
-      const correction = driftCorrection(
-        want.sourceTimeUs,
-        Math.round(element.currentTime * 1_000_000),
-      );
-      if (correction !== null) element.currentTime = correction / 1_000_000;
       if (element.paused) void element.play().catch(() => undefined);
+      if (element.seeking) continue;
+      const action = syncAction(want.sourceTimeUs, Math.round(element.currentTime * 1_000_000));
+      if (element.playbackRate !== action.playbackRate) element.playbackRate = action.playbackRate;
+      if (action.kind === "seek") element.currentTime = action.sourceTimeUs / 1_000_000;
     }
   }
 
@@ -235,6 +240,7 @@ export class MediaElementRuntime implements FrameDecoder<DrawableFrame> {
       element: this.#options.createElement(),
       assetId,
       ready: false,
+      wantedSourceUs: sourceTimeUs,
     };
     this.#live.set(clipId, live);
     void this.#options.resolveMediaUrl(assetId).then((url) => {
@@ -246,7 +252,8 @@ export class MediaElementRuntime implements FrameDecoder<DrawableFrame> {
         "loadeddata",
         () => {
           if (this.#live.get(clipId) !== live) return;
-          element.currentTime = sourceTimeUs / 1_000_000;
+          // Start where the clock is now, not where it was when loading began.
+          element.currentTime = live.wantedSourceUs / 1_000_000;
           live.ready = true;
         },
         { once: true },
@@ -269,7 +276,7 @@ export class MediaElementRuntime implements FrameDecoder<DrawableFrame> {
     this.#live.clear();
     for (const pending of this.#seekElements.values()) {
       void pending.then(
-        (element) => this.#stopLive({ element, assetId: "", ready: false }),
+        (element) => this.#stopLive({ element, assetId: "", ready: false, wantedSourceUs: 0 }),
         () => undefined,
       );
     }

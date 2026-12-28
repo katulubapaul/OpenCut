@@ -4,9 +4,9 @@ import { chooseDecodePath, detectPreviewCapabilities } from "./capabilities.js";
 import { FrameStats, lowerQuality, scaledCanvasSize } from "./frame-stats.js";
 import {
   audioContextClock,
-  driftCorrection,
   PlaybackController,
   performanceClock,
+  syncAction,
 } from "./playback-clock.js";
 import { ManualClock } from "./test-support.js";
 
@@ -75,9 +75,16 @@ describe("PlaybackController", () => {
   });
 
   it("corrects media elements only beyond the sync tolerance", () => {
-    expect(driftCorrection(2_000_000, 2_030_000)).toBeNull();
-    expect(driftCorrection(2_000_000, 2_041_000)).toBe(2_000_000);
-    expect(driftCorrection(2_000_000, 1_950_000)).toBe(2_000_000);
+    expect(syncAction(2_000_000, 2_030_000)).toEqual({ kind: "none", playbackRate: 1 });
+    // Ahead by 60 ms: slow down by 6 %.
+    expect(syncAction(2_000_000, 2_060_000)).toEqual({ kind: "rate", playbackRate: 0.94 });
+    // Behind by 200 ms: speed up, capped at 10 %.
+    expect(syncAction(2_000_000, 1_800_000)).toEqual({ kind: "rate", playbackRate: 1.1 });
+    expect(syncAction(2_000_000, 2_400_000)).toEqual({
+      kind: "seek",
+      sourceTimeUs: 2_000_000,
+      playbackRate: 1,
+    });
   });
 });
 

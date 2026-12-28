@@ -11,6 +11,7 @@ import {
   FakeServiceClient,
   sequentialIds,
 } from "../test-support/fake-service.js";
+import { fakePreviewEnvironment } from "../test-support/fake-preview.js";
 import { App } from "./App.js";
 
 afterEach(() => {
@@ -40,6 +41,7 @@ function renderApp(configure: (client: FakeServiceClient) => void = () => {}) {
       registry={createCoreCommandRegistry()}
       isApple={false}
       keyboardTarget={window}
+      previewEnvironment={fakePreviewEnvironment().environment}
     />,
   );
   return { client, store, recorder };

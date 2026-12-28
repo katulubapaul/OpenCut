@@ -1,6 +1,7 @@
 import type {
   CommandEnvelopeV1,
   ImportAssetsResponseV1,
+  MediaUrlResponseV1,
   ProjectSnapshotV1,
 } from "@opencut/contracts";
 import { ProjectBuilder } from "@opencut/test-fixtures/builders";
@@ -150,6 +151,18 @@ export class FakeServiceClient implements ServiceClient {
       this.snapshot = { ...this.snapshot, revision: result.revision, assets };
     }
     return structuredClone(result);
+  }
+
+  public async getMediaUrl(projectId: string, assetId: string): Promise<MediaUrlResponseV1> {
+    this.record("getMediaUrl", [projectId, assetId]);
+    const asset = this.snapshot.assets[assetId];
+    const source = asset?.proxy?.status === "ready" ? "proxy" : "source";
+    return {
+      url: `/api/media/${source}-${assetId}-${String(this.callsTo("getMediaUrl").length)}`,
+      expiresAt: "2025-01-01T01:00:00.000Z",
+      source,
+      mimeType: "video/mp4",
+    };
   }
 
   private checkRevision(expected: number): void {

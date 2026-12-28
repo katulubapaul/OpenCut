@@ -212,6 +212,8 @@ class FakeVideo implements VideoElementLike {
   public crossOrigin: string | null = null;
   public playsInline = false;
   public currentTime = 0;
+  public playbackRate = 1;
+  public seeking = false;
   public paused = true;
   public readyState = 0;
   public videoWidth = 1280;
@@ -278,11 +280,19 @@ describe("MediaElementRuntime", () => {
 
     video.currentTime = 3.13;
     runtime.syncPlayback(composeAt(snapshot, 2_100_000), true);
-    expect(video.currentTime).toBe(3.13);
-    expect(video.plays).toBe(1);
-    video.currentTime = 3.3;
+    expect([video.currentTime, video.playbackRate, video.plays]).toEqual([3.13, 1, 1]);
+    // Small drift is removed by rate, without seeking.
+    video.currentTime = 3.2;
     runtime.syncPlayback(composeAt(snapshot, 2_100_000), true);
-    expect(video.currentTime).toBe(3.1);
+    expect([video.currentTime, video.playbackRate]).toEqual([3.2, 0.9]);
+    // Drift is not corrected while the element is seeking.
+    video.currentTime = 3.9;
+    video.seeking = true;
+    runtime.syncPlayback(composeAt(snapshot, 2_100_000), true);
+    expect(video.currentTime).toBe(3.9);
+    video.seeking = false;
+    runtime.syncPlayback(composeAt(snapshot, 2_100_000), true);
+    expect([video.currentTime, video.playbackRate]).toEqual([3.1, 1]);
     expect(runtime.liveFrame({ clipId: "base" } as never)).toMatchObject({
       width: 1280,
       height: 720,

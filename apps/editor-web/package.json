@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "prebuild": "npm run build --workspace=@opencut/contracts && npm run build --workspace=@opencut/timeline-core",
+    "prebuild": "npm run build --workspace=@opencut/contracts && npm run build --workspace=@opencut/timeline-core && npm run build --workspace=@opencut/preview-engine",
     "build": "tsc --project tsconfig.build.json",
     "dev": "vite",
     "test": "vitest run --root ../.. apps/editor-web/src",
@@ -19,6 +19,7 @@
   "types": "./dist/index.d.ts",
   "dependencies": {
     "@opencut/contracts": "0.0.0",
+    "@opencut/preview-engine": "0.0.0",
     "@opencut/timeline-core": "0.0.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",

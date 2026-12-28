@@ -106,15 +106,31 @@ function clampTime(timeUs: number, durationUs: number): number {
 
 /** Audio and video may differ by at most this much before a media element is corrected. */
 export const AV_SYNC_TOLERANCE_US = 40_000;
+/** Beyond this drift a media element is seeked instead of sped up or slowed down. */
+export const HARD_RESYNC_US = 300_000;
+/** Largest playback-rate change used to pull a media element back into sync. */
+export const MAX_RATE_ADJUSTMENT = 0.1;
+
+export type SyncAction =
+  | { readonly kind: "none"; readonly playbackRate: 1 }
+  | { readonly kind: "rate"; readonly playbackRate: number }
+  | { readonly kind: "seek"; readonly sourceTimeUs: number; readonly playbackRate: 1 };
 
 /**
- * Whether a playing media element has drifted from where the clock says it should be.
- * Returns the source time to seek it to, or null when it is within tolerance.
+ * How to bring a playing media element back to the clock. Small drift is removed by
+ * running the element slightly faster or slower, which is inaudible and keeps it
+ * playing; seeking stalls an element, so it is used only for large drift.
  */
-export function driftCorrection(
-  expectedSourceUs: number,
-  actualSourceUs: number,
-  toleranceUs: number = AV_SYNC_TOLERANCE_US,
-): number | null {
-  return Math.abs(actualSourceUs - expectedSourceUs) > toleranceUs ? expectedSourceUs : null;
+export function syncAction(expectedSourceUs: number, actualSourceUs: number): SyncAction {
+  const driftUs = actualSourceUs - expectedSourceUs;
+  const magnitude = Math.abs(driftUs);
+  if (magnitude > HARD_RESYNC_US) {
+    return { kind: "seek", sourceTimeUs: expectedSourceUs, playbackRate: 1 };
+  }
+  if (magnitude > AV_SYNC_TOLERANCE_US) {
+    // Remove the drift over about one second, within the rate limit.
+    const adjustment = Math.min(MAX_RATE_ADJUSTMENT, magnitude / 1_000_000);
+    return { kind: "rate", playbackRate: driftUs > 0 ? 1 - adjustment : 1 + adjustment };
+  }
+  return { kind: "none", playbackRate: 1 };
 }

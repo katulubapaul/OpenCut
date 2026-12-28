@@ -9,6 +9,7 @@ import { createCoreCommandRegistry } from "../commands/core-commands.js";
 import { createEditorStore } from "../store/editor-store.js";
 import { FakeServiceClient, sequentialIds } from "../test-support/fake-service.js";
 import { installPointerEvents } from "../test-support/pointer-events.js";
+import { fakePreviewEnvironment } from "../test-support/fake-preview.js";
 import { App } from "./App.js";
 
 installPointerEvents();
@@ -63,6 +64,7 @@ async function openEditor(snapshot = lessonSnapshot()) {
       registry={createCoreCommandRegistry()}
       isApple={false}
       keyboardTarget={window}
+      previewEnvironment={fakePreviewEnvironment().environment}
     />,
   );
   await act(() => store.openProject(snapshot.projectId));
