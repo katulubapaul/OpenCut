@@ -61,8 +61,10 @@ export function transcriptionStatusText(operation: TranscriptionV1): string {
       return "Transcription finished.";
     case "partial":
       return `Transcription finished with ${String(operation.failedRanges.length)} part${operation.failedRanges.length === 1 ? "" : "s"} missing. The rest of the transcript and the project are unchanged.`;
-    case "failed":
-      return `Transcription failed: ${operation.errorMessage ?? operation.failedRanges[0]?.message ?? "no part could be transcribed"}`;
+    case "failed": {
+      const reason = (operation.errorMessage ?? operation.failedRanges[0]?.message ?? "").trim();
+      return `Transcription failed: ${reason === "" ? "no part could be transcribed" : reason}`;
+    }
   }
 }
 

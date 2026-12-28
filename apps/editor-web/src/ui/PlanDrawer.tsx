@@ -31,9 +31,10 @@ export function planStatusText(plan: EditPlanV1): string {
       return "The AI service is making a plan…";
     case "failed":
       // Always name the state; the service's reason follows.
-      return plan.error === null
+      // The service's reason may carry stray whitespace; trim it so the text reads cleanly.
+      return plan.error === null || plan.error.message.trim() === ""
         ? "No plan could be made. Nothing was changed."
-        : `No plan could be made: ${plan.error.message}`;
+        : `No plan could be made: ${plan.error.message.trim()}`;
     case "ready": {
       const pending = plan.items.filter((item) => item.decision === "pending").length;
       return `Plan ready: ${String(pending)} proposed change${pending === 1 ? "" : "s"} waiting for your decision.`;
