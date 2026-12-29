@@ -13,6 +13,11 @@ import { createMediaProcessAdapters, trackSubjectWithFfmpeg } from "@opencut/med
 import { createForkedRenderWorkerLauncher } from "@opencut/render-worker";
 import { createForkedMediaWorkerLauncher } from "@opencut/media-worker";
 
+import {
+  isServiceShutdownMessage,
+  SERVICE_READY_MESSAGE,
+  type ServiceReadyMessage,
+} from "./parent-messages.js";
 import { startProjectService } from "./projects/project-api.js";
 import type { LocalServiceLogger } from "./server.js";
 
@@ -142,8 +147,21 @@ async function main(): Promise<void> {
     },
   );
 
-  // The token travels in the URL fragment, which browsers never send to servers or proxies.
-  if (editor === null) {
+  // Started by the desktop app (or another parent) over an IPC channel: the parent gets
+  // the address and token privately and opens the window itself, so the token is not
+  // written to the output, which may be kept in logs.
+  const parent = process.send === undefined ? null : process;
+  if (parent !== null) {
+    const ready: ServiceReadyMessage = {
+      type: SERVICE_READY_MESSAGE,
+      origin: service.origin,
+      sessionToken: service.sessionToken,
+      editor: editor !== null,
+    };
+    parent.send?.(ready);
+    process.stdout.write(`OpenCut is running at ${service.origin}.\n`);
+  } else if (editor === null) {
+    // The token travels in the URL fragment, which browsers never send to servers or proxies.
     process.stdout.write(
       "The editor is not built, so only the API is available. Run `npm run build:app` " +
         "to build it, or start the development editor and open it with this session:\n" +
@@ -156,7 +174,7 @@ async function main(): Promise<void> {
   }
 
   let stopping = false;
-  const stop = (signal: NodeJS.Signals): void => {
+  const stop = (signal: NodeJS.Signals | "parent-request" | "parent-gone"): void => {
     if (stopping) {
       return;
     }
@@ -170,6 +188,15 @@ async function main(): Promise<void> {
 
   process.once("SIGINT", stop);
   process.once("SIGTERM", stop);
+  if (parent !== null) {
+    // Signals cannot end a process gracefully on Windows, so the parent asks by message.
+    // Autosaves are flushed and the clean-shutdown marker is written, as for SIGTERM.
+    process.on("message", (message: unknown) => {
+      if (isServiceShutdownMessage(message)) stop("parent-request");
+    });
+    // The parent ended without asking (it crashed or was killed): do not keep running.
+    process.once("disconnect", () => stop("parent-gone"));
+  }
 }
 
 main().catch((error: unknown) => {

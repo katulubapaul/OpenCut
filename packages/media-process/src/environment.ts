@@ -65,3 +65,21 @@ export function environmentValuesForRedaction(source: EnvironmentSource): readon
   }
   return [...values].sort((left, right) => right.length - left.length);
 }
+
+/**
+ * Variables a worker process needs to run on the same Node.js as its parent. In the
+ * desktop app, Node.js is Electron's (`ELECTRON_RUN_AS_NODE=1`): without the variable, a
+ * forked worker would start as a second copy of the app instead. Electron's program also
+ * loads system libraries, so a library path the app was given (as some Linux packages
+ * do) is kept. FFmpeg never gets these.
+ */
+export function nodeRuntimeVariables(
+  versions: Readonly<Record<string, string | undefined>> = process.versions,
+  source: EnvironmentSource = process.env,
+): Readonly<Record<string, string>> {
+  if (versions.electron === undefined || source.ELECTRON_RUN_AS_NODE !== "1") return {};
+  const libraryPath = source.LD_LIBRARY_PATH;
+  return libraryPath === undefined || libraryPath === "" || libraryPath.includes("\0")
+    ? { ELECTRON_RUN_AS_NODE: "1" }
+    : { ELECTRON_RUN_AS_NODE: "1", LD_LIBRARY_PATH: libraryPath };
+}

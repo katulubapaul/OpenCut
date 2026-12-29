@@ -38,7 +38,9 @@
     "vitest": "^4.0.0"
   },
   "exports": {
-    ".": "./dist/index.js"
+    ".": "./dist/index.js",
+    "./parent-messages": "./dist/parent-messages.js",
+    "./package.json": "./package.json"
   },
   "types": "./dist/index.d.ts"
 }
