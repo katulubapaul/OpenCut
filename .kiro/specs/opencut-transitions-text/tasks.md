@@ -23,11 +23,11 @@ format, lint, typecheck, and tests passing.
   rest state at In and Out boundaries.
   - _Requirements: 7.4, 7.5, 9.4_
 
-- [ ] 1.4 Create `packages/fonts` with the Bundled Fonts, licences, metadata, and glyph
+- [x] 1.4 Create `packages/fonts` with the Bundled Fonts, licences, metadata, and glyph
   coverage, and serve them from the Local Service.
   - _Requirements: 9.1, 9.2, 9.5_
 
-- [ ] 1.5 Create `packages/text-render` with text layout and Canvas 2D drawing of styles
+- [x] 1.5 Create `packages/text-render` with text layout and Canvas 2D drawing of styles
   and per-letter and per-word visibility.
   - _Requirements: 5.3, 7.1, 9.2_
 
