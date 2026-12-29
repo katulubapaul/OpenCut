@@ -1,5 +1,6 @@
 import {
   chooseDecodePath,
+  createWebGlTransitionDrawing,
   detectPreviewCapabilities,
   MediaElementRuntime,
   performanceClock,
@@ -8,6 +9,7 @@ import {
   type DrawableFrame,
   type FrameDecoder,
   type MonotonicClock,
+  type TransitionDrawing,
   type VideoElementLike,
 } from "@opencut/preview-engine";
 
@@ -32,6 +34,8 @@ export interface PreviewRuntime {
 export interface PreviewEnvironment {
   readonly decodePath: DecodePath | null;
   getContext(canvas: HTMLCanvasElement): Canvas2DLike | null;
+  /** Draws Transitions with WebGL; without it the Preview shows them as dissolves. */
+  readonly transitions?: TransitionDrawing;
   readonly clock: MonotonicClock;
   /** Called on Play, before playback starts. */
   prepareClock(): Promise<void>;
@@ -102,6 +106,17 @@ export function browserPreviewEnvironment(
     getContext(canvas) {
       return canvas.getContext("2d") as unknown as Canvas2DLike | null;
     },
+    transitions: createWebGlTransitionDrawing({
+      createCanvas: (width, height) => {
+        if (typeof scope.OffscreenCanvas === "function") {
+          return new scope.OffscreenCanvas(width, height);
+        }
+        const canvas = scope.document.createElement("canvas");
+        canvas.width = width;
+        canvas.height = height;
+        return canvas;
+      },
+    }),
     async prepareClock() {
       // Nothing to prepare. The Web Audio clock is not used: all sound plays through the
       // media elements, which lead Timeline time while playing, and an AudioContext's

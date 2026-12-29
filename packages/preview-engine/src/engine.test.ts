@@ -6,7 +6,7 @@ import type { FrameDecoder } from "./decode-scheduler.js";
 import type { FrameStatsSnapshot } from "./frame-stats.js";
 import { MediaElementRuntime, type VideoElementLike } from "./media-element-runtime.js";
 import { PreviewEngine } from "./preview-engine.js";
-import { lessonSnapshot, ManualClock, recordingContext } from "./test-support.js";
+import { cutSnapshot, lessonSnapshot, ManualClock, recordingContext } from "./test-support.js";
 
 const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
 
@@ -279,6 +279,41 @@ class FakeVideo implements VideoElementLike {
 }
 
 describe("MediaElementRuntime", () => {
+  it("plays both Clips of a Transition, each at its own source time", async () => {
+    const elements: FakeVideo[] = [];
+    const runtime = new MediaElementRuntime({
+      createElement: () => {
+        const element = new FakeVideo();
+        elements.push(element);
+        return element;
+      },
+      resolveMediaUrl: (assetId) => Promise.resolve(`/media/${assetId}`),
+      capture: (element) => Promise.resolve({ image: element, width: 1, height: 1 }),
+    });
+    const snapshot = cutSnapshot([
+      {
+        id: "t1",
+        kind: "dissolve",
+        fromClipId: "first",
+        toClipId: "second",
+        durationUs: 1_000_000,
+        easing: "linear",
+        audioCrossfade: true,
+      },
+    ]);
+    runtime.syncPlayback(composeAt(snapshot, 1_750_000), true);
+    await flush();
+    const lecture = elements.filter((element) => element.src === "/media/lecture");
+    expect(lecture).toHaveLength(2);
+    // The incoming Clip starts in its Handle, 0.25 s before its source start of 3 s.
+    expect(lecture.map((element) => element.currentTime)).toEqual([2.75, 2.75]);
+    expect(lecture.map((element) => element.volume)).toEqual([0.8 * 0.75, 0.8 * 0.25]);
+    // After the Transition only the incoming Clip plays.
+    runtime.syncPlayback(composeAt(snapshot, 2_600_000), true);
+    expect(lecture.map((element) => element.paused)).toEqual([true, false]);
+    runtime.dispose();
+  });
+
   it("plays clip elements with their sound and corrects drift beyond the tolerance", async () => {
     const elements: FakeVideo[] = [];
     const runtime = new MediaElementRuntime({

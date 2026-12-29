@@ -1,13 +1,18 @@
 import type { ProjectSnapshotV1 } from "./contract-types.js";
 import {
   composeAt,
-  isMediaLayer,
+  mediaLayersOf,
   QUALITY_SCALE,
   type MediaLayer,
   type PreviewComposition,
   type PreviewQuality,
 } from "./composition.js";
-import { drawComposition, type Canvas2DLike, type DrawableFrame } from "./compositor.js";
+import {
+  drawComposition,
+  type Canvas2DLike,
+  type DrawableFrame,
+  type TransitionDrawing,
+} from "./compositor.js";
 import {
   DecodeScheduler,
   DEFAULT_LOOKAHEAD_US,
@@ -65,6 +70,8 @@ export interface PreviewEngineOptions {
   readonly onStats?: (stats: FrameStatsSnapshot) => void;
   readonly onDecodeError?: (assetId: string, error: unknown) => void;
   readonly unavailableLabel?: (layer: MediaLayer) => string;
+  /** Draws Transitions with xfade shaders; without it they are dissolves. */
+  readonly transitions?: TransitionDrawing;
 }
 
 export class PreviewEngine {
@@ -212,7 +219,7 @@ export class PreviewEngine {
     const composition = composeAt(snapshot, timeUs);
     this.#lastComposition = composition;
 
-    const mediaAt = (at: number) => composeAt(snapshot, at).layers.filter(isMediaLayer);
+    const mediaAt = (at: number) => mediaLayersOf(composeAt(snapshot, at));
     const lookahead = playing ? (this.#options.lookaheadUs ?? DEFAULT_LOOKAHEAD_US) : 0;
     // Live elements supply the picture while playing, so only paused frames and images
     // need decoding then.
@@ -236,6 +243,9 @@ export class PreviewEngine {
       ...(this.#options.unavailableLabel === undefined
         ? {}
         : { unavailableLabel: this.#options.unavailableLabel }),
+      ...(this.#options.transitions === undefined
+        ? {}
+        : { transitions: this.#options.transitions }),
       frameFor: (layer) => {
         visibleClips.add(layer.clipId);
         const fresh = this.#options.live?.liveFrame(layer) ?? this.#scheduler.frameFor(layer);

@@ -4,6 +4,7 @@ import {
   type MediaLayer,
   type PreviewComposition,
   type TextLayer,
+  type TransitionLayer,
 } from "./composition.js";
 
 /*
@@ -57,6 +58,29 @@ export interface Canvas2DLike {
   ): void;
   fillText(text: string, x: number, y: number): void;
   measureText(text: string): { width: number };
+  /** Used for Transitions; optional so simple test contexts need not provide them. */
+  globalAlpha?: number;
+  clearRect?(x: number, y: number, width: number, height: number): void;
+}
+
+/**
+ * Draws Transitions. `surface` lends an offscreen 2D canvas for each side (slot 0 is the
+ * outgoing picture, slot 1 the incoming one), at the backing-store size. `blend` runs an
+ * xfade transition on them and returns what to draw, or null when it cannot (then the
+ * compositor draws a dissolve, so the Preview stays usable).
+ */
+export interface TransitionDrawing {
+  surface(slot: 0 | 1, width: number, height: number): { context: Canvas2DLike; image: unknown };
+  blend(input: {
+    readonly xfade: string;
+    /** FFmpeg's progress: 1 at the start of the Transition, 0 at its end. */
+    readonly ffmpegProgress: number;
+    readonly from: unknown;
+    readonly to: unknown;
+    readonly width: number;
+    readonly height: number;
+    readonly alpha: boolean;
+  }): unknown;
 }
 
 /** A decoded frame with its pixel size. */
@@ -150,6 +174,8 @@ export interface DrawOptions {
   readonly scale: number;
   /** Shown on placeholders for unavailable media. */
   readonly unavailableLabel?: (layer: MediaLayer) => string;
+  /** Transition blending; without it, Transitions are drawn as dissolves. */
+  readonly transitions?: TransitionDrawing;
 }
 
 export interface DrawResult {
@@ -260,6 +286,101 @@ function drawText(
   context.restore();
 }
 
+/** Draws one layer (not a Transition) onto a context already scaled to the canvas. */
+function drawSingle(
+  context: Canvas2DLike,
+  layer: MediaLayer | TextLayer,
+  canvas: { width: number; height: number },
+  options: DrawOptions,
+): "drawn" | "missing-frame" | "placeholder" {
+  if (isMediaLayer(layer)) return drawMedia(context, layer, canvas, options);
+  drawText(context, layer, canvas);
+  return "drawn";
+}
+
+/**
+ * Draws a Transition: each side onto its own surface (over black on the bottom Track,
+ * transparent above), blends them with the xfade transition, and draws the result.
+ */
+function drawTransition(
+  context: Canvas2DLike,
+  layer: TransitionLayer,
+  canvas: { width: number; height: number },
+  options: DrawOptions,
+): { missing: number; placeholders: number } {
+  let missing = 0;
+  let placeholders = 0;
+  const width = Math.max(1, Math.round(canvas.width * options.scale));
+  const height = Math.max(1, Math.round(canvas.height * options.scale));
+  const paint = (slot: 0 | 1, side: MediaLayer | TextLayer | null) => {
+    const surface = options.transitions?.surface(slot, width, height);
+    if (surface === undefined) return null;
+    const target = surface.context;
+    target.setTransform(1, 0, 0, 1, 0, 0);
+    if (layer.background === "black") {
+      target.fillStyle = "#000000";
+      target.fillRect(0, 0, width, height);
+    } else {
+      target.clearRect?.(0, 0, width, height);
+    }
+    target.setTransform(options.scale, 0, 0, options.scale, 0, 0);
+    if (side !== null) {
+      const outcome = drawSingle(target, side, canvas, options);
+      if (outcome === "missing-frame") missing += 1;
+      if (outcome === "placeholder") placeholders += 1;
+    }
+    return surface.image;
+  };
+
+  const from = paint(0, layer.from);
+  const to = paint(1, layer.to);
+  const blended =
+    from === null || to === null
+      ? null
+      : options.transitions?.blend({
+          xfade: layer.xfade,
+          ffmpegProgress: 1 - layer.progress,
+          from,
+          to,
+          width,
+          height,
+          alpha: layer.background === "transparent",
+        });
+  if (blended !== null && blended !== undefined) {
+    context.setTransform(1, 0, 0, 1, 0, 0);
+    context.drawImage(blended, 0, 0, width, height, 0, 0, width, height);
+    context.setTransform(options.scale, 0, 0, options.scale, 0, 0);
+    return { missing, placeholders };
+  }
+
+  // Dissolve: the outgoing picture, then the incoming one over it, more opaque with time.
+  missing = 0;
+  placeholders = 0;
+  const count = (outcome: "drawn" | "missing-frame" | "placeholder") => {
+    if (outcome === "missing-frame") missing += 1;
+    if (outcome === "placeholder") placeholders += 1;
+  };
+  const previousAlpha = context.globalAlpha ?? 1;
+  if (layer.from !== null) {
+    // Fading out to transparent: the picture itself fades.
+    if (layer.to === null && layer.background === "transparent") {
+      context.globalAlpha = previousAlpha * (1 - layer.progress);
+    }
+    count(drawSingle(context, layer.from, canvas, options));
+    context.globalAlpha = previousAlpha;
+  }
+  if (layer.to !== null) {
+    context.globalAlpha = previousAlpha * layer.progress;
+    count(drawSingle(context, layer.to, canvas, options));
+  } else if (layer.background === "black") {
+    context.globalAlpha = previousAlpha * layer.progress;
+    context.fillStyle = "#000000";
+    context.fillRect(0, 0, canvas.width, canvas.height);
+  }
+  context.globalAlpha = previousAlpha;
+  return { missing, placeholders };
+}
+
 /** Draws one composition. Black shows wherever no layer covers the canvas. */
 export function drawComposition(
   context: Canvas2DLike,
@@ -273,13 +394,15 @@ export function drawComposition(
   let missingFrames = 0;
   let placeholders = 0;
   for (const layer of composition.layers) {
-    if (isMediaLayer(layer)) {
-      const outcome = drawMedia(context, layer, canvas, options);
-      if (outcome === "missing-frame") missingFrames += 1;
-      if (outcome === "placeholder") placeholders += 1;
-    } else {
-      drawText(context, layer, canvas);
+    if (layer.kind === "transition") {
+      const result = drawTransition(context, layer, canvas, options);
+      missingFrames += result.missing;
+      placeholders += result.placeholders;
+      continue;
     }
+    const outcome = drawSingle(context, layer, canvas, options);
+    if (outcome === "missing-frame") missingFrames += 1;
+    if (outcome === "placeholder") placeholders += 1;
   }
   return { missingFrames, placeholders };
 }

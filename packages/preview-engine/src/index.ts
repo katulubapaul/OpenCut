@@ -7,3 +7,4 @@ export * from "./frame-stats.js";
 export * from "./media-element-runtime.js";
 export * from "./playback-clock.js";
 export * from "./preview-engine.js";
+export * from "./webgl-transitions.js";

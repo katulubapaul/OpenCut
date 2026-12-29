@@ -1,3 +1,6 @@
+import { ease } from "@opencut/motion";
+import { transitionKind } from "@opencut/transitions";
+
 import type {
   AspectRatio,
   CaptionStyle,
@@ -5,6 +8,7 @@ import type {
   ProjectSnapshotV1,
   SourceAssetV1,
   TrackV1,
+  TransitionV1,
   VisualTransform,
 } from "./contract-types.js";
 
@@ -63,9 +67,40 @@ export interface TextLayer extends LayerBase {
   readonly transform: VisualTransform | null;
 }
 
-export type PreviewLayer = MediaLayer | TextLayer;
+/**
+ * A Transition in progress: two layers (or one and the background) blended by an
+ * xfade transition. `progress` runs from 0 when it starts to 1 when it ends, eased.
+ */
+export interface TransitionLayer extends LayerBase {
+  readonly kind: "transition";
+  readonly transitionId: string;
+  /** The FFmpeg xfade transition that draws it. */
+  readonly xfade: string;
+  readonly progress: number;
+  /** Outgoing picture; null when fading in from the background. */
+  readonly from: MediaLayer | TextLayer | null;
+  /** Incoming picture; null when fading out to the background. */
+  readonly to: MediaLayer | TextLayer | null;
+  /** What a fade starts from or ends at: black on the bottom Track, transparent above. */
+  readonly background: "black" | "transparent";
+}
 
-export function isMediaLayer(layer: PreviewLayer): layer is MediaLayer {
+export type PreviewLayer = MediaLayer | TextLayer | TransitionLayer;
+
+/** Media layers of a composition, including both sides of Transitions. */
+export function mediaLayersOf(composition: Pick<PreviewComposition, "layers">): MediaLayer[] {
+  return composition.layers.flatMap((layer) =>
+    layer.kind === "transition"
+      ? [layer.from, layer.to].filter(
+          (side): side is MediaLayer => side !== null && isMediaLayer(side),
+        )
+      : isMediaLayer(layer)
+        ? [layer]
+        : [],
+  );
+}
+
+export function isMediaLayer(layer: { readonly kind: string }): layer is MediaLayer {
   return layer.kind === "video" || layer.kind === "image";
 }
 
@@ -121,6 +156,50 @@ function hasAudio(asset: SourceAssetV1): boolean {
   return asset.probe.streams.some((stream) => stream.kind === "audio");
 }
 
+/** Source time at Timeline time `timeUs`, continuing past the Clip's ends into its Handles. */
+function sourceTimeThrough(clip: ClipV1, timeUs: number): number {
+  return (
+    clip.sourceStartUs +
+    Math.floor((clip.sourceDurationUs * (timeUs - clip.timelineStartUs)) / clip.timelineDurationUs)
+  );
+}
+
+/** The span of Timeline time a Transition covers, with the Clips it joins. */
+export interface TransitionWindow {
+  readonly transition: TransitionV1;
+  readonly startUs: number;
+  readonly endUs: number;
+  readonly from: ClipV1 | null;
+  readonly to: ClipV1 | null;
+}
+
+export function transitionWindows(track: TrackV1): TransitionWindow[] {
+  const clips = new Map(track.clips.map((clip) => [clip.id, clip]));
+  return (track.transitions ?? []).flatMap((transition): TransitionWindow[] => {
+    const from = transition.fromClipId === null ? null : (clips.get(transition.fromClipId) ?? null);
+    const to = transition.toClipId === null ? null : (clips.get(transition.toClipId) ?? null);
+    const d = transition.durationUs;
+    if (from !== null && to !== null) {
+      return [
+        {
+          transition,
+          from,
+          to,
+          startUs: to.timelineStartUs - d / 2,
+          endUs: to.timelineStartUs + d / 2,
+        },
+      ];
+    }
+    if (to !== null)
+      return [{ transition, from, to, startUs: to.timelineStartUs, endUs: to.timelineStartUs + d }];
+    if (from !== null) {
+      const end = clipEndUs(from);
+      return [{ transition, from, to, startUs: end - d, endUs: end }];
+    }
+    return [];
+  });
+}
+
 /** The composition of the active variant (or `variantId`) at `timeUs`. */
 export function composeAt(
   snapshot: ProjectSnapshotV1,
@@ -131,88 +210,157 @@ export function composeAt(
   if (variant === undefined) throw new RangeError(`Unknown variant ${variantId}`);
   const layers: PreviewLayer[] = [];
   const audio: AudioVoice[] = [];
+  const tracks = compositionTrackOrder(variant.tracks);
+  /** Transitions on the bottom picture Track fade from and to black; above, to transparent. */
+  const bottomPictureTrack = tracks.findIndex((track) => track.kind !== "audio");
 
-  for (const track of compositionTrackOrder(variant.tracks)) {
-    for (const clip of clipOrder(track.clips)) {
-      if (!isClipActiveAt(clip, timeUs)) continue;
-      const base = { trackId: track.id, clipId: clip.id, index: layers.length };
-
-      if (clip.assetId !== null) {
-        const asset = snapshot.assets[clip.assetId];
-        const available = asset?.availability === "available";
-        const sourceTimeUs = sourceTimeAt(clip, timeUs);
-        const speed = clip.sourceDurationUs / clip.timelineDurationUs;
-        const visualKind =
-          asset?.kind === "image" ? "image" : asset?.kind === "video" ? "video" : null;
-        if (track.kind !== "audio" && visualKind !== null) {
-          layers.push({
-            ...base,
-            kind: visualKind,
-            assetId: clip.assetId,
-            sourceTimeUs,
-            speed,
-            transform: clip.transform,
-            available,
-          });
-        } else if (track.kind !== "audio" && asset === undefined) {
-          // Unknown asset: keep a placeholder so the gap is visible.
-          layers.push({
-            ...base,
-            kind: "video",
-            assetId: clip.assetId,
-            sourceTimeUs,
-            speed,
-            transform: clip.transform,
-            available: false,
-          });
-        }
-        if (
-          clip.gain !== null &&
-          clip.gain > 0 &&
-          (asset === undefined || (asset.kind !== "image" && hasAudio(asset)))
-        ) {
-          audio.push({
+  /** The picture and sound of a Clip at `at`, which may lie in its Handles. */
+  const clipParts = (
+    track: TrackV1,
+    clip: ClipV1,
+    at: number,
+    index: number,
+  ): { layer: MediaLayer | TextLayer | null; voice: AudioVoice | null } => {
+    const base = { trackId: track.id, clipId: clip.id, index };
+    if (clip.assetId !== null) {
+      const asset = snapshot.assets[clip.assetId];
+      const available = asset?.availability === "available";
+      const sourceTimeUs = Math.max(0, sourceTimeThrough(clip, at));
+      const speed = clip.sourceDurationUs / clip.timelineDurationUs;
+      const visualKind =
+        asset?.kind === "image" ? "image" : asset?.kind === "video" ? "video" : null;
+      let layer: MediaLayer | null = null;
+      if (track.kind !== "audio" && visualKind !== null) {
+        layer = {
+          ...base,
+          kind: visualKind,
+          assetId: clip.assetId,
+          sourceTimeUs,
+          speed,
+          transform: clip.transform,
+          available,
+        };
+      } else if (track.kind !== "audio" && asset === undefined) {
+        // Unknown asset: keep a placeholder so the gap is visible.
+        layer = {
+          ...base,
+          kind: "video",
+          assetId: clip.assetId,
+          sourceTimeUs,
+          speed,
+          transform: clip.transform,
+          available: false,
+        };
+      }
+      const audible =
+        clip.gain !== null &&
+        clip.gain > 0 &&
+        (asset === undefined || (asset.kind !== "image" && hasAudio(asset)));
+      const voice: AudioVoice | null = audible
+        ? {
             trackId: track.id,
             clipId: clip.id,
             assetId: clip.assetId,
             sourceTimeUs,
             speed,
             timelineEndUs: clipEndUs(clip),
-            gain: clip.gain,
+            gain: clip.gain ?? 0,
             available,
-          });
-        }
-        continue;
-      }
-
-      const content = clip.generatedContent;
-      switch (content?.type) {
-        case "caption":
-        case "text":
-          layers.push({
+          }
+        : null;
+      return { layer, voice };
+    }
+    const content = clip.generatedContent;
+    switch (content?.type) {
+      case "caption":
+      case "text":
+        return {
+          layer: {
             ...base,
             kind: content.type,
             text: content.text,
             style: content.style,
             transform: clip.transform,
-          });
-          break;
-        case "emphasis":
-          layers.push({
+          },
+          voice: null,
+        };
+      case "emphasis":
+        return {
+          layer: {
             ...base,
             kind: "emphasis",
             text: content.label,
             style: null,
             transform: clip.transform,
-          });
-          break;
-        case "chapter_marker":
-        case undefined:
-          // Chapter markers are Timeline metadata and are not drawn.
-          break;
-      }
+          },
+          voice: null,
+        };
+      case "chapter_marker":
+      case undefined:
+        // Chapter markers are Timeline metadata and are not drawn.
+        return { layer: null, voice: null };
     }
-  }
+  };
+
+  tracks.forEach((track, trackIndex) => {
+    const windows = transitionWindows(track).filter(
+      (window) => timeUs >= window.startUs && timeUs < window.endUs,
+    );
+    const inTransition = new Map<string, TransitionWindow>();
+    for (const window of windows) {
+      if (window.from !== null) inTransition.set(window.from.id, window);
+      if (window.to !== null) inTransition.set(window.to.id, window);
+    }
+    const emitted = new Set<string>();
+    for (const clip of clipOrder(track.clips)) {
+      const window = inTransition.get(clip.id);
+      if (window !== undefined) {
+        if (emitted.has(window.transition.id)) continue;
+        emitted.add(window.transition.id);
+        const span = window.endUs - window.startUs;
+        const linear = span <= 0 ? 1 : Math.min(1, Math.max(0, (timeUs - window.startUs) / span));
+        const index = layers.length;
+        const from = window.from === null ? null : clipParts(track, window.from, timeUs, index);
+        const to = window.to === null ? null : clipParts(track, window.to, timeUs, index);
+        layers.push({
+          kind: "transition",
+          trackId: track.id,
+          clipId: window.transition.id,
+          index,
+          transitionId: window.transition.id,
+          xfade: transitionKind(window.transition.kind)?.xfade ?? "fade",
+          progress: ease(window.transition.easing, linear),
+          from: from?.layer ?? null,
+          to: to?.layer ?? null,
+          background: trackIndex === bottomPictureTrack ? "black" : "transparent",
+        });
+        // Sound blends linearly, as FFmpeg's acrossfade and afade do.
+        const crossfade = window.transition.audioCrossfade;
+        const cutUs = window.to?.timelineStartUs ?? 0;
+        if (from?.voice != null) {
+          const gain = crossfade
+            ? from.voice.gain * (1 - linear)
+            : timeUs < cutUs || window.to === null
+              ? from.voice.gain
+              : 0;
+          if (gain > 0) audio.push({ ...from.voice, gain, timelineEndUs: window.endUs });
+        }
+        if (to?.voice != null) {
+          const gain = crossfade
+            ? to.voice.gain * linear
+            : timeUs >= cutUs || window.from === null
+              ? to.voice.gain
+              : 0;
+          if (gain > 0) audio.push({ ...to.voice, gain });
+        }
+        continue;
+      }
+      if (!isClipActiveAt(clip, timeUs)) continue;
+      const parts = clipParts(track, clip, timeUs, layers.length);
+      if (parts.layer !== null) layers.push(parts.layer);
+      if (parts.voice !== null) audio.push(parts.voice);
+    }
+  });
 
   return {
     variantId,

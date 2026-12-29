@@ -1,4 +1,9 @@
-import type { AudioVoice, MediaLayer, PreviewComposition } from "./composition.js";
+import {
+  mediaLayersOf,
+  type AudioVoice,
+  type MediaLayer,
+  type PreviewComposition,
+} from "./composition.js";
 import type { DrawableFrame } from "./compositor.js";
 import type { FrameDecoder } from "./decode-scheduler.js";
 import { syncAction } from "./playback-clock.js";
@@ -202,7 +207,7 @@ export class MediaElementRuntime implements FrameDecoder<DrawableFrame> {
       { assetId: string; sourceTimeUs: number; speed: number; voice: AudioVoice | null }
     >();
     if (playing) {
-      for (const layer of composition.layers) {
+      for (const layer of mediaLayersOf(composition)) {
         if (layer.kind === "video" && layer.available) {
           wanted.set(layer.clipId, {
             assetId: layer.assetId,
