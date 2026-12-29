@@ -60,7 +60,7 @@ format, lint, typecheck, and tests passing.
   the Render Graph.
   - _Requirements: 3.1, 3.2, 3.3, 4.1_
 
-- [ ] 3.3 Parity tests for every Transition Kind at 0%, 50%, and 100%.
+- [x] 3.3 Parity tests for every Transition Kind at 0%, 50%, and 100%.
   - _Requirements: 4.2_
 
 ### 4. Text Overlays in Preview and Export

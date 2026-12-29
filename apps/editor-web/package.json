@@ -41,6 +41,8 @@
     "vite": "^8.4.6",
     "@opencut/ai-orchestrator": "0.0.0",
     "@opencut/media-worker": "0.0.0",
-    "@opencut/render-worker": "0.0.0"
+    "@opencut/render-graph": "0.0.0",
+    "@opencut/render-worker": "0.0.0",
+    "@opencut/transitions": "0.0.0"
   }
 }
