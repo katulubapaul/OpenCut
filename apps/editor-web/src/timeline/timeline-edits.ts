@@ -6,7 +6,7 @@ import type {
   TimelineVariantV1,
   TrackV1,
 } from "@opencut/contracts";
-import { validateEditCommand } from "@opencut/timeline-core";
+import { BASE_TEXT_STYLE, validateEditCommand } from "@opencut/timeline-core";
 
 import type { ClipRef } from "../store/editor-store.js";
 import { orderedTracks } from "./timeline-geometry.js";
@@ -287,4 +287,73 @@ export function splitTargets(
   return orderedTracks(variant).flatMap((track) =>
     track.clips.filter(under).map((clip) => ({ trackId: track.id, clipId: clip.id })),
   );
+}
+
+/** Length of a new Text Overlay (Requirement 5.1). */
+export const NEW_TEXT_DURATION_US = 3_000_000;
+
+/**
+ * Adds a Text Overlay at `atUs` for 3 seconds, on the lowest graphics Track above the
+ * video that has room, or on a new graphics Track at the top. Returns the commands in
+ * order (a new Track first, when one is needed).
+ */
+export function buildAddText(
+  snapshot: ProjectSnapshotV1,
+  atUs: number,
+  ids: { readonly clipId: string; readonly trackId: string },
+): { ok: true; commands: EditCommandV1[]; trackId: string } | { ok: false; reason: string } {
+  const variant = activeVariantOf(snapshot);
+  if (variant === undefined) return { ok: false, reason: "The project has no active timeline." };
+  const tracks = orderedTracks(variant);
+  const lastVideo = tracks.reduce(
+    (found, track, index) => (track.kind === "video" ? index : found),
+    -1,
+  );
+  const clip: ClipV1 = {
+    id: ids.clipId,
+    assetId: null,
+    timelineStartUs: Math.max(0, Math.round(atUs)),
+    timelineDurationUs: NEW_TEXT_DURATION_US,
+    sourceStartUs: 0,
+    sourceDurationUs: NEW_TEXT_DURATION_US,
+    transform: null,
+    gain: null,
+    generatedContent: {
+      type: "text",
+      text: "Your text",
+      style: {
+        fontFamily: "sans-serif",
+        fontSizePx: 48,
+        color: "#ffffff",
+        backgroundColor: null,
+        align: "center",
+      },
+      textStyle: BASE_TEXT_STYLE,
+    },
+  };
+  for (const track of tracks.slice(lastVideo + 1)) {
+    if (track.kind !== "graphic") continue;
+    const command: EditCommandV1 = {
+      type: "add_clip",
+      variantId: variant.id,
+      trackId: track.id,
+      clip,
+    };
+    if (validateEditCommand(snapshot, command).valid) {
+      return { ok: true, commands: [command], trackId: track.id };
+    }
+  }
+  const order = tracks.reduce((highest, track) => Math.max(highest, track.order), -1) + 1;
+  return {
+    ok: true,
+    trackId: ids.trackId,
+    commands: [
+      {
+        type: "add_track",
+        variantId: variant.id,
+        track: { id: ids.trackId, kind: "graphic", order, rippleEnabled: false },
+      },
+      { type: "add_clip", variantId: variant.id, trackId: ids.trackId, clip },
+    ],
+  };
 }

@@ -189,6 +189,16 @@ export function createPreviewInvalidations(
       return [
         fullInvalidation(command.variantId, fullEndUs, ["composition", "audio"], command.type),
       ];
+    case "style_text_overlays":
+      return command.targets.flatMap((target) => {
+        const clip = findClip(
+          findTrack(snapshot, command.variantId, target.trackId),
+          target.clipId,
+        );
+        return clip === undefined
+          ? []
+          : [fromClip(command.variantId, clip, ["composition"], command.type)];
+      });
     case "set_clip_transform":
     case "update_text":
     case "set_clip_animation":

@@ -245,6 +245,23 @@ export const EditCommandV1Schema = z.discriminatedUnion("type", [
     .strict(),
   z
     .object({
+      /**
+       * Gives Text Overlays one Text Style, and the animation too when it is given, in one
+       * edit: copying a style to other overlays, or applying a saved Title Preset. Their
+       * text, timing, and position are kept.
+       */
+      type: z.literal("style_text_overlays"),
+      ...commandTargetSchema,
+      targets: z
+        .array(z.object({ trackId: IdSchema, clipId: IdSchema }).strict())
+        .min(1)
+        .max(500),
+      textStyle: TextStyleV1Schema,
+      animation: ClipAnimationV1Schema.nullable().optional(),
+    })
+    .strict(),
+  z
+    .object({
       type: z.literal("create_variant"),
       sourceVariantId: IdSchema,
       variantId: IdSchema,

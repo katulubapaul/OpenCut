@@ -2,6 +2,7 @@ import type { ProjectSnapshotV1 } from "@opencut/contracts";
 
 import type { ClipRef, EditorStore } from "../store/editor-store.js";
 import {
+  buildAddText,
   buildDuplicate,
   buildMove,
   buildSplit,
@@ -24,6 +25,7 @@ export interface TimelineCommandContext {
 }
 
 export const TIMELINE_COMMAND_IDS = {
+  addText: "timeline.addText",
   split: "timeline.splitAtPlayhead",
   duplicate: "timeline.duplicateSelection",
   trimStart: "timeline.trimStartToPlayhead",
@@ -105,6 +107,30 @@ function stepPlayhead(store: EditorStore, deltaUs: number): void {
 const anyOk = (results: readonly EditBuildResult[]) => results.some((result) => result.ok);
 
 export const TIMELINE_COMMANDS: readonly CommandDefinition<TimelineCommandContext>[] = [
+  {
+    id: TIMELINE_COMMAND_IDS.addText,
+    label: "Add text at playhead",
+    group: "timeline",
+    shortcuts: ["T"],
+    isEnabled: ({ store }) => openSnapshot(store) !== null,
+    run: async ({ store }) => {
+      const snapshot = openSnapshot(store);
+      if (snapshot === null) return;
+      const result = buildAddText(snapshot, store.getState().playheadUs, {
+        clipId: store.newId(),
+        trackId: store.newId(),
+      });
+      if (!result.ok) return;
+      for (const command of result.commands) {
+        if (!(await store.dispatchCommand(command))) return;
+      }
+      const added = result.commands.at(-1);
+      if (added?.type === "add_clip") {
+        // Select it, so the Text tab edits it straight away.
+        store.setSelection([{ trackId: result.trackId, clipId: added.clip.id }]);
+      }
+    },
+  },
   {
     id: TIMELINE_COMMAND_IDS.split,
     label: "Split at playhead",

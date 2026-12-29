@@ -391,4 +391,67 @@ describe("overlay commands", () => {
     ).toEqual(["Unknown title preset nope"]);
     expect(TITLE_PRESETS.length).toBeGreaterThanOrEqual(7);
   });
+
+  it("styles several Text Overlays in one edit, keeping their text, and sets animation when given", () => {
+    const snapshot = project();
+    const g1 = track(snapshot, "g1");
+    const title = g1.clips[0]!;
+    g1.clips.push({
+      ...title,
+      id: "subtitle",
+      timelineStartUs: 3_000_000,
+      timelineDurationUs: 1_000_000,
+      generatedContent: { ...(title.generatedContent as object), text: "Halves" } as never,
+    });
+    const style = { ...TITLE_PRESETS[0]!.style } as Record<string, unknown>;
+    const textStyle = { ...BASE_TEXT_STYLE, ...style };
+    const command: EditCommandV1 = {
+      type: "style_text_overlays",
+      variantId: VARIANT,
+      targets: [
+        { trackId: "g1", clipId: "title" },
+        { trackId: "g1", clipId: "subtitle" },
+      ],
+      textStyle,
+    };
+    const styled = run(snapshot, command);
+    for (const [id, text] of [
+      ["title", "Fractions"],
+      ["subtitle", "Halves"],
+    ] as const) {
+      const clip = track(styled, "g1").clips.find((item) => item.id === id);
+      expect(clip?.generatedContent).toMatchObject({ type: "text", text, textStyle });
+      // Without an animation in the command, the animation is left as it was.
+      expect(clip?.animation).toBeUndefined();
+    }
+    const animation = TITLE_PRESETS[0]!.animation;
+    const animated = run(snapshot, {
+      ...command,
+      targets: [{ trackId: "g1", clipId: "subtitle" }],
+      animation,
+    } as EditCommandV1);
+    expect(track(animated, "g1").clips.find((item) => item.id === "subtitle")?.animation).toEqual(
+      animation,
+    );
+
+    expect(
+      errors(snapshot, {
+        ...command,
+        targets: [
+          { trackId: "g1", clipId: "title" },
+          { trackId: "g1", clipId: "title" },
+          { trackId: "v1", clipId: "a" },
+        ],
+      } as EditCommandV1),
+    ).toEqual(["Clip title is listed twice", "Clip a is not an overlay on a graphic track"]);
+    expect(
+      errors(snapshot, {
+        ...command,
+        animation: {
+          ...animation,
+          keyframes: [{ atUs: 2_000_000, property: "x", value: 0, easing: "linear" }],
+        },
+      } as EditCommandV1),
+    ).toEqual(["Keyframes must be within the Clip"]);
+  });
 });

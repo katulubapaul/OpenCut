@@ -87,7 +87,7 @@ format, lint, typecheck, and tests passing.
   Easing, and crossfade controls.
   - _Requirements: 1.2, 1.3, 1.4, 2.1, 2.3, 2.6, 2.9, 3.2, 10.4_
 
-- [ ] 5.2 Text tab: add text, the text field, style controls, Title Presets, saving custom
+- [x] 5.2 Text tab: add text, the text field, style controls, Title Presets, saving custom
   presets, and copying a style.
   - _Requirements: 5.1, 5.2, 5.3, 5.5, 8.1, 8.2, 8.4_
 
