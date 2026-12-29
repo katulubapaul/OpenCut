@@ -42,6 +42,8 @@ import { validateRenderGraph } from "./validate.js";
  * - Video and audio Clips with a positive gain are heard when the asset has sound.
  * - Captions, titles, and emphasis use Preview's default styles; chapter markers are
  *   Timeline metadata and are not drawn.
+ * - Text Overlays and pictures with an animation or opacity are drawn by the Render Worker
+ *   with the Preview's own compositor (drawn nodes), so they match the Preview.
  * - Transitions blend full-canvas pictures of both Clips with FFmpeg's xfade over the
  *   same window and with the same eased progress as the Preview, and sound crossfades
  *   linearly (Requirements 3, 4.1).
@@ -81,6 +83,8 @@ interface Picture {
   readonly height: number;
   readonly placement: NonNullable<ReturnType<typeof placeLayer>>;
   readonly image: boolean;
+  /** Drawn by the Render Worker over the whole canvas (a DrawnNode). */
+  readonly drawn: boolean;
 }
 
 export function compileRenderGraph(
@@ -139,8 +143,32 @@ export function compileRenderGraph(
   const tracks = compositionTrackOrder(variant.tracks);
   const bottomTrack = bottomPictureTrackIndex(tracks);
 
+  /**
+   * Overlays the Render Worker draws itself, as the Preview draws them: Text Overlays (text
+   * with a Text Style) and pictures with an animation or an opacity.
+   */
+  const drawnKind = (track: TrackV1, clip: ClipV1): "text" | "image" | null => {
+    if (track.kind === "audio") return null;
+    if (clip.assetId === null) {
+      const content = clip.generatedContent;
+      return content?.type === "text" && content.textStyle !== undefined ? "text" : null;
+    }
+    const asset = snapshot.assets[clip.assetId];
+    const animated = (clip.animation ?? null) !== null || clip.opacity !== undefined;
+    return asset?.availability === "available" && asset.kind === "image" && animated
+      ? "image"
+      : null;
+  };
+  const fullCanvas = placeLayer(canvas.width, canvas.height, canvas, null);
+  const drawnPicture: Picture | null =
+    fullCanvas === null ? null : { ...canvas, placement: fullCanvas, image: false, drawn: true };
+
+  /** Where each drawn overlay's file starts on the Timeline, by Clip id. */
+  const drawnStartUs = new Map<string, number>();
+
   /** A Clip's picture, when it can be drawn: what a Transition side needs. */
   const pictureOf = (track: TrackV1, clip: ClipV1): Picture | null => {
+    if (drawnKind(track, clip) !== null) return drawnPicture;
     if (clip.assetId === null || track.kind === "audio") return null;
     const asset = snapshot.assets[clip.assetId];
     if (asset?.availability !== "available") return null;
@@ -153,7 +181,13 @@ export function compileRenderGraph(
     if (asset.kind !== "image" && (speed < MIN_SPEED || speed > MAX_SPEED)) return null;
     const placement = placeLayer(stream.width, stream.height, canvas, clip.transform);
     if (placement === null) return null;
-    return { width: stream.width, height: stream.height, placement, image: asset.kind === "image" };
+    return {
+      width: stream.width,
+      height: stream.height,
+      placement,
+      image: asset.kind === "image",
+      drawn: false,
+    };
   };
 
   /** A place node for `trimId` that draws `clip` as `picture` places it. */
@@ -176,6 +210,10 @@ export function compileRenderGraph(
       centerX: round2(placement.centerX),
       centerY: round2(placement.centerY),
       rotationDeg: clip.transform?.rotationDeg ?? 0,
+      // A video overlay's opacity (pictures and text draw their own).
+      ...(!picture.image && !picture.drawn && clip.opacity !== undefined && clip.opacity < 1
+        ? { opacity: clip.opacity }
+        : {}),
     };
   };
 
@@ -188,6 +226,19 @@ export function compileRenderGraph(
     startUs: number,
     endUs: number,
   ): TrimNode => {
+    const fileStartUs = drawnStartUs.get(clip.id);
+    if (fileStartUs !== undefined) {
+      // A drawn overlay's file runs in Timeline time from `fileStartUs`.
+      return {
+        id,
+        type: "trim",
+        input: sourceId,
+        sourceStartUs: Math.max(0, Math.round(startUs - fileStartUs)),
+        sourceDurationUs: endUs - startUs,
+        timelineStartUs: startUs,
+        timelineDurationUs: endUs - startUs,
+      };
+    }
     const sourceStartUs = image ? 0 : Math.max(0, sourceTimeThrough(clip, startUs));
     const sourceEndUs = image ? endUs - startUs : sourceTimeThrough(clip, endUs);
     return {
@@ -204,8 +255,8 @@ export function compileRenderGraph(
   tracks.forEach((track, trackIndex) => {
     const windows = transitionWindows(track);
     const clipsById = new Map(track.clips.map((clip) => [clip.id, clip]));
-    // A Transition is drawn when each of its sides is a picture; Transitions of text are
-    // drawn with the text renderer (task 4.2), so for now their text shows unchanged.
+    // A Transition is drawn when each of its sides is a picture or a drawn overlay. Plain
+    // text and captions are drawn by the caption renderer, so their Transitions are not.
     const drawn = windows.filter((window) =>
       [window.from, window.to].every((side) => side === null || pictureOf(track, side) !== null),
     );
@@ -216,11 +267,68 @@ export function compileRenderGraph(
       if (window.from !== null) drawnOutOf.set(window.from.id, window);
     }
 
+    /** The drawn overlay of `clip`, covering the Clip and its Transitions, frame-aligned. */
+    const pushDrawn = (clip: ClipV1, kind: "text" | "image", imageUri: string | null) => {
+      const startUs = Math.min(clip.timelineStartUs, drawnInto.get(clip.id)?.startUs ?? Infinity);
+      const endUs = Math.max(
+        clip.timelineStartUs + clip.timelineDurationUs,
+        drawnOutOf.get(clip.id)?.endUs ?? -Infinity,
+      );
+      const firstFrame = Math.floor((startUs * preset.fps) / 1_000_000);
+      const frameCount = Math.max(1, Math.ceil((endUs * preset.fps) / 1_000_000) - firstFrame);
+      drawnStartUs.set(clip.id, (firstFrame * 1_000_000) / preset.fps);
+      nodes.push({
+        id: `source:${clip.id}`,
+        type: "drawn",
+        clipId: clip.id,
+        kind,
+        clip,
+        imageUri,
+        firstFrame,
+        frameCount,
+      });
+    };
+
+    /** Draws `clip` as `picture` from `trimId` while it is not in a Transition. */
+    const pushSolo = (clip: ClipV1, trimId: string, picture: Picture) => {
+      const soloStartUs = drawnInto.get(clip.id)?.endUs ?? clip.timelineStartUs;
+      const soloEndUs =
+        drawnOutOf.get(clip.id)?.startUs ?? clip.timelineStartUs + clip.timelineDurationUs;
+      if (soloEndUs <= soloStartUs) return;
+      flushText();
+      const place = placeNode(`place:${clip.id}`, trimId, clip, picture);
+      nodes.push(place);
+      const overlayId = `overlay:${clip.id}`;
+      nodes.push({
+        id: overlayId,
+        type: "overlay",
+        base: video,
+        layer: place.id,
+        startUs: soloStartUs,
+        endUs: soloEndUs,
+      });
+      video = overlayId;
+    };
+
     for (const clip of clipOrder(track.clips)) {
       const startUs = clip.timelineStartUs;
       const endUs = clip.timelineStartUs + clip.timelineDurationUs;
       if (clip.assetId === null) {
         const content = clip.generatedContent;
+        if (drawnKind(track, clip) === "text" && drawnPicture !== null) {
+          pushDrawn(clip, "text", null);
+          const trim = spanTrim(
+            `trim:${clip.id}`,
+            `source:${clip.id}`,
+            clip,
+            false,
+            startUs,
+            endUs,
+          );
+          nodes.push(trim);
+          pushSolo(clip, trim.id, drawnPicture);
+          continue;
+        }
         if (content?.type === "caption" || content?.type === "text") {
           pendingText.push({
             clipId: clip.id,
@@ -283,6 +391,14 @@ export function compileRenderGraph(
         });
         continue;
       }
+      if (visual && asset.kind === "video" && (clip.animation ?? null) !== null) {
+        issues.push({
+          code: CODES.overlayUnsupported,
+          clipId: clip.id,
+          message: `The video clip at ${seconds(startUs)} has an animation, which exports cannot draw yet. Remove its animation, or animate a picture instead.`,
+        });
+        continue;
+      }
       const speed = clip.timelineDurationUs / clip.sourceDurationUs;
       if (asset.kind !== "image" && (speed < MIN_SPEED || speed > MAX_SPEED)) {
         issues.push({
@@ -295,6 +411,12 @@ export function compileRenderGraph(
 
       const sourceId = `source:${clip.id}`;
       const trimId = `trim:${clip.id}`;
+      if (drawnKind(track, clip) === "image" && drawnPicture !== null) {
+        pushDrawn(clip, "image", asset.sourceUri);
+        nodes.push(spanTrim(trimId, sourceId, clip, false, startUs, endUs));
+        pushSolo(clip, trimId, drawnPicture);
+        continue;
+      }
       nodes.push({
         id: sourceId,
         type: "source",
@@ -318,23 +440,7 @@ export function compileRenderGraph(
 
       const picture = visual ? pictureOf(track, clip) : null;
       // Outside its Transitions, the Clip is drawn on its own.
-      const soloStartUs = drawnInto.get(clip.id)?.endUs ?? startUs;
-      const soloEndUs = drawnOutOf.get(clip.id)?.startUs ?? endUs;
-      if (picture !== null && soloEndUs > soloStartUs) {
-        flushText();
-        const place = placeNode(`place:${clip.id}`, trimId, clip, picture);
-        nodes.push(place);
-        const overlayId = `overlay:${clip.id}`;
-        nodes.push({
-          id: overlayId,
-          type: "overlay",
-          base: video,
-          layer: place.id,
-          startUs: soloStartUs,
-          endUs: soloEndUs,
-        });
-        video = overlayId;
-      }
+      if (picture !== null) pushSolo(clip, trimId, picture);
 
       if (audible && clip.gain !== null) {
         // Sound crossfades linearly over a Transition, reaching into the Handles at a Cut,

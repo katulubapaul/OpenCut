@@ -224,6 +224,8 @@ export interface DrawOptions {
   readonly unavailableLabel?: (layer: MediaLayer) => string;
   /** Transition blending; without it, Transitions are drawn as dissolves. */
   readonly transitions?: TransitionDrawing;
+  /** What is under the layers: black (the default), or transparent (export overlays). */
+  readonly background?: "black" | "transparent";
 }
 
 export interface DrawResult {
@@ -485,8 +487,12 @@ export function drawComposition(
 ): DrawResult {
   const { canvas } = composition;
   context.setTransform(options.scale, 0, 0, options.scale, 0, 0);
-  context.fillStyle = "#000000";
-  context.fillRect(0, 0, canvas.width, canvas.height);
+  if (options.background === "transparent") {
+    context.clearRect?.(0, 0, canvas.width, canvas.height);
+  } else {
+    context.fillStyle = "#000000";
+    context.fillRect(0, 0, canvas.width, canvas.height);
+  }
   let missingFrames = 0;
   let placeholders = 0;
   let simplifiedTransitions = 0;

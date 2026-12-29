@@ -1,4 +1,4 @@
-import { EasingSchema } from "@opencut/contracts";
+import { ClipV1Schema, EasingSchema } from "@opencut/contracts";
 import { z } from "zod";
 
 import type { RenderGraph } from "./graph.js";
@@ -83,6 +83,18 @@ const Node = z.discriminatedUnion("type", [
   z
     .object({
       id: Id,
+      type: z.literal("drawn"),
+      clipId: Id,
+      kind: z.enum(["text", "image"]),
+      clip: ClipV1Schema,
+      imageUri: z.string().min(1).max(32_767).startsWith("file:").nullable(),
+      firstFrame: z.number().int().nonnegative().safe(),
+      frameCount: z.number().int().positive().max(10_000_000),
+    })
+    .strict(),
+  z
+    .object({
+      id: Id,
       type: z.literal("trim"),
       input: Id,
       sourceStartUs: Us,
@@ -109,6 +121,7 @@ const Node = z.discriminatedUnion("type", [
       centerX: Finite,
       centerY: Finite,
       rotationDeg: Finite,
+      opacity: z.number().min(0).max(1).optional(),
     })
     .strict(),
   z

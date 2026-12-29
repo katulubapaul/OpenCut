@@ -62,6 +62,44 @@ describe.skipIf(!binariesAvailable)("real FFmpeg and FFprobe binaries", () => {
     ).rejects.toMatchObject({ code: MEDIA_PROCESS_ERROR_CODES.unsupportedInput });
   });
 
+  it("encodes raw RGBA frames piped on standard input, losslessly", async () => {
+    const output = join(ws.temporaryRoot, "frames.mkv");
+    const media = createMediaProcessAdapters();
+    const frame = (value: number) => new Uint8Array(4 * 4 * 4).fill(value);
+    let written = 0;
+    async function* frames() {
+      for (const value of [10, 120, 250]) {
+        written += 1;
+        yield frame(value);
+      }
+    }
+    await media.ffmpeg({
+      policy: ws.policy,
+      rawVideoInput: { width: 4, height: 4, fps: 30, frames: frames() },
+      inputs: [],
+      outputs: [{ path: output, options: ["-c:v", "ffv1", "-pix_fmt", "bgra"] }],
+    });
+    expect(written).toBe(3);
+    const probe = await media.probe({ policy: ws.policy, inputPath: output });
+    expect(probe.streams[0]).toMatchObject({ kind: "video", codec: "ffv1", width: 4, height: 4 });
+  });
+
+  it("fails with the frame source's error and stops FFmpeg", async () => {
+    const media = createMediaProcessAdapters();
+    async function* frames() {
+      yield new Uint8Array(4 * 4 * 4);
+      throw new Error("drawing failed");
+    }
+    await expect(
+      media.ffmpeg({
+        policy: ws.policy,
+        rawVideoInput: { width: 4, height: 4, fps: 30, frames: frames() },
+        inputs: [],
+        outputs: [{ path: join(ws.temporaryRoot, "broken.mkv"), options: ["-c:v", "ffv1"] }],
+      }),
+    ).rejects.toThrow("drawing failed");
+  });
+
   it("transcodes the fixture into the temporary root and probes the output", async () => {
     const fixture = MEDIA_FIXTURES.spokenAudio;
     const input = join(ws.mediaRoot, fixture.name);

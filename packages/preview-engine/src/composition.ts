@@ -174,7 +174,14 @@ function hasAudio(asset: SourceAssetV1): boolean {
  * animation and no opacity (and so is drawn by its transform alone). Text Overlays always
  * have one (`always`). The Preview and export both use this (Requirement 9.4).
  */
-export function clipMotionAt(clip: ClipV1, timeUs: number, always = false): MotionState | null {
+export function clipMotionAt(
+  clip: Pick<
+    ClipV1,
+    "timelineStartUs" | "timelineDurationUs" | "transform" | "opacity" | "animation"
+  >,
+  timeUs: number,
+  always = false,
+): MotionState | null {
   const animation = clip.animation ?? null;
   if (!always && animation === null && clip.opacity === undefined) return null;
   const transform = clip.transform;

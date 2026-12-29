@@ -69,7 +69,7 @@ format, lint, typecheck, and tests passing.
   `text-render` and `motion`.
   - _Requirements: 5.1, 6.5, 7.1, 7.2, 7.5, 7.8_
 
-- [ ] 4.2 Draw overlay frames in the Render Worker with `@napi-rs/canvas`, pipe them to
+- [x] 4.2 Draw overlay frames in the Render Worker with `@napi-rs/canvas`, pipe them to
   FFmpeg, and composite them; hold frames that do not change. Include Transitions of Text
   Overlays, which the Render Graph does not draw yet.
   - _Requirements: 9.2, 9.4_

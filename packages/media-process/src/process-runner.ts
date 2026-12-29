@@ -59,6 +59,13 @@ export interface RunMediaProcessOptions {
    * whole run. Exceptions thrown by the callback are ignored.
    */
   readonly onStdout?: ((chunk: Buffer) => void) | undefined;
+  /**
+   * Data written to standard input, following its backpressure, after which standard
+   * input is closed. A process that reads data on stdin cannot be stopped with `q`, so it
+   * is stopped with `terminate` whatever `gracefulStop` says. If the source throws, the
+   * process is killed and the run fails with the source's error.
+   */
+  readonly stdinSource?: AsyncIterable<Uint8Array> | undefined;
 }
 
 export interface MediaProcessResult {
@@ -164,7 +171,13 @@ export function runMediaProcess(options: RunMediaProcessOptions): Promise<MediaP
         windowsVerbatimArguments: false,
         detached: false,
         env: { ...options.environment },
-        stdio: [options.gracefulStop === "stdin-quit" ? "pipe" : "ignore", "pipe", "pipe"],
+        stdio: [
+          options.gracefulStop === "stdin-quit" || options.stdinSource !== undefined
+            ? "pipe"
+            : "ignore",
+          "pipe",
+          "pipe",
+        ],
       });
     } catch (error) {
       rejectPromise(spawnErrorToMediaError(tool, error));
@@ -178,6 +191,7 @@ export function runMediaProcess(options: RunMediaProcessOptions): Promise<MediaP
     let stdoutBytes = 0;
     let stderrBuffer = Buffer.alloc(0);
     let stderrTruncated = false;
+    let sourceError: unknown = null;
 
     const diagnostics = (
       exitCode: number | null,
@@ -217,7 +231,12 @@ export function runMediaProcess(options: RunMediaProcessOptions): Promise<MediaP
       }
       stopReason = reason;
       const stdin = child.stdin;
-      if (options.gracefulStop === "stdin-quit" && stdin !== null && stdin.writable) {
+      if (
+        options.gracefulStop === "stdin-quit" &&
+        options.stdinSource === undefined &&
+        stdin !== null &&
+        stdin.writable
+      ) {
         stdin.write("q");
         stdin.end();
       } else {
@@ -237,6 +256,33 @@ export function runMediaProcess(options: RunMediaProcessOptions): Promise<MediaP
 
     // A process that exits before reading stdin causes EPIPE; the close handler reports it.
     child.stdin?.on("error", () => undefined);
+
+    const source = options.stdinSource;
+    const input = child.stdin;
+    if (source !== undefined && input !== null) {
+      void (async () => {
+        try {
+          for await (const chunk of source) {
+            if (settled || stopReason !== null || input.destroyed) return;
+            if (!input.write(chunk)) {
+              await new Promise<void>((resolveDrain) => {
+                const done = () => {
+                  input.off("drain", done);
+                  input.off("close", done);
+                  resolveDrain();
+                };
+                input.on("drain", done);
+                input.on("close", done);
+              });
+            }
+          }
+          if (!input.destroyed) input.end();
+        } catch (error) {
+          sourceError = error;
+          child.kill("SIGKILL");
+        }
+      })();
+    }
 
     child.stdout?.on("data", (chunk: Buffer) => {
       if (stopReason !== null) {
@@ -273,6 +319,10 @@ export function runMediaProcess(options: RunMediaProcessOptions): Promise<MediaP
     child.once("close", (code: number | null, exitSignal: NodeJS.Signals | null) => {
       settle(() => {
         const details = diagnostics(code, exitSignal);
+        if (sourceError !== null) {
+          rejectPromise(sourceError);
+          return;
+        }
         if (stopReason !== null) {
           rejectPromise(
             new MediaProcessError(STOP_CODES[stopReason], STOP_MESSAGES[stopReason], details),

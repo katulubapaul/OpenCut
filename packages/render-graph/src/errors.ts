@@ -16,6 +16,7 @@ export const RENDER_GRAPH_ISSUE_CODES = {
   encoder: "RENDER_ENCODER_UNSUPPORTED",
   outputPath: "RENDER_OUTPUT_PATH_INVALID",
   transition: "RENDER_TRANSITION_INVALID",
+  overlayUnsupported: "RENDER_OVERLAY_UNSUPPORTED",
 } as const;
 
 export type RenderGraphIssueCode =

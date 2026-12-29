@@ -3,14 +3,7 @@ import { fileURLToPath } from "node:url";
 import { assScript } from "./ass.js";
 import { transitionProgress } from "@opencut/preview-engine";
 
-import type {
-  PlaceNode,
-  RenderGraph,
-  RenderNode,
-  SourceNode,
-  TransitionNode,
-  TrimNode,
-} from "./graph.js";
+import type { PlaceNode, RenderGraph, RenderNode, TransitionNode, TrimNode } from "./graph.js";
 
 /*
  * Turns a validated render graph into one FFmpeg command: an input per Clip (seeked to
@@ -42,6 +35,11 @@ export interface FfmpegPlanOptions {
   readonly scriptPath: (index: number) => string;
   /** Extra font directory for libass. */
   readonly fontsDir?: string;
+  /**
+   * The file the Render Worker drew for a drawn node: a lossless video of the canvas, or a
+   * single picture (`still`) when no frame changes. Required when the graph has drawn nodes.
+   */
+  readonly drawnInput?: (nodeId: string) => { readonly path: string; readonly still: boolean };
 }
 
 /** Escapes a value for an option inside an FFmpeg filter graph (both escaping levels). */
@@ -62,12 +60,31 @@ export function buildFfmpegPlan(graph: RenderGraph, options: FfmpegPlanOptions):
   const scripts: { path: string; content: string }[] = [];
   const label = (id: string) => `[${id.replace(/[^A-Za-z0-9_]/g, "_")}]`;
 
-  const trimOf = (id: string): { trim: TrimNode; source: SourceNode } => {
+  /** A source as the plan reads it: a file, and whether it is one picture. */
+  interface PlanSource {
+    readonly path: string;
+    readonly image: boolean;
+    readonly drawn: boolean;
+  }
+  const trimOf = (id: string): { trim: TrimNode; source: PlanSource } => {
     const trim = byId.get(id);
     const source = trim?.type === "trim" ? byId.get(trim.input) : undefined;
-    if (trim?.type !== "trim" || source?.type !== "source")
-      throw new Error(`Render node ${id} is not a trimmed source.`);
-    return { trim, source };
+    if (trim?.type === "trim" && source?.type === "source") {
+      return {
+        trim,
+        source: {
+          path: fileURLToPath(source.uri),
+          image: source.mediaKind === "image",
+          drawn: false,
+        },
+      };
+    }
+    if (trim?.type === "trim" && source?.type === "drawn") {
+      const drawn = options.drawnInput?.(source.id);
+      if (drawn === undefined) throw new Error(`The overlay ${source.id} was not drawn.`);
+      return { trim, source: { path: drawn.path, image: drawn.still, drawn: true } };
+    }
+    throw new Error(`Render node ${id} is not a trimmed source.`);
   };
   const inputFor = (trimId: string): number => {
     const existing = inputIndex.get(trimId);
@@ -75,11 +92,10 @@ export function buildFfmpegPlan(graph: RenderGraph, options: FfmpegPlanOptions):
     const { trim, source } = trimOf(trimId);
     const index = inputs.length;
     inputs.push({
-      path: fileURLToPath(source.uri),
-      options:
-        source.mediaKind === "image"
-          ? ["-loop", "1", "-framerate", fps, "-t", secondsOf(trim.timelineDurationUs)]
-          : ["-ss", secondsOf(trim.sourceStartUs), "-t", secondsOf(trim.sourceDurationUs)],
+      path: source.path,
+      options: source.image
+        ? ["-loop", "1", "-framerate", fps, "-t", secondsOf(trim.timelineDurationUs)]
+        : ["-ss", secondsOf(trim.sourceStartUs), "-t", secondsOf(trim.sourceDurationUs)],
     });
     inputIndex.set(trimId, index);
     return index;
@@ -92,18 +108,24 @@ export function buildFfmpegPlan(graph: RenderGraph, options: FfmpegPlanOptions):
   const placeChain = (node: PlaceNode, originUs: number): string => {
     const { trim, source } = trimOf(node.input);
     const index = inputFor(node.input);
-    const rate = source.mediaKind === "image" ? 1 : trim.timelineDurationUs / trim.sourceDurationUs;
+    const rate = source.image ? 1 : trim.timelineDurationUs / trim.sourceDurationUs;
     const offsetUs = trim.timelineStartUs - originUs;
     const radians = (node.rotationDeg * Math.PI) / 180;
     // After input seeking, decoders can return pre-roll with negative timestamps; drop it
     // so the Clip starts exactly at its source start.
-    const chain = [
-      ...(source.mediaKind === "image" ? [] : ["trim=start=0"]),
+    const timing = [
+      ...(source.image ? [] : ["trim=start=0"]),
       `setpts=(PTS-STARTPTS)*${rate.toFixed(6)}${offsetUs < 0 ? "-" : "+"}${secondsOf(Math.abs(offsetUs))}/TB`,
       `fps=${fps}`,
+    ];
+    // Drawn overlays are already the whole canvas, in place.
+    if (source.drawn) return `[${String(index)}:v]${[...timing, "format=rgba"].join(",")}`;
+    const chain = [
+      ...timing,
       `crop=${String(node.crop.width)}:${String(node.crop.height)}:${String(node.crop.x)}:${String(node.crop.y)}`,
       `scale=${String(node.width)}:${String(node.height)}:flags=bicubic`,
       "format=rgba",
+      ...(node.opacity === undefined ? [] : [`colorchannelmixer=aa=${node.opacity.toFixed(6)}`]),
       ...(node.rotationDeg === 0
         ? []
         : [
@@ -212,6 +234,7 @@ export function buildFfmpegPlan(graph: RenderGraph, options: FfmpegPlanOptions):
   for (const node of graph.nodes) {
     switch (node.type) {
       case "source":
+      case "drawn":
       case "trim":
         break;
       case "canvas":

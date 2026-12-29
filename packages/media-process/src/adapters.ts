@@ -94,6 +94,19 @@ export interface FfmpegRequest extends CallOptions {
    * (callers cannot pass `-progress`) and streams standard output to the parser.
    */
   readonly onProgress?: ((progress: FfmpegProgress) => void) | undefined;
+  /**
+   * Raw RGBA video written to FFmpeg's standard input, as the first input (`0:v`), before
+   * the file inputs. Frames are `width * height * 4` bytes each, at `fps`. The process is
+   * then stopped by termination rather than `q`, as stdin carries the frames.
+   */
+  readonly rawVideoInput?: RawVideoInput | undefined;
+}
+
+export interface RawVideoInput {
+  readonly width: number;
+  readonly height: number;
+  readonly fps: number;
+  readonly frames: AsyncIterable<Uint8Array>;
 }
 
 export interface FfmpegResult {
@@ -204,6 +217,7 @@ export function createMediaProcessAdapters(config: MediaProcessConfig = {}): Med
     gracefulStop: GracefulStopMethod,
     signal: AbortSignal | undefined,
     onStdout?: (chunk: Buffer) => void,
+    stdinSource?: AsyncIterable<Uint8Array>,
   ): Promise<MediaProcessResult> => {
     const executablePath = await resolveExecutable(tool);
     return runMediaProcess({
@@ -217,6 +231,7 @@ export function createMediaProcessAdapters(config: MediaProcessConfig = {}): Med
       signal,
       spawn: config.spawn,
       onStdout,
+      stdinSource,
     });
   };
 
@@ -249,7 +264,19 @@ export function createMediaProcessAdapters(config: MediaProcessConfig = {}): Med
     },
 
     async ffmpeg(request) {
-      if (request.inputs.length === 0 || request.outputs.length === 0) {
+      const raw = request.rawVideoInput;
+      if (
+        raw !== undefined &&
+        ![raw.width, raw.height, raw.fps].every(
+          (value) => Number.isSafeInteger(value) && value > 0 && value <= 16_384,
+        )
+      ) {
+        throw new MediaProcessError(
+          MEDIA_PROCESS_ERROR_CODES.invalidArgument,
+          "Raw video input needs a positive whole width, height, and frame rate.",
+        );
+      }
+      if ((request.inputs.length === 0 && raw === undefined) || request.outputs.length === 0) {
         throw new MediaProcessError(
           MEDIA_PROCESS_ERROR_CODES.invalidArgument,
           "An FFmpeg invocation requires at least one input and one output.",
@@ -257,7 +284,14 @@ export function createMediaProcessAdapters(config: MediaProcessConfig = {}): Med
       }
       const globalOptions = validateOptionTokens(request.globalOptions);
 
-      const inputArgs: string[] = [];
+      const inputArgs: string[] =
+        raw === undefined
+          ? []
+          : [
+              ...["-f", "rawvideo", "-pix_fmt", "rgba"],
+              ...["-s", `${String(raw.width)}x${String(raw.height)}`, "-r", String(raw.fps)],
+              ...["-i", "pipe:0"],
+            ];
       const inputPaths: string[] = [];
       for (const input of request.inputs) {
         const options = validateOptionTokens(input.options);
@@ -300,9 +334,10 @@ export function createMediaProcessAdapters(config: MediaProcessConfig = {}): Med
           ...outputArgs,
         ],
         mergeLimits(DEFAULT_FFMPEG_LIMITS, request.limits),
-        "stdin-quit",
+        raw === undefined ? "stdin-quit" : "terminate",
         request.signal,
         onProgress === undefined ? undefined : createFfmpegProgressParser(onProgress),
+        raw?.frames,
       );
       return {
         outputPaths,
