@@ -1,7 +1,7 @@
 import type { TextStyleV1, TimelineVariantV1 } from "@opencut/contracts";
 import { BUNDLED_FONTS, bundledFont, clampWeight, DEFAULT_FONT_ID } from "@opencut/fonts";
 import { TITLE_PRESETS } from "@opencut/timeline-core";
-import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { useId, useState, type ReactNode } from "react";
 
 import { TIMELINE_COMMAND_IDS } from "../commands/timeline-commands.js";
 import { activeVariant } from "../store/editor-store.js";
@@ -9,15 +9,15 @@ import {
   browserStorage,
   customPresets,
   deletePreset,
-  joinColour,
   savePreset,
-  splitColour,
   textOverlaysOf,
   textStyleOf,
   type CustomTitlePreset,
   type TextOverlayRef,
 } from "../text/text-styling.js";
 import { useEditor, useEditorState } from "./editor-context.js";
+import { NumberField, Toggle, ColourField } from "./fields.js";
+import { PlacementFields } from "./PlacementFields.js";
 import { formatTimecode } from "./timecode.js";
 
 /*
@@ -38,129 +38,6 @@ const WEIGHT_NAMES: Readonly<Record<number, string>> = {
   800: "Extra bold",
   900: "Black",
 };
-
-/** A number field that applies its value when it is left or Enter is pressed. */
-function NumberField({
-  label,
-  value,
-  min,
-  max,
-  step = 1,
-  disabled = false,
-  onCommit,
-}: {
-  label: string;
-  value: number;
-  min: number;
-  max: number;
-  step?: number;
-  disabled?: boolean;
-  onCommit: (value: number) => void;
-}) {
-  const id = useId();
-  const [draft, setDraft] = useState<string | null>(null);
-  const commit = (text: string) => {
-    setDraft(null);
-    const parsed = Number(text);
-    if (text.trim() === "" || !Number.isFinite(parsed)) return;
-    const clamped = Math.min(max, Math.max(min, parsed));
-    if (clamped !== value) onCommit(clamped);
-  };
-  return (
-    <div className="field">
-      <label htmlFor={id}>{label}</label>
-      <input
-        id={id}
-        type="number"
-        min={min}
-        max={max}
-        step={step}
-        disabled={disabled}
-        value={draft ?? String(Math.round(value * 100) / 100)}
-        onChange={(event) => setDraft(event.target.value)}
-        onBlur={(event) => commit(event.target.value)}
-        onKeyDown={(event) => {
-          if (event.key === "Enter") commit(event.currentTarget.value);
-        }}
-      />
-    </div>
-  );
-}
-
-/** Waits this long after the last change of a colour picker before applying it. */
-const COLOUR_SETTLE_MS = 350;
-
-function ColourField({
-  label,
-  value,
-  disabled = false,
-  onCommit,
-}: {
-  label: string;
-  value: string;
-  disabled?: boolean;
-  onCommit: (value: string) => void;
-}) {
-  const id = useId();
-  const { hex, alpha } = splitColour(value);
-  const [draft, setDraft] = useState<string | null>(null);
-  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  useEffect(
-    () => () => {
-      if (timer.current !== null) clearTimeout(timer.current);
-    },
-    [],
-  );
-  // A picker sends many changes while it is dragged; one edit is made once it settles,
-  // so undo steps back over the whole change. The alpha of the colour is kept.
-  return (
-    <div className="field field-inline">
-      <input
-        id={id}
-        type="color"
-        value={draft ?? hex}
-        disabled={disabled}
-        onChange={(event) => {
-          const next = event.target.value;
-          setDraft(next);
-          if (timer.current !== null) clearTimeout(timer.current);
-          timer.current = setTimeout(() => {
-            timer.current = null;
-            setDraft(null);
-            if (next !== hex) onCommit(joinColour(next, alpha));
-          }, COLOUR_SETTLE_MS);
-        }}
-      />
-      <label htmlFor={id}>{label}</label>
-    </div>
-  );
-}
-
-function Toggle({
-  label,
-  checked,
-  disabled = false,
-  onChange,
-}: {
-  label: string;
-  checked: boolean;
-  disabled?: boolean;
-  onChange: (checked: boolean) => void;
-}) {
-  const id = useId();
-  return (
-    <div className="field field-inline">
-      <input
-        id={id}
-        type="checkbox"
-        checked={checked}
-        disabled={disabled}
-        onChange={(event) => onChange(event.target.checked)}
-      />
-      <label htmlFor={id}>{label}</label>
-    </div>
-  );
-}
 
 function Group({ legend, children }: { legend: string; children: ReactNode }) {
   return (
@@ -606,6 +483,7 @@ function TextEditor({ variant, target }: { variant: TimelineVariantV1; target: T
           <label htmlFor={textId}>Text</label>
           <textarea
             id={textId}
+            data-text-editor=""
             rows={3}
             maxLength={5_000}
             value={draft ?? content.text}
@@ -629,6 +507,7 @@ function TextEditor({ variant, target }: { variant: TimelineVariantV1; target: T
           style={style}
           onChange={(change) => update(content.text, { ...style, ...change })}
         />
+        <PlacementFields variant={variant} target={target} />
       </div>
       <Presets variant={variant} target={target} style={style} animation={clip.animation ?? null} />
       <CopyStyle variant={variant} source={target} style={style} />

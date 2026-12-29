@@ -25,6 +25,7 @@
     "@opencut/fonts": "0.0.0",
     "@opencut/motion": "0.0.0",
     "@opencut/preview-engine": "0.0.0",
+    "@opencut/text-render": "0.0.0",
     "@opencut/timeline-core": "0.0.0",
     "@opencut/transitions": "0.0.0",
     "react": "^19.3.1",
@@ -45,7 +46,6 @@
     "@opencut/ai-orchestrator": "0.0.0",
     "@opencut/media-worker": "0.0.0",
     "@opencut/render-graph": "0.0.0",
-    "@opencut/render-worker": "0.0.0",
-    "@opencut/text-render": "0.0.0"
+    "@opencut/render-worker": "0.0.0"
   }
 }

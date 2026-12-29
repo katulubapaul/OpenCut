@@ -20,6 +20,7 @@ import type {
   TranscriptionProviderInfoV1,
   TranscriptionV1,
   StructuredError,
+  VisualTransform,
   WebSocketEventV1,
 } from "@opencut/contracts";
 
@@ -142,6 +143,44 @@ export interface ClipRef {
   readonly clipId: string;
 }
 
+export interface OverlayDraft {
+  readonly trackId: string;
+  readonly clipId: string;
+  readonly transform: VisualTransform;
+  readonly opacity: number;
+}
+
+/** The snapshot with an overlay draft applied, for the Preview. */
+export function withOverlayDraft(
+  snapshot: ProjectSnapshotV1,
+  draft: OverlayDraft | null,
+): ProjectSnapshotV1 {
+  if (draft === null) return snapshot;
+  const variant = activeVariant(snapshot);
+  if (variant === undefined) return snapshot;
+  return {
+    ...snapshot,
+    variants: {
+      ...snapshot.variants,
+      [variant.id]: {
+        ...variant,
+        tracks: variant.tracks.map((track) =>
+          track.id !== draft.trackId
+            ? track
+            : {
+                ...track,
+                clips: track.clips.map((clip) =>
+                  clip.id === draft.clipId
+                    ? { ...clip, transform: draft.transform, opacity: draft.opacity }
+                    : clip,
+                ),
+              },
+        ),
+      },
+    },
+  };
+}
+
 export interface EditorState {
   readonly projects: {
     readonly status: LoadStatus;
@@ -158,6 +197,11 @@ export interface EditorState {
   readonly selection: { readonly clips: readonly ClipRef[] };
   /** The Cut or Clip edge the Transitions tab edits, chosen on the Timeline. */
   readonly transitionTarget: TransitionPlaceRef | null;
+  /**
+   * Where an overlay is being dragged to on the Preview, shown there before the edit is
+   * made when the drag ends (Requirement 6.3).
+   */
+  readonly overlayDraft: OverlayDraft | null;
   /**
    * Edits shown optimistically but not yet confirmed by the service. `project.snapshot`
    * is the last confirmed snapshot with these edits applied on top.
@@ -349,6 +393,8 @@ export interface EditorStore {
   save(): Promise<boolean>;
   resync(reason?: ResyncReason): Promise<void>;
   setSelection(clips: readonly ClipRef[]): void;
+  /** Shows an overlay at a new place in the Preview without editing it (null: none). */
+  setOverlayDraft(draft: OverlayDraft | null): void;
   /** Chooses the Cut or Clip edge the Transitions tab edits (null: follow the selection). */
   setTransitionTarget(target: TransitionPlaceRef | null): void;
   setPlayhead(timeUs: number): void;
@@ -376,6 +422,7 @@ export const INITIAL_EDITOR_STATE: EditorState = {
   pendingEdits: 0,
   editAnnouncement: null,
   transitionTarget: null,
+  overlayDraft: null,
   playheadUs: 0,
   timelineView: { zoomIndex: DEFAULT_ZOOM_INDEX, snapping: true },
   media: { importing: false, lastImport: null },
@@ -1869,6 +1916,10 @@ export function createEditorStore(options: EditorStoreOptions): EditorStore {
     },
 
     resync,
+
+    setOverlayDraft(draft) {
+      setState((current) => ({ ...current, overlayDraft: draft }));
+    },
 
     setTransitionTarget(target) {
       setState((current) => ({ ...current, transitionTarget: target }));
