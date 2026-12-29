@@ -430,6 +430,122 @@ describe.skipIf(!available)("accessibility and keyboard-only workflows", () => {
   );
 
   it(
+    "adds and edits Transitions, Text Overlays, placement, and animation by keyboard alone",
+    async () => {
+      const page = await openEditor();
+      await tabTo(page, page.getByLabel("Project name"));
+      await page.keyboard.type("Titles by keyboard");
+      await page.keyboard.press("Enter");
+      await page.getByRole("heading", { level: 2, name: "Titles by keyboard" }).waitFor();
+      await goToPanel(page, "Media bin");
+      await tabTo(page, page.getByLabel("Files to import"));
+      await page.keyboard.type(join(mediaRoot, "lesson.webm"));
+      await tabTo(page, page.getByRole("button", { name: "Import", exact: true }));
+      await page.keyboard.press("Enter");
+      await page.getByTestId("import-status").filter({ hasText: "Imported 1" }).waitFor();
+      await tabTo(page, page.getByRole("button", { name: "Add lesson.webm to timeline" }));
+      await page.keyboard.press("Enter");
+      const videoClips = page.locator('.timeline-track[data-track-kind="video"] .timeline-clip');
+      await videoClips.first().waitFor();
+
+      // Split the clip at 3 s, so two pieces meet at a Cut with media to spare.
+      await goToPanel(page, "Timeline");
+      await tabTo(page, videoClips.first());
+      for (let step = 0; step < 3; step += 1) await page.keyboard.press("Shift+ArrowRight");
+      await page.keyboard.press("s");
+      await expect.poll(() => videoClips.count()).toBe(2);
+      await tabTo(page, videoClips.first());
+      if ((await videoClips.first().getAttribute("aria-pressed")) !== "true") {
+        await page.keyboard.press("Enter");
+      }
+
+      // Transitions: search the picker and choose a kind for the Cut.
+      await goToPanel(page, "Transitions");
+      const panel = page.getByRole("region", { name: "Transitions" });
+      await tabTo(page, panel.getByRole("radio", { name: /^Cut to / }));
+      await tabTo(page, panel.getByRole("searchbox", { name: "Search transitions" }));
+      await page.keyboard.type("wipe left");
+      // "Wipe left", "Wipe from top left", and "Wipe from bottom left".
+      await panel.getByText("3 transitions.").waitFor();
+      await tabTo(page, panel.getByRole("button", { name: "Wipe left", exact: true }).first());
+      await page.keyboard.press("Enter");
+      const marker = page.getByRole("button", { name: /^Wipe left transition, 0\.5 seconds/ });
+      await marker.waitFor();
+      await scan(page, "Transitions tab with a Transition");
+      // Its length, by keyboard.
+      await tabTo(page, panel.getByRole("spinbutton", { name: "Duration (seconds)" }));
+      await page.keyboard.press("Control+a");
+      await page.keyboard.type("1");
+      await page.keyboard.press("Enter");
+      await page.getByRole("button", { name: /^Wipe left transition, 1 second/ }).waitFor();
+      // The marker on the Timeline is reachable and removes the Transition with Delete.
+      await tabTo(page, page.getByRole("button", { name: /^Wipe left transition/ }));
+      await page.keyboard.press("Delete");
+      await expect
+        .poll(() => page.getByRole("button", { name: /^Wipe left transition/ }).count())
+        .toBe(0);
+      await page.keyboard.press("Control+z");
+      await page.getByRole("button", { name: /^Wipe left transition/ }).waitFor();
+
+      // Text: add text with T at the playhead, then type and style it.
+      await goToPanel(page, "Timeline");
+      await page.keyboard.press("t");
+      const textClip = page.locator('.timeline-track[data-track-kind="graphic"] .timeline-clip');
+      await textClip.first().waitFor();
+      await goToPanel(page, "Text");
+      const text = page.getByRole("region", { name: "Text" });
+      await tabTo(page, text.getByRole("textbox", { name: "Text", exact: true }));
+      await page.keyboard.press("Control+a");
+      await page.keyboard.type("Fractions");
+      await page.keyboard.press("Enter");
+      await page.keyboard.type("made simple");
+      await page.keyboard.press("Control+Enter");
+      await expect
+        .poll(() => textClip.first().getAttribute("aria-label"))
+        .toMatch(/^Fractions\s+made simple/);
+      await tabTo(page, text.getByRole("button", { name: "Big title" }));
+      await page.keyboard.press("Enter");
+      await expect.poll(() => textClip.first().getAttribute("aria-label")).toContain("in: Pop");
+      // An In animation chosen from its list with the arrow keys.
+      await tabTo(page, text.getByRole("combobox", { name: "In animation" }));
+      await page.keyboard.press("ArrowDown");
+      await expect.poll(() => textClip.first().getAttribute("aria-label")).not.toContain("in: Pop");
+      await scan(page, "Text tab");
+
+      // Placement on the Preview: focus the overlay's frame and nudge it.
+      const frame = page.getByRole("group", { name: /^Fractions made simple, text\./ });
+      await tabTo(page, frame);
+      await page.keyboard.press("Shift+ArrowRight");
+      await page.keyboard.press("Shift+ArrowRight");
+      await page.getByRole("status").filter({ hasText: "At 20, " }).first().waitFor();
+      await expect
+        .poll(() =>
+          text.getByRole("spinbutton", { name: "Across (pixels from centre)" }).inputValue(),
+        )
+        .toBe("20");
+      await scan(page, "Preview handles focused");
+      // Enter on the frame edits the text.
+      await page.keyboard.press("Enter");
+      await expect
+        .poll(() => page.evaluate(() => document.activeElement?.hasAttribute("data-text-editor")))
+        .toBe(true);
+
+      // The same views in the dark theme.
+      await tabTo(page, page.getByRole("button", { name: "Switch to the dark theme" }), {
+        back: true,
+      });
+      await page.keyboard.press("Enter");
+      await page.waitForTimeout(400);
+      await scan(page, "Text tab in the dark theme");
+      await goToPanel(page, "Transitions");
+      await page.waitForTimeout(200);
+      await scan(page, "Transitions tab in the dark theme");
+      await page.close();
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  it(
     "offers recovery after an unexpected exit and restores it by keyboard",
     async () => {
       const page = await openEditor();
