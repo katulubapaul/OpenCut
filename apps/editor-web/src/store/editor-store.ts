@@ -449,6 +449,13 @@ const COMMAND_LABELS: Readonly<Record<EditCommandV1["type"], string>> = {
   create_variant: "new variant",
   select_variant: "version switch",
   set_reframe: "reframe",
+  set_transition: "transition",
+  remove_transition: "transition removal",
+  apply_transition_to_track: "transitions on a track",
+  set_clip_transform: "overlay placement",
+  update_text: "text edit",
+  set_clip_animation: "animation change",
+  apply_title_preset: "title style",
 };
 
 export function commandLabel(type: EditCommandV1["type"]): string {

@@ -37,15 +37,15 @@ format, lint, typecheck, and tests passing.
   optional fields, so earlier snapshots load and restore unchanged, with validation rules.
   - _Requirements: 10.3_
 
-- [ ] 2.2 Add `set_transition`, `remove_transition`, and `apply_transition_to_track`, and
+- [x] 2.2 Add `set_transition`, `remove_transition`, and `apply_transition_to_track`, and
   remove broken Transitions in move, trim, delete, and range removal.
   - _Requirements: 2.1, 2.2, 2.3, 2.4, 2.5, 2.7, 2.8, 2.9, 3.2_
 
-- [ ] 2.3 Add `set_clip_transform`, `update_text`, `set_clip_animation`, and
+- [x] 2.3 Add `set_clip_transform`, `update_text`, `set_clip_animation`, and
   `apply_title_preset`, with Title Presets placed in the Safe Zone.
   - _Requirements: 5.1, 5.2, 5.3, 5.5, 5.6, 6.3, 6.5, 7.4, 8.1, 8.2, 8.3_
 
-- [ ] 2.4 PBT: Transitions never change Clip positions or Timeline length, never need
+- [x] 2.4 PBT: Transitions never change Clip positions or Timeline length, never need
   media beyond the Clips' sources, and never outlive their Clips.
   - _Requirements: 2.4, 2.5, 2.7_
 

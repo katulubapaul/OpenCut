@@ -8,6 +8,12 @@ import type {
   TrackV1,
 } from "@opencut/contracts";
 
+import {
+  pruneTransitions,
+  reduceOverlayCommand,
+  validateOverlayCommand,
+} from "./overlay-commands.js";
+
 export interface CommandValidationSuccess {
   readonly valid: true;
 }
@@ -400,6 +406,9 @@ function validateVariantCommand(
     case "set_aspect_ratio":
     case "select_variant":
       return;
+    default:
+      validateOverlayCommand(snapshot, variant, command, errors);
+      return;
   }
 }
 
@@ -532,6 +541,14 @@ export function reduceEditCommand(
       clip.timelineDurationUs = leftTimelineDurationUs;
       clip.sourceDurationUs = leftSourceDurationUs;
       track.clips.push(rightClip);
+      // The Clip's end is now the right piece's end, so its outgoing Transition moves.
+      if (track.transitions !== undefined) {
+        track.transitions = track.transitions.map((transition) =>
+          transition.fromClipId === clip.id
+            ? { ...transition, fromClipId: rightClip.id }
+            : transition,
+        );
+      }
       break;
     }
     case "move_clip": {
@@ -607,9 +624,13 @@ export function reduceEditCommand(
       variant.aspectRatio = command.aspectRatio;
       variant.safeZonePreset = command.aspectRatio === "16:9" ? "youtube" : "tiktok";
       break;
+    default:
+      reduceOverlayCommand(snapshot, variant, command);
+      break;
   }
 
   recalculateDuration(variant);
   pruneReframes(variant);
+  pruneTransitions(variant, snapshot.assets);
   return cloned.snapshot;
 }
