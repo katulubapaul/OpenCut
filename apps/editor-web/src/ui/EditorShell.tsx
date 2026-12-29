@@ -19,6 +19,7 @@ import { PlanDrawer } from "./PlanDrawer.js";
 import { PreviewMonitor } from "./PreviewMonitor.js";
 import { Timeline } from "./Timeline.js";
 import { TranscriptPanel } from "./TranscriptPanel.js";
+import { TransitionsPanel } from "./TransitionsPanel.js";
 
 export { formatTimecode } from "./timecode.js";
 
@@ -147,6 +148,7 @@ export function EditorShell({
             panels={{
               transcript: <TranscriptPanel />,
               caption: <CaptionInspector />,
+              transitions: <TransitionsPanel />,
               layout: <LayoutPanel />,
               plan: <PlanDrawer />,
               mcp: <McpPanel />,

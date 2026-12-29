@@ -165,6 +165,13 @@ const ICONS: Readonly<Record<string, ReactNode>> = {
       <path d="M10 10.5a2 2 0 1 0 0 3M17 10.5a2 2 0 1 0 0 3" />
     </>
   ),
+  transition: (
+    <>
+      <path d="M4 5h7v14H4z" />
+      <path d="M13 5l7 0 0 14-7 0" strokeDasharray="2 2" />
+      <path d="M9 12h6M13 10l2 2-2 2" />
+    </>
+  ),
   layers: (
     <>
       <path d="M12 3l9 5-9 5-9-5z" />

@@ -1,4 +1,6 @@
 import { fontCoverage, type CodePointRanges } from "@opencut/fonts";
+import { removedTransitions } from "@opencut/timeline-core";
+import { transitionKind } from "@opencut/transitions";
 import type {
   CommandEnvelopeV1,
   FileListingResponseV1,
@@ -38,6 +40,7 @@ import {
 } from "@opencut/timeline-core";
 import { MediaUrlCache } from "../preview/media-url-cache.js";
 import { clampZoomIndex, DEFAULT_ZOOM_INDEX } from "../timeline/timeline-geometry.js";
+import type { TransitionPlaceRef } from "../transitions/transition-places.js";
 
 export type LoadStatus = "idle" | "loading" | "ready" | "error";
 export type SaveStatus = "idle" | "saving" | "saved" | "failed";
@@ -153,6 +156,8 @@ export interface EditorState {
     readonly error: StructuredError | null;
   };
   readonly selection: { readonly clips: readonly ClipRef[] };
+  /** The Cut or Clip edge the Transitions tab edits, chosen on the Timeline. */
+  readonly transitionTarget: TransitionPlaceRef | null;
   /**
    * Edits shown optimistically but not yet confirmed by the service. `project.snapshot`
    * is the last confirmed snapshot with these edits applied on top.
@@ -344,6 +349,8 @@ export interface EditorStore {
   save(): Promise<boolean>;
   resync(reason?: ResyncReason): Promise<void>;
   setSelection(clips: readonly ClipRef[]): void;
+  /** Chooses the Cut or Clip edge the Transitions tab edits (null: follow the selection). */
+  setTransitionTarget(target: TransitionPlaceRef | null): void;
   setPlayhead(timeUs: number): void;
   dismissError(): void;
   loadRecovery(): Promise<void>;
@@ -368,6 +375,7 @@ export const INITIAL_EDITOR_STATE: EditorState = {
   selection: { clips: [] },
   pendingEdits: 0,
   editAnnouncement: null,
+  transitionTarget: null,
   playheadUs: 0,
   timelineView: { zoomIndex: DEFAULT_ZOOM_INDEX, snapping: true },
   media: { importing: false, lastImport: null },
@@ -463,6 +471,33 @@ const COMMAND_LABELS: Readonly<Record<EditCommandV1["type"], string>> = {
   set_clip_animation: "animation change",
   apply_title_preset: "title style",
 };
+
+/**
+ * Announces Transitions an edit removed because their Clips no longer meet
+ * (Requirement 2.7). Edits of Transitions themselves are not announced this way.
+ */
+function removedTransitionsAnnouncement(
+  command: EditCommandV1,
+  before: ProjectSnapshotV1,
+  after: ProjectSnapshotV1,
+): string | undefined {
+  if (
+    command.type === "set_transition" ||
+    command.type === "remove_transition" ||
+    command.type === "apply_transition_to_track"
+  ) {
+    return undefined;
+  }
+  const from = activeVariant(before);
+  const to = after.variants[from?.id ?? ""];
+  if (from === undefined || to === undefined) return undefined;
+  const removed = removedTransitions(from, to);
+  if (removed.length === 0) return undefined;
+  const names = removed.map((item) => transitionKind(item.kind)?.name ?? item.kind);
+  return removed.length === 1
+    ? `The ${names[0] ?? ""} transition was removed because its clips no longer meet.`
+    : `${String(removed.length)} transitions were removed because their clips no longer meet: ${names.join(", ")}.`;
+}
 
 export function commandLabel(type: EditCommandV1["type"]): string {
   return COMMAND_LABELS[type];
@@ -1013,7 +1048,7 @@ export function createEditorStore(options: EditorStoreOptions): EditorStore {
           const next = await client.applyCommand(snapshot.projectId, envelope);
           if (generation !== sessionGeneration) return false;
           dropEdit();
-          acceptSnapshot(next);
+          acceptSnapshot(next, removedTransitionsAnnouncement(command, snapshot, next));
           return true;
         } catch (error) {
           if (generation === sessionGeneration && optimistic) {
@@ -1834,10 +1869,19 @@ export function createEditorStore(options: EditorStoreOptions): EditorStore {
 
     resync,
 
+    setTransitionTarget(target) {
+      setState((current) => ({ ...current, transitionTarget: target }));
+    },
+
     setSelection(clips) {
       const snapshot = state.project.snapshot;
       const next = snapshot === null ? [] : pruneSelection([...clips], snapshot);
-      setState((current) => ({ ...current, selection: { clips: Object.freeze([...next]) } }));
+      // A new selection chooses the Transition places again from the selected Clip.
+      setState((current) => ({
+        ...current,
+        selection: { clips: Object.freeze([...next]) },
+        transitionTarget: null,
+      }));
     },
 
     setPlayhead(timeUs) {

@@ -1,5 +1,7 @@
-import type { ClipV1, ProjectSnapshotV1, TrackV1 } from "@opencut/contracts";
-import { flaggedRanges } from "@opencut/timeline-core";
+import type { ClipV1, ProjectSnapshotV1, TrackV1, TransitionV1 } from "@opencut/contracts";
+import { transitionWindows } from "@opencut/preview-engine";
+import { flaggedRanges, maxTransitionUs } from "@opencut/timeline-core";
+import { fitDuration } from "@opencut/transitions";
 import {
   useEffect,
   useRef,
@@ -28,15 +30,48 @@ import {
   US_PER_SECOND,
   usToPx,
 } from "../timeline/timeline-geometry.js";
+import {
+  acceptsTransitions,
+  cutNear,
+  describeTransition,
+  durationFromEdge,
+  placeFor,
+  placeKey,
+  rememberKind,
+  samePlace,
+  transitionFor,
+  TRANSITION_DRAG_TYPE,
+  type TransitionPlaceRef,
+} from "../transitions/transition-places.js";
 import { ClipFilmstrip, ClipWaveform } from "./ClipVisuals.js";
 import { CommandBar } from "./CommandBar.js";
 import { useEditor, useEditorState } from "./editor-context.js";
 import { Icon } from "./icons.js";
+import { useInspector } from "./Inspector.js";
 import { assetDisplayName } from "./MediaBin.js";
 import { formatTimecode, spokenTime } from "./timecode.js";
 
 /** Pointer movement below this many pixels is a click, not a drag. */
 const DRAG_START_PX = 3;
+/** A Transition dropped this close to a Cut lands on it. */
+const CUT_DROP_PX = 24;
+
+interface EdgeDrag {
+  readonly trackId: string;
+  readonly transition: TransitionV1;
+  readonly edge: "start" | "end";
+  readonly pointerId: number;
+  /** Duration if released now. */
+  readonly durationUs: number;
+}
+
+function storage(): Storage | null {
+  try {
+    return typeof localStorage === "undefined" ? null : localStorage;
+  } catch {
+    return null;
+  }
+}
 
 type DragMode = "move" | "trim-start" | "trim-end";
 
@@ -227,6 +262,15 @@ export function Timeline() {
   const scrollRef = useRef<HTMLDivElement>(null);
   const rowRefs = useRef(new Map<string, HTMLDivElement>());
   const pxPerSecond = pxPerSecondAt(view.zoomIndex);
+  const inspector = useInspector();
+  const transitionTarget = useEditorState((state) => state.transitionTarget);
+  const [dropTarget, setDropTarget] = useState<TransitionPlaceRef | null>(null);
+  const [edgeDrag, setEdgeDragState] = useState<EdgeDrag | null>(null);
+  const edgeRef = useRef<EdgeDrag | null>(null);
+  const setEdgeDrag = (next: EdgeDrag | null) => {
+    edgeRef.current = next;
+    setEdgeDragState(next);
+  };
 
   // Ctrl (or ⌘) with the wheel, or a trackpad pinch, zooms as in other editors. The
   // listener is not passive, so it can stop the browser from zooming the page instead.
@@ -409,6 +453,50 @@ export function Timeline() {
     if (event.key === "Escape") store.setSelection([]);
   }
 
+  const nameOf = (clipId: string) => {
+    const clip = variant.tracks.flatMap((item) => item.clips).find((item) => item.id === clipId);
+    return clip === undefined ? "a clip" : clipName(snapshot, clip);
+  };
+
+  /** The Timeline time under a pointer on a Track row. */
+  function timeOnRow(trackId: string, clientX: number): number {
+    const row = rowRefs.current.get(trackId);
+    const left = row?.getBoundingClientRect().left ?? 0;
+    return Math.max(0, pxToUs(clientX - left, pxPerSecond));
+  }
+
+  function openTransition(ref: TransitionPlaceRef): void {
+    store.setTransitionTarget(ref);
+    inspector?.show("transitions");
+  }
+
+  /** Sets a Transition, with its duration limited to what the Clips allow. */
+  function saveTransition(trackId: string, transition: TransitionV1): void {
+    const track = variant?.tracks.find((item) => item.id === trackId);
+    if (track === undefined || variant === undefined || snapshot === null) return;
+    const max = maxTransitionUs(track, transition, snapshot.assets) ?? 0;
+    void store.dispatchCommand({
+      type: "set_transition",
+      variantId: variant.id,
+      trackId,
+      transition: { ...transition, durationUs: fitDuration(transition.durationUs, max).durationUs },
+    });
+  }
+
+  function dropKind(track: TrackV1, clientX: number, kind: string): void {
+    setDropTarget(null);
+    if (snapshot === null || variant === undefined) return;
+    const ref = cutNear(track, timeOnRow(track.id, clientX), pxToUs(CUT_DROP_PX, pxPerSecond));
+    const place = ref === null ? null : placeFor(snapshot, variant, ref, nameOf);
+    if (place === null || place.maxUs <= 0) return;
+    rememberKind(storage(), kind);
+    saveTransition(
+      track.id,
+      transitionFor(place, kind, () => store.newId()),
+    );
+    openTransition(place);
+  }
+
   const playheadX = usToPx(playheadUs, pxPerSecond);
   const snapX =
     drag?.active === true && drag.snappedTo !== null ? usToPx(drag.snappedTo, pxPerSecond) : null;
@@ -503,6 +591,34 @@ export function Timeline() {
                   if (element === null) rowRefs.current.delete(track.id);
                   else rowRefs.current.set(track.id, element);
                 }}
+                onDragOver={(event) => {
+                  if (!event.dataTransfer.types.includes(TRANSITION_DRAG_TYPE)) return;
+                  const ref = acceptsTransitions(track)
+                    ? cutNear(
+                        track,
+                        timeOnRow(track.id, event.clientX),
+                        pxToUs(CUT_DROP_PX, pxPerSecond),
+                      )
+                    : null;
+                  if (ref === null) {
+                    if (dropTarget?.trackId === track.id) setDropTarget(null);
+                    return;
+                  }
+                  event.preventDefault();
+                  event.dataTransfer.dropEffect = "copy";
+                  if (!samePlace(dropTarget, ref)) setDropTarget(ref);
+                }}
+                onDragLeave={(event) => {
+                  if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
+                    setDropTarget(null);
+                  }
+                }}
+                onDrop={(event) => {
+                  const kind = event.dataTransfer.getData(TRANSITION_DRAG_TYPE);
+                  if (kind === "") return;
+                  event.preventDefault();
+                  dropKind(track, event.clientX, kind);
+                }}
               >
                 <span className="timeline-track-label" aria-hidden="true">
                   <Icon name={TRACK_ICONS[track.kind]} />
@@ -568,6 +684,127 @@ export function Timeline() {
                     </button>
                   );
                 })}
+                {acceptsTransitions(track)
+                  ? transitionWindows(track).map((window) => {
+                      const { transition } = window;
+                      const ref = {
+                        trackId: track.id,
+                        fromClipId: transition.fromClipId,
+                        toClipId: transition.toClipId,
+                      };
+                      const resizing = edgeDrag?.transition.id === transition.id ? edgeDrag : null;
+                      const durationUs = resizing?.durationUs ?? transition.durationUs;
+                      const centreUs = (window.startUs + window.endUs) / 2;
+                      const startUs =
+                        transition.fromClipId !== null && transition.toClipId !== null
+                          ? centreUs - durationUs / 2
+                          : transition.toClipId !== null
+                            ? window.startUs
+                            : window.endUs - durationUs;
+                      const description = describeTransition({ ...transition, durationUs }, nameOf);
+                      const edge = (side: "start" | "end") => (
+                        <span
+                          className="timeline-transition-edge"
+                          data-edge={side}
+                          aria-hidden="true"
+                          onPointerDown={(event) => {
+                            if (event.button !== 0) return;
+                            event.stopPropagation();
+                            event.currentTarget.setPointerCapture?.(event.pointerId);
+                            setEdgeDrag({
+                              trackId: track.id,
+                              transition,
+                              edge: side,
+                              pointerId: event.pointerId,
+                              durationUs: transition.durationUs,
+                            });
+                          }}
+                          onPointerMove={(event) => {
+                            const current = edgeRef.current;
+                            if (current === null || current.pointerId !== event.pointerId) return;
+                            const requested = durationFromEdge(
+                              track,
+                              current.transition,
+                              current.edge,
+                              timeOnRow(track.id, event.clientX),
+                            );
+                            const max =
+                              maxTransitionUs(track, current.transition, snapshot.assets) ?? 0;
+                            setEdgeDrag({
+                              ...current,
+                              durationUs: fitDuration(requested, max).durationUs,
+                            });
+                          }}
+                          onPointerUp={(event) => {
+                            const current = edgeRef.current;
+                            if (current === null || current.pointerId !== event.pointerId) return;
+                            setEdgeDrag(null);
+                            if (current.durationUs !== current.transition.durationUs) {
+                              saveTransition(current.trackId, {
+                                ...current.transition,
+                                durationUs: current.durationUs,
+                              });
+                            }
+                          }}
+                          onPointerCancel={() => setEdgeDrag(null)}
+                        />
+                      );
+                      return (
+                        <div
+                          key={`transition-${placeKey(ref)}`}
+                          className="timeline-transition"
+                          data-transition-id={transition.id}
+                          data-selected={samePlace(transitionTarget, ref)}
+                          style={{
+                            position: "absolute",
+                            left: usToPx(startUs, pxPerSecond),
+                            width: Math.max(6, usToPx(durationUs, pxPerSecond)),
+                          }}
+                        >
+                          {edge("start")}
+                          <button
+                            type="button"
+                            className="timeline-transition-body"
+                            aria-label={description}
+                            title={`${description}. Drag an edge to change its length. Delete removes it.`}
+                            onClick={() => openTransition(ref)}
+                            onKeyDown={(event) => {
+                              if (event.key !== "Delete" && event.key !== "Backspace") return;
+                              // The Timeline's own Delete would remove the selected clips.
+                              event.preventDefault();
+                              event.stopPropagation();
+                              void store.dispatchCommand({
+                                type: "remove_transition",
+                                variantId: variant.id,
+                                trackId: track.id,
+                                transitionId: transition.id,
+                              });
+                            }}
+                          >
+                            <Icon name="transition" />
+                          </button>
+                          {edge("end")}
+                        </div>
+                      );
+                    })
+                  : null}
+                {dropTarget?.trackId === track.id
+                  ? (() => {
+                      const cut = track.clips.find((clip) => clip.id === dropTarget.toClipId);
+                      return cut === undefined ? null : (
+                        <div
+                          className="timeline-transition-drop"
+                          data-testid="transition-drop-target"
+                          aria-hidden="true"
+                          style={{
+                            position: "absolute",
+                            left: usToPx(cut.timelineStartUs, pxPerSecond) - 10,
+                            width: 20,
+                          }}
+                        />
+                      );
+                    })()
+                  : null}
                 {ghost === null ? null : (
                   <div
                     className="timeline-clip-ghost"
@@ -613,6 +850,11 @@ export function Timeline() {
           )}
         </div>
       </div>
+      {edgeDrag === null ? null : (
+        <p role="status" aria-live="polite" className="visually-hidden">
+          Transition length {formatTimecode(edgeDrag.durationUs)}
+        </p>
+      )}
       {drag?.active === true ? (
         <p role="status" aria-live="polite" className="visually-hidden">
           {drag.mode === "move" ? "Moving" : "Trimming"} to {formatTimecode(drag.preview.startUs)}
