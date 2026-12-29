@@ -1,4 +1,5 @@
 import type { ClipV1, ProjectSnapshotV1, TrackV1, TransitionV1 } from "@opencut/contracts";
+import { EMPHASIS_NAMES, ENTRANCE_NAMES } from "@opencut/motion";
 import { transitionWindows } from "@opencut/preview-engine";
 import { flaggedRanges, maxTransitionUs } from "@opencut/timeline-core";
 import { fitDuration } from "@opencut/transitions";
@@ -168,6 +169,21 @@ export function clipName(snapshot: ProjectSnapshotV1, clip: ClipV1): string {
     case undefined:
       return "Clip";
   }
+}
+
+/** ", in: Fade, out: Slide up, emphasis: Pulse, 3 keyframes" for assistive technology. */
+export function describeAnimation(clip: ClipV1): string {
+  const animation = clip.animation;
+  if (animation == null) return "";
+  const parts = [
+    animation.in === null ? null : `in: ${ENTRANCE_NAMES[animation.in.preset]}`,
+    animation.out === null ? null : `out: ${ENTRANCE_NAMES[animation.out.preset]}`,
+    animation.emphasis === null ? null : `emphasis: ${EMPHASIS_NAMES[animation.emphasis.preset]}`,
+    animation.keyframes.length === 0
+      ? null
+      : `${String(animation.keyframes.length)} keyframe${animation.keyframes.length === 1 ? "" : "s"}`,
+  ].filter((part) => part !== null);
+  return parts.length === 0 ? "" : `, ${parts.join(", ")}`;
 }
 
 function isSelected(selection: readonly ClipRef[], ref: ClipRef): boolean {
@@ -641,7 +657,7 @@ export function Timeline() {
                       data-dragging={dragging}
                       data-missing={missing}
                       aria-pressed={selected}
-                      aria-label={`${name}, ${track.kind} clip, ${spokenTime(clip.timelineStartUs)} to ${spokenTime(clipEndUs(clip))}${problem === undefined ? "" : `, ${UNAVAILABLE_TEXT[problem.reason]}`}`}
+                      aria-label={`${name}, ${track.kind} clip, ${spokenTime(clip.timelineStartUs)} to ${spokenTime(clipEndUs(clip))}${describeAnimation(clip)}${problem === undefined ? "" : `, ${UNAVAILABLE_TEXT[problem.reason]}`}`}
                       style={{
                         position: "absolute",
                         left: usToPx(clip.timelineStartUs, pxPerSecond),
@@ -670,6 +686,18 @@ export function Timeline() {
                         <ClipFilmstrip clip={clip} />
                       ) : null}
                       <span className="timeline-clip-name">{name}</span>
+                      {selected
+                        ? (clip.animation?.keyframes ?? []).map((keyframe) => (
+                            <span
+                              key={`${keyframe.property}-${String(keyframe.atUs)}`}
+                              className="timeline-keyframe"
+                              data-testid="keyframe-marker"
+                              aria-hidden="true"
+                              title={`Keyframe: ${keyframe.property} at ${formatTimecode(keyframe.atUs)}`}
+                              style={{ left: usToPx(keyframe.atUs, pxPerSecond) }}
+                            />
+                          ))
+                        : null}
                       {problem === undefined ? null : (
                         <span className="timeline-clip-badge" aria-hidden="true">
                           {UNAVAILABLE_TEXT[problem.reason]}

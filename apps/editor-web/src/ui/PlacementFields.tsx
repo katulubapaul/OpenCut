@@ -1,6 +1,7 @@
 import type { TimelineVariantV1, VisualTransform } from "@opencut/contracts";
 import { IDENTITY_TRANSFORM } from "@opencut/preview-engine";
 
+import { keyframedTransform, placementCommands } from "../overlays/animation-edit.js";
 import { canvasOf, MAX_SCALE, MIN_SCALE, type OverlayRef } from "../overlays/overlay-geometry.js";
 import { useEditor, useEditorState } from "./editor-context.js";
 import { NumberField } from "./fields.js";
@@ -20,23 +21,31 @@ export function PlacementFields({
 }) {
   const { store } = useEditor();
   const draft = useEditorState((state) => state.overlayDraft);
+  const playheadUs = useEditorState((state) => state.playheadUs);
   const clip = variant.tracks
     .find((track) => track.id === target.trackId)
     ?.clips.find((item) => item.id === target.clipId);
   if (clip === undefined) return null;
   const canvas = canvasOf(variant);
   const dragging = draft?.trackId === target.trackId && draft.clipId === target.clipId;
-  const transform = dragging ? draft.transform : (clip.transform ?? IDENTITY_TRANSFORM);
+  const base = clip.transform ?? IDENTITY_TRANSFORM;
+  // Keyframed values are shown and changed at the playhead.
+  const atUs = Math.min(clip.timelineDurationUs, Math.max(0, playheadUs - clip.timelineStartUs));
+  const transform = dragging ? draft.shown : keyframedTransform(clip, base, atUs);
   const opacity = dragging ? draft.opacity : (clip.opacity ?? 1);
-  const set = (next: Partial<VisualTransform>, nextOpacity = opacity) =>
-    void store.dispatchCommand({
-      type: "set_clip_transform",
-      variantId: variant.id,
-      trackId: target.trackId,
-      clipId: target.clipId,
-      transform: { ...transform, ...next },
-      opacity: nextOpacity,
-    });
+  const set = (next: Partial<VisualTransform>, nextOpacity = opacity) => {
+    for (const command of placementCommands(
+      variant.id,
+      target,
+      clip,
+      base,
+      { ...transform, ...next },
+      nextOpacity,
+      atUs,
+    )) {
+      void store.dispatchCommand(command);
+    }
+  };
   return (
     <fieldset className="text-style-group" data-testid="placement-fields">
       <legend>Placement</legend>

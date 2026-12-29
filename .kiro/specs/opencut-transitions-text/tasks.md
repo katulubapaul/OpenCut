@@ -95,7 +95,7 @@ format, lint, typecheck, and tests passing.
   nudges, and numeric fields.
   - _Requirements: 6.1, 6.2, 6.3, 6.4_
 
-- [ ] 5.4 Animation controls: In, Out, and Emphasis pickers, durations, Keyframes at the
+- [x] 5.4 Animation controls: In, Out, and Emphasis pickers, durations, Keyframes at the
   playhead, Keyframe markers, and previewing an animation from the inspector.
   - _Requirements: 7.3, 7.4, 7.6, 7.7_
 

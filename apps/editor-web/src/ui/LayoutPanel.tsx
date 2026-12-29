@@ -11,6 +11,7 @@ import { useId, useState } from "react";
 
 import { activeVariant } from "../store/editor-store.js";
 import { useEditor, useEditorState } from "./editor-context.js";
+import { AnimationControls } from "./AnimationControls.js";
 import { PlacementFields } from "./PlacementFields.js";
 import { clipName, trackLabels } from "./Timeline.js";
 import { formatTimecode } from "./timecode.js";
@@ -419,6 +420,7 @@ function OverlayPlacement({ variant }: { variant: TimelineVariantV1 }) {
     <div className="panel-card">
       <h4>Selected overlay</h4>
       <PlacementFields variant={variant} target={ref} />
+      <AnimationControls variant={variant} target={ref} />
     </div>
   );
 }
