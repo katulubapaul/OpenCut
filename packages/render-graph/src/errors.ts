@@ -15,6 +15,7 @@ export const RENDER_GRAPH_ISSUE_CODES = {
   frameRate: "RENDER_FRAME_RATE_INVALID",
   encoder: "RENDER_ENCODER_UNSUPPORTED",
   outputPath: "RENDER_OUTPUT_PATH_INVALID",
+  transition: "RENDER_TRANSITION_INVALID",
 } as const;
 
 export type RenderGraphIssueCode =

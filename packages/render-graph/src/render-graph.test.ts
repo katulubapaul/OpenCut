@@ -435,7 +435,7 @@ describe("FFmpeg plan", () => {
       "[1:a]atrim=start=0,asetpts=PTS-STARTPTS+2.000000/TB,aresample=48000:async=1:first_pts=0,aformat=sample_fmts=fltp:channel_layouts=stereo,volume=1.000000[audio_b]",
     );
     expect(filters).toContain(
-      "[audio_b][audio_voice_clip]amix=inputs=2:normalize=0:dropout_transition=0,apad,atrim=duration=4.000000,asetpts=PTS-STARTPTS[mix]",
+      "[audio_b][audio_voice_clip]amix=inputs=2:normalize=0:dropout_transition=0,asetpts=N/SR/TB,apad,atrim=duration=4.000000,asetpts=PTS-STARTPTS[mix]",
     );
     expect(filters.at(-1)).toBe("[text_1]format=yuv420p,setsar=1[vout]");
     expect(plan.scripts.map((script) => script.path)).toEqual([

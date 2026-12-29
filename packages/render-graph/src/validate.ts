@@ -1,5 +1,7 @@
 import { extname, isAbsolute, relative, resolve, sep } from "node:path";
 
+import { TRANSITION_KINDS } from "@opencut/transitions";
+
 import { RENDER_GRAPH_ISSUE_CODES as CODES, type RenderGraphIssue } from "./errors.js";
 import { nodeInputs, type RenderGraph, type RenderNode } from "./graph.js";
 import {
@@ -16,6 +18,11 @@ import {
  * dimensions and frame rate are valid for H.264 in yuv420p, the encoders are the
  * supported ones, and the output is an .mp4 inside the render directory.
  */
+
+/** FFmpeg's longest xfade duration (the filter's limit). */
+export const MAX_TRANSITION_US = 60_000_000;
+
+const XFADE_NAMES: ReadonlySet<string> = new Set(TRANSITION_KINDS.map((kind) => kind.xfade));
 
 export interface ValidateRenderGraphOptions {
   /** Absolute directory every output must be inside. */
@@ -129,6 +136,28 @@ export function validateRenderGraph(
         nodeId: node.id,
         message: `A layer would be ${String(node.width)} x ${String(node.height)} pixels; scale it down before exporting.`,
       });
+    }
+  }
+  for (const node of graph.nodes) {
+    if (node.type !== "transition") continue;
+    const durationUs = node.endUs - node.startUs;
+    if (!XFADE_NAMES.has(node.xfade) || durationUs <= 0 || durationUs > MAX_TRANSITION_US) {
+      issues.push({
+        code: CODES.transition,
+        nodeId: node.id,
+        message: XFADE_NAMES.has(node.xfade)
+          ? "A transition must last more than 0 and at most 60 seconds."
+          : "A transition uses an effect OpenCut does not know.",
+      });
+    }
+    for (const side of [node.from, node.to]) {
+      if (side !== null && byId.get(side)?.type !== "place") {
+        issues.push({
+          code: CODES.transition,
+          nodeId: node.id,
+          message: `Transition ${node.id} must blend placed layers.`,
+        });
+      }
     }
   }
   if (!SUPPORTED_FPS.has(preset.fps)) {

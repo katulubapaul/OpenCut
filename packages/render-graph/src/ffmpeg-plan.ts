@@ -1,7 +1,16 @@
 import { fileURLToPath } from "node:url";
 
 import { assScript } from "./ass.js";
-import type { RenderGraph, RenderNode, SourceNode, TrimNode } from "./graph.js";
+import { transitionProgress } from "@opencut/preview-engine";
+
+import type {
+  PlaceNode,
+  RenderGraph,
+  RenderNode,
+  SourceNode,
+  TransitionNode,
+  TrimNode,
+} from "./graph.js";
 
 /*
  * Turns a validated render graph into one FFmpeg command: an input per Clip (seeked to
@@ -76,6 +85,127 @@ export function buildFfmpegPlan(graph: RenderGraph, options: FfmpegPlanOptions):
     return index;
   };
 
+  /**
+   * The filter chain that decodes, times, crops, scales, and rotates a placed layer, with
+   * timestamps measured from Timeline time `originUs`.
+   */
+  const placeChain = (node: PlaceNode, originUs: number): string => {
+    const { trim, source } = trimOf(node.input);
+    const index = inputFor(node.input);
+    const rate = source.mediaKind === "image" ? 1 : trim.timelineDurationUs / trim.sourceDurationUs;
+    const offsetUs = trim.timelineStartUs - originUs;
+    const radians = (node.rotationDeg * Math.PI) / 180;
+    // After input seeking, decoders can return pre-roll with negative timestamps; drop it
+    // so the Clip starts exactly at its source start.
+    const chain = [
+      ...(source.mediaKind === "image" ? [] : ["trim=start=0"]),
+      `setpts=(PTS-STARTPTS)*${rate.toFixed(6)}${offsetUs < 0 ? "-" : "+"}${secondsOf(Math.abs(offsetUs))}/TB`,
+      `fps=${fps}`,
+      `crop=${String(node.crop.width)}:${String(node.crop.height)}:${String(node.crop.x)}:${String(node.crop.y)}`,
+      `scale=${String(node.width)}:${String(node.height)}:flags=bicubic`,
+      "format=rgba",
+      ...(node.rotationDeg === 0
+        ? []
+        : [
+            `rotate=a=${radians.toFixed(6)}:ow=rotw(${radians.toFixed(6)}):oh=roth(${radians.toFixed(6)}):c=none`,
+          ]),
+    ];
+    return `[${String(index)}:v]${chain.join(",")}`;
+  };
+
+  /**
+   * Filters of Transition number `count`. Both sides are drawn over the background for
+   * the frames in the Transition's window, then blended by xfade.
+   *
+   * xfade computes its progress from the outgoing frame's timestamp: 1 - (pts - start) /
+   * duration, where start is the first frame's timestamp plus `offset`. With linear
+   * easing one xfade covers the window, its offset placing the first frame where it lies
+   * in the window. Other easings need a progress per frame, so each frame gets its own
+   * one-frame xfade whose (negative) offset gives exactly that frame's eased progress, and
+   * the frames are joined again. Timestamps are in microseconds there, so the progress
+   * is exact to a microsecond, and are set back to the frame grid afterwards.
+   */
+  const transitionFilters = (node: TransitionNode, count: number): string[] => {
+    const out: string[] = [];
+    const firstFrame = Math.ceil((node.startUs * preset.fps) / 1_000_000);
+    const frames = Math.ceil((node.endUs * preset.fps) / 1_000_000) - firstFrame;
+    if (frames <= 0) {
+      out.push(`${label(node.base)}null${label(node.id)}`);
+      return out;
+    }
+    const originUs = (firstFrame * 1_000_000) / preset.fps;
+    const durationUs = node.endUs - node.startUs;
+    const tag = `T${String(count)}`;
+    const background = node.background === "black" ? "black" : "black@0";
+    const planes = node.background === "black" ? "gbrp" : "gbrap";
+    for (const [name, place] of [
+      ["a", node.from],
+      ["b", node.to],
+    ] as const) {
+      const canvasChain = `color=c=${background}:s=${String(preset.width)}x${String(preset.height)}:r=${fps},trim=end_frame=${String(frames)},format=rgba`;
+      const tail = `format=${planes},settb=AVTB[${tag}${name}]`;
+      const layer = place === null ? undefined : byId.get(place);
+      if (layer?.type !== "place") {
+        out.push(`${canvasChain},${tail}`);
+        continue;
+      }
+      out.push(
+        `${canvasChain}[${tag}${name}c]`,
+        `${placeChain(layer, originUs)}[${tag}${name}l]`,
+        `[${tag}${name}c][${tag}${name}l]overlay=x=${layer.centerX.toFixed(2)}-w/2:y=${layer.centerY.toFixed(2)}-h/2,${tail}`,
+      );
+    }
+    const xfade = (a: string, b: string, offsetUs: number, output: string) =>
+      `[${a}][${b}]xfade=transition=${node.xfade}:duration=${String(durationUs)}us:offset=${String(-offsetUs)}us[${output}]`;
+    /** Eased progress, as Preview computes it, of frame `k` of the window. */
+    const progress = (k: number) =>
+      transitionProgress(
+        node.easing,
+        (originUs + (k * 1_000_000) / preset.fps - node.startUs) / durationUs,
+      );
+    const finish = `settb=1/${fps},setpts=N+${String(firstFrame)},format=rgba`;
+    if (node.easing === "linear" || frames === 1) {
+      out.push(xfade(`${tag}a`, `${tag}b`, Math.round(progress(0) * durationUs), `${tag}x`));
+      out.push(`[${tag}x]${finish}[${tag}]`);
+    } else {
+      const each = Array.from({ length: frames }, (_, k) => k);
+      out.push(
+        `[${tag}a]split=${String(frames)}${each.map((k) => `[${tag}a${String(k)}]`).join("")}`,
+      );
+      out.push(
+        `[${tag}b]split=${String(frames)}${each.map((k) => `[${tag}b${String(k)}]`).join("")}`,
+      );
+      for (const k of each) {
+        const one = `trim=start_frame=${String(k)}:end_frame=${String(k + 1)}`;
+        out.push(`[${tag}a${String(k)}]${one}[${tag}p${String(k)}]`);
+        out.push(`[${tag}b${String(k)}]${one}[${tag}q${String(k)}]`);
+        out.push(
+          xfade(
+            `${tag}p${String(k)}`,
+            `${tag}q${String(k)}`,
+            Math.round(progress(k) * durationUs),
+            `${tag}x${String(k)}`,
+          ),
+        );
+      }
+      out.push(
+        `${each.map((k) => `[${tag}x${String(k)}]`).join("")}concat=n=${String(frames)}:v=1:a=0,${finish}[${tag}]`,
+      );
+    }
+    out.push(
+      `${label(node.base)}[${tag}]overlay=x=0:y=0:eof_action=pass:enable='gte(t,${secondsOf(node.startUs)})*lt(t,${secondsOf(node.endUs)})'${label(node.id)}`,
+    );
+    return out;
+  };
+
+  const sides = new Set(
+    graph.nodes.flatMap((node) =>
+      node.type === "transition"
+        ? [node.from, node.to].filter((id): id is string => id !== null)
+        : [],
+    ),
+  );
+  let transitionCount = 0;
   let textBatch = 0;
   for (const node of graph.nodes) {
     switch (node.type) {
@@ -87,34 +217,10 @@ export function buildFfmpegPlan(graph: RenderGraph, options: FfmpegPlanOptions):
           `color=c=black:s=${String(node.width)}x${String(node.height)}:r=${String(node.fps)}:d=${secondsOf(node.durationUs)},format=rgba${label(node.id)}`,
         );
         break;
-      case "place": {
-        const { trim, source } = trimOf(node.input);
-        const index = inputFor(node.input);
-        const rate =
-          source.mediaKind === "image" ? 1 : trim.timelineDurationUs / trim.sourceDurationUs;
-        const overlay = graph.nodes.find(
-          (item) => item.type === "overlay" && item.layer === node.id,
-        );
-        const startUs = overlay?.type === "overlay" ? overlay.startUs : 0;
-        const radians = (node.rotationDeg * Math.PI) / 180;
-        // After input seeking, decoders can return pre-roll with negative timestamps;
-        // drop it so the Clip starts exactly at its source start.
-        const chain = [
-          ...(source.mediaKind === "image" ? [] : ["trim=start=0"]),
-          `setpts=(PTS-STARTPTS)*${rate.toFixed(6)}+${secondsOf(startUs)}/TB`,
-          `fps=${fps}`,
-          `crop=${String(node.crop.width)}:${String(node.crop.height)}:${String(node.crop.x)}:${String(node.crop.y)}`,
-          `scale=${String(node.width)}:${String(node.height)}:flags=bicubic`,
-          "format=rgba",
-          ...(node.rotationDeg === 0
-            ? []
-            : [
-                `rotate=a=${radians.toFixed(6)}:ow=rotw(${radians.toFixed(6)}):oh=roth(${radians.toFixed(6)}):c=none`,
-              ]),
-        ];
-        filters.push(`[${String(index)}:v]${chain.join(",")}${label(node.id)}`);
+      case "place":
+        // Transition sides are drawn with their Transition.
+        if (!sides.has(node.id)) filters.push(`${placeChain(node, 0)}${label(node.id)}`);
         break;
-      }
       case "overlay": {
         const place = byId.get(node.layer);
         if (place?.type !== "place") throw new Error(`Overlay ${node.id} has no placed layer.`);
@@ -123,6 +229,10 @@ export function buildFfmpegPlan(graph: RenderGraph, options: FfmpegPlanOptions):
         );
         break;
       }
+      case "transition":
+        filters.push(...transitionFilters(node, transitionCount));
+        transitionCount += 1;
+        break;
       case "text": {
         const path = options.scriptPath(textBatch);
         textBatch += 1;
@@ -150,6 +260,10 @@ export function buildFfmpegPlan(graph: RenderGraph, options: FfmpegPlanOptions):
             `asetpts=PTS-STARTPTS+${secondsOf(node.delayUs)}/TB`,
             `aresample=${String(preset.audio.sampleRate)}:async=1:first_pts=0`,
             "aformat=sample_fmts=fltp:channel_layouts=stereo",
+            ...node.fades.map(
+              (fade) =>
+                `afade=t=${fade.type}:st=${String(fade.startUs)}us:d=${String(fade.durationUs)}us:curve=tri`,
+            ),
             `volume=${node.gain.toFixed(6)}`,
           ].join(",")}${label(node.id)}`,
         );
@@ -162,10 +276,13 @@ export function buildFfmpegPlan(graph: RenderGraph, options: FfmpegPlanOptions):
             `anullsrc=r=${String(preset.audio.sampleRate)}:cl=stereo,atrim=duration=${duration}${label(node.id)}`,
           );
         } else {
+          // amix in FFmpeg 7.0 can lose its output timestamps when an input ends before
+          // the others, after which apad and atrim never end; the mix is continuous from
+          // time 0, so its timestamps are counted from its samples instead.
           const sum =
             node.inputs.length === 1
               ? ""
-              : `amix=inputs=${String(node.inputs.length)}:normalize=0:dropout_transition=0,`;
+              : `amix=inputs=${String(node.inputs.length)}:normalize=0:dropout_transition=0,asetpts=N/SR/TB,`;
           filters.push(
             `${node.inputs.map(label).join("")}${sum}apad,atrim=duration=${duration},asetpts=PTS-STARTPTS${label(node.id)}`,
           );
