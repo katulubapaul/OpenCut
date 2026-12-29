@@ -70,6 +70,10 @@ export function drawTextOverlay(context: TextCanvasContext, frame: TextOverlayFr
   const { style, motion, canvas } = frame;
   const device = frame.deviceScale ?? 1;
   context.save();
+  // Exact glyph positions, as the export's canvas uses: a browser otherwise rounds each
+  // advance to a whole pixel, which moves letters by up to a pixel or two along a line.
+  // Set before layout, so measuring and drawing agree.
+  if ("textRendering" in context) context.textRendering = "geometricPrecision";
   const layout = layoutText(context, frame.text, style, canvas.width);
   const opacity = Math.min(1, Math.max(0, motion.opacity * style.opacity));
   if (opacity <= 0 || motion.scale <= 0 || layout.charCount === 0) {
