@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { CONTRACT_SCHEMA_VERSION, type JsonValue, type McpServerV1 } from "@opencut/contracts";
-import { MemorySecretStore } from "@opencut/mcp-host";
+import { findPrototypeKey, MemorySecretStore } from "@opencut/mcp-host";
 import * as fc from "fast-check";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
@@ -95,16 +95,28 @@ describe("Property 7: MCP Invocation Matches Authorization", () => {
           for (const item of cases) {
             const server = servers[item.server];
             if (server === undefined) throw new Error("No server");
-            const response = await api.toolCalls.propose(projectId, {
-              schemaVersion: CONTRACT_SCHEMA_VERSION,
-              serverId: server.id,
-              toolName: item.tool,
-              purpose: `Use ${item.tool}`,
-              inputs: item.inputs as Record<string, JsonValue>,
-              planId: null,
-              dependentPlanItemIds: [],
-              idempotencyKey: harness.key("call"),
-            });
+            const propose = () =>
+              api.toolCalls.propose(projectId, {
+                schemaVersion: CONTRACT_SCHEMA_VERSION,
+                serverId: server.id,
+                toolName: item.tool,
+                purpose: `Use ${item.tool}`,
+                inputs: item.inputs as Record<string, JsonValue>,
+                planId: null,
+                dependentPlanItemIds: [],
+                idempotencyKey: harness.key("call"),
+              });
+            if (findPrototypeKey(item.inputs) !== null) {
+              // Inputs that could not be stored and sent unchanged are refused, not altered.
+              const refused = await propose().then(
+                () => null,
+                (error: unknown) => error,
+              );
+              expect(refused).toBeInstanceOf(ServiceError);
+              expect((refused as ServiceError).status).toBe(422);
+              continue;
+            }
+            const response = await propose();
             const record = response.body.toolCall;
             // The record holds what was proposed, unchanged.
             expect([record.serverId, record.toolName]).toEqual([server.id, item.tool]);
