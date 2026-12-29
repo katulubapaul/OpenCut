@@ -1,4 +1,5 @@
 export * from "./api.js";
+export * from "./audio.js";
 export * from "./commands.js";
 export * from "./common.js";
 export * from "./events.js";

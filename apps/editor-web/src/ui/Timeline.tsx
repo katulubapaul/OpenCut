@@ -44,6 +44,7 @@ import {
   TRANSITION_DRAG_TYPE,
   type TransitionPlaceRef,
 } from "../transitions/transition-places.js";
+import { describeClipAudio } from "../timeline/clip-audio.js";
 import { ClipFilmstrip, ClipWaveform } from "./ClipVisuals.js";
 import { CommandBar } from "./CommandBar.js";
 import { useEditor, useEditorState } from "./editor-context.js";
@@ -657,7 +658,7 @@ export function Timeline() {
                       data-dragging={dragging}
                       data-missing={missing}
                       aria-pressed={selected}
-                      aria-label={`${name}, ${track.kind} clip, ${spokenTime(clip.timelineStartUs)} to ${spokenTime(clipEndUs(clip))}${describeAnimation(clip)}${problem === undefined ? "" : `, ${UNAVAILABLE_TEXT[problem.reason]}`}`}
+                      aria-label={`${name}, ${track.kind} clip, ${spokenTime(clip.timelineStartUs)} to ${spokenTime(clipEndUs(clip))}${describeAnimation(clip)}${describeClipAudio(clip)}${problem === undefined ? "" : `, ${UNAVAILABLE_TEXT[problem.reason]}`}`}
                       style={{
                         position: "absolute",
                         left: usToPx(clip.timelineStartUs, pxPerSecond),
@@ -686,6 +687,27 @@ export function Timeline() {
                         <ClipFilmstrip clip={clip} />
                       ) : null}
                       <span className="timeline-clip-name">{name}</span>
+                      {clip.muted === true ? (
+                        <span className="timeline-clip-muted" aria-hidden="true" title="Muted">
+                          <Icon name="mute" />
+                        </span>
+                      ) : null}
+                      {(clip.fadeInUs ?? 0) > 0 ? (
+                        <span
+                          className="timeline-fade"
+                          data-edge="in"
+                          aria-hidden="true"
+                          style={{ width: usToPx(clip.fadeInUs ?? 0, pxPerSecond) }}
+                        />
+                      ) : null}
+                      {(clip.fadeOutUs ?? 0) > 0 ? (
+                        <span
+                          className="timeline-fade"
+                          data-edge="out"
+                          aria-hidden="true"
+                          style={{ width: usToPx(clip.fadeOutUs ?? 0, pxPerSecond) }}
+                        />
+                      ) : null}
                       {selected
                         ? (clip.animation?.keyframes ?? []).map((keyframe) => (
                             <span

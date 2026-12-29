@@ -564,6 +564,7 @@ const COMMAND_LABELS: Readonly<Record<EditCommandV1["type"], string>> = {
   set_clip_animation: "animation change",
   apply_title_preset: "title style",
   style_text_overlays: "text style",
+  set_clip_audio: "audio change",
 };
 
 /**

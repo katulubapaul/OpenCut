@@ -107,7 +107,14 @@ export const ClipV1Schema = z
     sourceStartUs: TimeUsSchema,
     sourceDurationUs: PositiveIntegerSchema,
     transform: VisualTransformSchema.nullable(),
+    /** Volume as a multiple of the source level; null for Clips without sound (images, text). */
     gain: z.number().nonnegative().finite().nullable(),
+    /** Silenced without losing its volume. Clips made before muting existed have none: false. */
+    muted: z.boolean().optional(),
+    /** Sound fades in from silence over this long from the Clip's start. None: no fade. */
+    fadeInUs: TimeUsSchema.optional(),
+    /** Sound fades out to silence over this long before the Clip's end. None: no fade. */
+    fadeOutUs: TimeUsSchema.optional(),
     generatedContent: GeneratedContentSchema.nullable(),
     /** 0 (invisible) to 1. Clips made before overlay opacity existed have none: 1. */
     opacity: z.number().min(0).max(1).optional(),
