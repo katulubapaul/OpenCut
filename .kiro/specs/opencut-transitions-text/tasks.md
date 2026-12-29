@@ -99,7 +99,7 @@ format, lint, typecheck, and tests passing.
   playhead, Keyframe markers, and previewing an animation from the inspector.
   - _Requirements: 7.3, 7.4, 7.6, 7.7_
 
-- [ ] 5.5 Accessibility: keyboard-only browser tests and axe in both themes for the new
+- [x] 5.5 Accessibility: keyboard-only browser tests and axe in both themes for the new
   tabs, the picker, and the handles. Add assistive descriptions of Transitions and
   overlays.
   - _Requirements: 10.1, 10.2_

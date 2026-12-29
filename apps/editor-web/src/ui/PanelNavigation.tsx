@@ -14,6 +14,8 @@ const PANELS: readonly { readonly id: string; readonly label: string }[] = [
   { id: "timeline-heading", label: "Timeline" },
   { id: "transcript-heading", label: "Transcript" },
   { id: "caption-inspector-heading", label: "Captions" },
+  { id: "text-heading", label: "Text" },
+  { id: "transitions-heading", label: "Transitions" },
   { id: "layout-heading", label: "Versions and layout" },
   { id: "export-heading", label: "Export" },
   { id: "plan-heading", label: "AI edit plan" },
