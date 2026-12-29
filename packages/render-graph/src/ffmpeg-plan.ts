@@ -152,7 +152,9 @@ export function buildFfmpegPlan(graph: RenderGraph, options: FfmpegPlanOptions):
       out.push(
         `${canvasChain}[${tag}${name}c]`,
         `${placeChain(layer, originUs)}[${tag}${name}l]`,
-        `[${tag}${name}c][${tag}${name}l]overlay=x=${layer.centerX.toFixed(2)}-w/2:y=${layer.centerY.toFixed(2)}-h/2,${tail}`,
+        // format=auto keeps the side in RGB: overlay's default, yuv420, would halve its
+        // colour resolution before the blend (the Preview blends full-resolution RGB).
+        `[${tag}${name}c][${tag}${name}l]overlay=x=${layer.centerX.toFixed(2)}-w/2:y=${layer.centerY.toFixed(2)}-h/2:format=auto,${tail}`,
       );
     }
     const xfade = (a: string, b: string, offsetUs: number, output: string) =>
