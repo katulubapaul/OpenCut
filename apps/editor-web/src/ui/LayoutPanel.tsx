@@ -11,6 +11,7 @@ import { useId, useState } from "react";
 
 import { activeVariant } from "../store/editor-store.js";
 import { useEditor, useEditorState } from "./editor-context.js";
+import { PlacementFields } from "./PlacementFields.js";
 import { clipName, trackLabels } from "./Timeline.js";
 import { formatTimecode } from "./timecode.js";
 
@@ -407,6 +408,21 @@ function Reframe({
   );
 }
 
+/** Placement of the selected picture or video on a graphics Track. */
+function OverlayPlacement({ variant }: { variant: TimelineVariantV1 }) {
+  const selection = useEditorState((state) => state.selection.clips);
+  const ref = selection.length === 1 ? selection[0] : undefined;
+  const track = variant.tracks.find((item) => item.id === ref?.trackId);
+  const clip = track?.clips.find((item) => item.id === ref?.clipId);
+  if (ref === undefined || track?.kind !== "graphic" || clip?.assetId == null) return null;
+  return (
+    <div className="panel-card">
+      <h4>Selected overlay</h4>
+      <PlacementFields variant={variant} target={ref} />
+    </div>
+  );
+}
+
 export function LayoutPanel() {
   const snapshot = useEditorState((state) => state.project.snapshot);
   const variant = activeVariant(snapshot);
@@ -414,6 +430,7 @@ export function LayoutPanel() {
   return (
     <section aria-labelledby="layout-heading" className="layout-panel">
       <h3 id="layout-heading">Versions and layout</h3>
+      <OverlayPlacement variant={variant} />
       <Versions snapshot={snapshot} />
       <Canvas variant={variant} />
       <Layouts snapshot={snapshot} variant={variant} />

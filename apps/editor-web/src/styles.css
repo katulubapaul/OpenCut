@@ -2602,3 +2602,104 @@ dl {
   color: var(--accent-text);
   text-decoration: underline;
 }
+
+/* Handles on the Preview for the selected overlay. */
+.overlay-layer {
+  position: absolute;
+  inset: 0;
+  line-height: normal;
+}
+
+.preview-stage:fullscreen .overlay-layer {
+  display: none;
+}
+
+.overlay-frame {
+  position: absolute;
+  box-sizing: border-box;
+  border: 1.5px solid #7c8cff;
+  box-shadow: 0 0 0 1px rgb(0 0 0 / 45%);
+  cursor: move;
+  touch-action: none;
+}
+
+.overlay-frame:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 3px;
+}
+
+.overlay-handle {
+  position: absolute;
+  width: 12px;
+  height: 12px;
+  border: 1.5px solid #7c8cff;
+  border-radius: 2px;
+  background: #fff;
+  touch-action: none;
+}
+
+.overlay-handle[data-corner="nw"] {
+  top: -7px;
+  left: -7px;
+  cursor: nwse-resize;
+}
+
+.overlay-handle[data-corner="ne"] {
+  top: -7px;
+  right: -7px;
+  cursor: nesw-resize;
+}
+
+.overlay-handle[data-corner="sw"] {
+  bottom: -7px;
+  left: -7px;
+  cursor: nesw-resize;
+}
+
+.overlay-handle[data-corner="se"] {
+  right: -7px;
+  bottom: -7px;
+  cursor: nwse-resize;
+}
+
+.overlay-rotate {
+  position: absolute;
+  top: -30px;
+  left: 50%;
+  width: 14px;
+  height: 14px;
+  margin-left: -7px;
+  border: 1.5px solid #7c8cff;
+  border-radius: 50%;
+  background: #fff;
+  cursor: grab;
+  touch-action: none;
+}
+
+.overlay-rotate::after {
+  position: absolute;
+  top: 12px;
+  left: 50%;
+  width: 1.5px;
+  height: 16px;
+  background: #7c8cff;
+  content: "";
+}
+
+.overlay-guide {
+  position: absolute;
+  background: #ff4fa3;
+  pointer-events: none;
+}
+
+.overlay-guide[data-axis="x"] {
+  top: 0;
+  bottom: 0;
+  width: 1px;
+}
+
+.overlay-guide[data-axis="y"] {
+  right: 0;
+  left: 0;
+  height: 1px;
+}

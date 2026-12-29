@@ -6,7 +6,12 @@ import {
   browserPreviewEnvironment,
   type PreviewEnvironment,
 } from "../preview/preview-environment.js";
-import { activeVariant, type PreviewQualityLevel } from "../store/editor-store.js";
+import { OverlayHandles } from "./OverlayHandles.js";
+import {
+  activeVariant,
+  withOverlayDraft,
+  type PreviewQualityLevel,
+} from "../store/editor-store.js";
 import { CommandBar } from "./CommandBar.js";
 import { useEditor, useEditorState } from "./editor-context.js";
 import { Icon } from "./icons.js";
@@ -125,7 +130,9 @@ export function PreviewMonitor({ environment }: { environment?: PreviewEnvironme
     });
 
     let previous = store.getState();
-    if (previous.project.snapshot !== null) engine.setSnapshot(previous.project.snapshot);
+    if (previous.project.snapshot !== null) {
+      engine.setSnapshot(withOverlayDraft(previous.project.snapshot, previous.overlayDraft));
+    }
     engine.seek(previous.playheadUs);
 
     async function startPlayback(): Promise<void> {
@@ -139,8 +146,12 @@ export function PreviewMonitor({ environment }: { environment?: PreviewEnvironme
       const last = previous;
       previous = current;
       const nextSnapshot = current.project.snapshot;
-      if (nextSnapshot !== null && nextSnapshot !== last.project.snapshot) {
-        engine.setSnapshot(nextSnapshot);
+      if (
+        nextSnapshot !== null &&
+        (nextSnapshot !== last.project.snapshot || current.overlayDraft !== last.overlayDraft)
+      ) {
+        // An overlay being dragged shows at its new place before the edit is made.
+        engine.setSnapshot(withOverlayDraft(nextSnapshot, current.overlayDraft));
       } else if (current.previewEpoch !== last.previewEpoch) {
         engine.invalidate();
       }
@@ -222,6 +233,7 @@ export function PreviewMonitor({ environment }: { environment?: PreviewEnvironme
               ))}
             </div>
           ) : null}
+          <OverlayHandles />
         </div>
       ) : (
         <p role="alert">

@@ -91,7 +91,7 @@ format, lint, typecheck, and tests passing.
   presets, and copying a style.
   - _Requirements: 5.1, 5.2, 5.3, 5.5, 8.1, 8.2, 8.4_
 
-- [ ] 5.3 Preview handles for move, resize, and rotate, with snapping guides, keyboard
+- [x] 5.3 Preview handles for move, resize, and rotate, with snapping guides, keyboard
   nudges, and numeric fields.
   - _Requirements: 6.1, 6.2, 6.3, 6.4_
 
