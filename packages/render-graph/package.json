@@ -16,6 +16,7 @@
   },
   "devDependencies": {
     "@opencut/test-fixtures": "0.0.0",
+    "@opencut/text-render": "0.0.0",
     "@types/node": "^22.10.0",
     "fast-check": "^4.0.0",
     "vitest": "^4.0.0"

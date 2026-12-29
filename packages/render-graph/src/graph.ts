@@ -1,4 +1,4 @@
-import type { CaptionStyleV1, TransitionV1, VisualTransformV1 } from "./contract-types.js";
+import type { CaptionStyleV1, ClipV1, TransitionV1, VisualTransformV1 } from "./contract-types.js";
 import type { ExportPreset } from "./presets.js";
 
 /** Easing names, as in `@opencut/motion`. */
@@ -27,6 +27,26 @@ export interface SourceNode {
   readonly sourceWidth: number | null;
   readonly sourceHeight: number | null;
   readonly hasAudio: boolean;
+}
+
+/**
+ * An overlay the Render Worker draws itself, frame by frame, with the Preview's
+ * compositor and text renderer (Requirements 9.2, 9.4): a Text Overlay, or a picture with
+ * an animation or an opacity. It stands in for a source: the worker writes the frames to a
+ * lossless video of the whole canvas (or one picture when no frame changes), whose time 0
+ * is Timeline frame `firstFrame` at the preset's frame rate.
+ */
+export interface DrawnNode {
+  readonly id: string;
+  readonly type: "drawn";
+  readonly clipId: string;
+  readonly kind: "text" | "image";
+  /** The Clip: its timing, transform, opacity, animation, and text. */
+  readonly clip: ClipV1;
+  /** file: URI of the picture, for `image`. */
+  readonly imageUri: string | null;
+  readonly firstFrame: number;
+  readonly frameCount: number;
 }
 
 /**
@@ -61,6 +81,8 @@ export interface PlaceNode {
   readonly centerX: number;
   readonly centerY: number;
   readonly rotationDeg: number;
+  /** Opacity of a video overlay, when it has one (0..1). */
+  readonly opacity?: number;
 }
 
 export interface CanvasNode {
@@ -161,6 +183,7 @@ export interface EncodeNode {
 
 export type RenderNode =
   | SourceNode
+  | DrawnNode
   | TrimNode
   | PlaceNode
   | CanvasNode
@@ -186,6 +209,7 @@ export interface RenderGraph {
 export function nodeInputs(node: RenderNode): readonly string[] {
   switch (node.type) {
     case "source":
+    case "drawn":
     case "canvas":
       return [];
     case "trim":

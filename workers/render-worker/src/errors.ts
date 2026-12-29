@@ -24,6 +24,7 @@ export const RENDER_ERROR_CODES = {
   protocolError: "RENDER_WORKER_PROTOCOL_ERROR",
   interrupted: "RENDER_INTERRUPTED",
   internal: "RENDER_INTERNAL_ERROR",
+  overlayFailed: "RENDER_OVERLAY_FAILED",
 } as const;
 
 export const RENDER_ERROR_MESSAGES: Readonly<Record<string, string>> = {
@@ -53,6 +54,8 @@ export const RENDER_ERROR_MESSAGES: Readonly<Record<string, string>> = {
     "The export process sent an invalid message and was stopped. Export again.",
   [RENDER_ERROR_CODES.interrupted]: "OpenCut stopped during the export.",
   [RENDER_ERROR_CODES.internal]: "The export failed because of an unexpected error. Export again.",
+  [RENDER_ERROR_CODES.overlayFailed]:
+    "A picture used as an overlay could not be read. Use a PNG, JPEG, or WebP file, then export again.",
 };
 
 export class RenderJobError extends Error {

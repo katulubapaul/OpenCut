@@ -17,13 +17,14 @@ import {
 } from "@opencut/render-graph";
 
 import { RENDER_ERROR_CODES, RenderJobError } from "./errors.js";
+import { drawOverlays } from "./overlay-frames.js";
 import type { RenderOutput, RenderWorkerJob, RenderWorkerProgress } from "./protocol.js";
 
 /*
  * Runs one Render Job inside the worker (Requirements 8.2–8.6).
  *
  * 1. preparing: re-validate the graph and every folder, write caption scripts into the
- *    job's scratch folder.
+ *    job's scratch folder, and draw the overlays (Text Overlays, animated pictures) there.
  * 2. rendering: run the FFmpeg plan, writing to a temporary file in the scratch folder,
  *    and report progress from FFmpeg's output time.
  * 3. verifying: probe the temporary file and check streams, size, codecs, and duration
@@ -83,8 +84,23 @@ export async function runRenderJob(
 
   try {
     await mkdir(workDirectory, { recursive: true });
+    const overlays = await drawOverlays(graph, {
+      workDirectory,
+      policy,
+      media: options.media,
+      timeoutMs: job.timeoutMs,
+      ...(options.signal === undefined ? {} : { signal: options.signal }),
+      onProgress: (share) =>
+        report({ phase: "preparing", percent: PREPARING_END * share, processedDurationUs: null }),
+    });
+    checkCancelled();
     const plan = buildFfmpegPlan(graph, {
       scriptPath: (index) => join(workDirectory, `captions-${String(index)}.ass`),
+      drawnInput: (nodeId) => {
+        const overlay = overlays.get(nodeId);
+        if (overlay === undefined) throw new RenderJobError(RENDER_ERROR_CODES.invalidJob);
+        return overlay;
+      },
     });
     for (const script of plan.scripts) await writeFile(script.path, script.content, "utf8");
     const temporaryOutput = join(workDirectory, "output.mp4");
