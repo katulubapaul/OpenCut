@@ -8,11 +8,17 @@ import { syncAction } from "./playback-clock.js";
  *
  * - Paused or scrubbing: one muted element per asset is seeked to each requested frame,
  *   and the frame is copied into an ImageBitmap. Seeks on one element run one at a time.
- * - Playing: each active Clip gets its own element that plays at normal speed. Its picture
- *   is drawn directly and its sound is the Clip's audio. On every presented frame the
- *   element is compared with the playback clock. Drift beyond the A/V tolerance is
- *   removed by adjusting its playback rate, and large drift by seeking, so sound,
- *   picture, and Captions stay together. Elements are never corrected mid-seek.
+ * - Playing: each active Clip gets its own element that plays at the Clip's speed. Its
+ *   picture is drawn directly and its sound is the Clip's audio.
+ * - The media leads. One element, the lead (the first audible Clip, else the first
+ *   video), sets Timeline time: `leadTimeUs()` reports where it is, and the engine
+ *   follows it. While the lead is still loading, seeking, or waiting for data, Timeline
+ *   time holds, so playback waits for the media like a video player instead of running
+ *   ahead and forcing seeks that stall large files again and again.
+ * - Every other element is compared with Timeline time on each presented frame. Drift
+ *   beyond the A/V tolerance is removed by adjusting its playback rate, and large drift
+ *   by seeking, so sound, picture, and Captions stay together. Elements are never
+ *   corrected mid-seek.
  */
 
 export interface VideoElementLike {
@@ -26,6 +32,7 @@ export interface VideoElementLike {
   playbackRate: number;
   readonly seeking: boolean;
   readonly paused: boolean;
+  readonly ended?: boolean;
   readonly readyState: number;
   readonly videoWidth: number;
   readonly videoHeight: number;
@@ -49,6 +56,8 @@ export interface MediaElementRuntimeOptions {
 
 /** HTMLMediaElement.HAVE_CURRENT_DATA */
 const HAVE_CURRENT_DATA = 2;
+/** HTMLMediaElement.HAVE_FUTURE_DATA: enough to keep playing. */
+const HAVE_FUTURE_DATA = 3;
 
 class AbortedError extends Error {
   public constructor() {
@@ -90,8 +99,12 @@ interface LiveElement {
   readonly element: VideoElementLike;
   readonly assetId: string;
   ready: boolean;
-  /** Source time the clock wanted at the latest sync. */
+  /** Source time Timeline time wanted at the latest sync, and that Timeline time. */
   wantedSourceUs: number;
+  timelineUs: number;
+  /** Source time per Timeline time. */
+  speed: number;
+  audible: boolean;
 }
 
 export class MediaElementRuntime implements FrameDecoder<DrawableFrame> {
@@ -186,7 +199,7 @@ export class MediaElementRuntime implements FrameDecoder<DrawableFrame> {
     if (this.#disposed) return;
     const wanted = new Map<
       string,
-      { assetId: string; sourceTimeUs: number; voice: AudioVoice | null }
+      { assetId: string; sourceTimeUs: number; speed: number; voice: AudioVoice | null }
     >();
     if (playing) {
       for (const layer of composition.layers) {
@@ -194,6 +207,7 @@ export class MediaElementRuntime implements FrameDecoder<DrawableFrame> {
           wanted.set(layer.clipId, {
             assetId: layer.assetId,
             sourceTimeUs: layer.sourceTimeUs,
+            speed: layer.speed,
             voice: null,
           });
         }
@@ -204,10 +218,12 @@ export class MediaElementRuntime implements FrameDecoder<DrawableFrame> {
         wanted.set(voice.clipId, {
           assetId: voice.assetId,
           sourceTimeUs: existing?.sourceTimeUs ?? voice.sourceTimeUs,
+          speed: voice.speed,
           voice,
         });
       }
     }
+    const lead = this.#leadClipId(wanted);
 
     for (const [clipId, live] of this.#live) {
       if (!wanted.has(clipId)) {
@@ -226,17 +242,65 @@ export class MediaElementRuntime implements FrameDecoder<DrawableFrame> {
       element.muted = want.voice === null;
       element.volume = Math.min(1, Math.max(0, want.voice?.gain ?? 0));
       live.wantedSourceUs = want.sourceTimeUs;
+      live.timelineUs = composition.timeUs;
+      live.speed = want.speed;
+      live.audible = want.voice !== null;
       if (!live.ready) continue;
-      if (element.paused) void element.play().catch(() => undefined);
+      if (element.paused && !element.ended) void element.play().catch(() => undefined);
+      if (clipId === lead) {
+        // The lead sets Timeline time, so it only needs its base speed.
+        if (element.playbackRate !== want.speed) element.playbackRate = want.speed;
+        continue;
+      }
       if (element.seeking) continue;
+      // Sync in Timeline time, then scale the correction to the Clip's speed.
       const action = syncAction(
         want.sourceTimeUs,
         Math.round(element.currentTime * 1_000_000),
-        element.playbackRate,
+        element.playbackRate / want.speed,
       );
-      if (element.playbackRate !== action.playbackRate) element.playbackRate = action.playbackRate;
+      const rate = Math.round(action.playbackRate * want.speed * 1_000) / 1_000;
+      if (element.playbackRate !== rate) element.playbackRate = rate;
       if (action.kind === "seek") element.currentTime = action.sourceTimeUs / 1_000_000;
     }
+  }
+
+  /** The Clip whose element leads: the first audible one, else the first video. */
+  #leadClipId(wanted: ReadonlyMap<string, { voice: AudioVoice | null }>): string | null {
+    let first: string | null = null;
+    for (const [clipId, want] of wanted) {
+      if (want.voice !== null) return clipId;
+      first ??= clipId;
+    }
+    return first;
+  }
+
+  /**
+   * Timeline time set by the lead element while playing, or null when no element leads
+   * (nothing is playing, or the lead reached the end of its file). While the lead is
+   * loading, seeking, or short of data, this is where it is, so Timeline time waits.
+   */
+  public leadTimeUs(): number | null {
+    let lead: LiveElement | undefined;
+    for (const live of this.#live.values()) {
+      if (live.audible) {
+        lead = live;
+        break;
+      }
+      lead ??= live;
+    }
+    if (lead === undefined) return null;
+    if (!lead.ready) return lead.timelineUs;
+    const { element } = lead;
+    if (element.ended === true) return null;
+    const sourceUs = Math.round(element.currentTime * 1_000_000);
+    if (element.seeking || element.readyState < HAVE_FUTURE_DATA) {
+      // Waiting: hold where the lead is (or where it was asked to go while seeking).
+      return (
+        lead.timelineUs + (element.seeking ? 0 : (sourceUs - lead.wantedSourceUs) / lead.speed)
+      );
+    }
+    return Math.round(lead.timelineUs + (sourceUs - lead.wantedSourceUs) / lead.speed);
   }
 
   #startLive(clipId: string, assetId: string, sourceTimeUs: number): LiveElement {
@@ -245,6 +309,9 @@ export class MediaElementRuntime implements FrameDecoder<DrawableFrame> {
       assetId,
       ready: false,
       wantedSourceUs: sourceTimeUs,
+      timelineUs: 0,
+      speed: 1,
+      audible: false,
     };
     this.#live.set(clipId, live);
     void this.#options.resolveMediaUrl(assetId).then((url) => {
@@ -280,7 +347,16 @@ export class MediaElementRuntime implements FrameDecoder<DrawableFrame> {
     this.#live.clear();
     for (const pending of this.#seekElements.values()) {
       void pending.then(
-        (element) => this.#stopLive({ element, assetId: "", ready: false, wantedSourceUs: 0 }),
+        (element) =>
+          this.#stopLive({
+            element,
+            assetId: "",
+            ready: false,
+            wantedSourceUs: 0,
+            timelineUs: 0,
+            speed: 1,
+            audible: false,
+          }),
         () => undefined,
       );
     }

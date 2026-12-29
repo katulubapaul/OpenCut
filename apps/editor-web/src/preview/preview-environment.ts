@@ -1,5 +1,4 @@
 import {
-  audioContextClock,
   chooseDecodePath,
   detectPreviewCapabilities,
   MediaElementRuntime,
@@ -19,9 +18,9 @@ import {
  * browser environment always uses media elements (`preferWebCodecs: false`). Capability
  * detection still runs, so the Preview can report what the browser supports.
  *
- * Clock: the Web Audio clock once an AudioContext is running (it needs a user gesture,
- * which pressing Play provides), otherwise the performance clock. The source changes only
- * while paused, because playback re-anchors on play.
+ * Clock: the performance clock. While playing, the leading media element sets Timeline
+ * time (see MediaElementRuntime), and the clock only carries time between its readings
+ * and through parts with no media.
  */
 
 export interface PreviewRuntime {
@@ -56,12 +55,6 @@ class SwitchableClock implements MonotonicClock {
   public nowUs(): number {
     return this.#source.nowUs();
   }
-}
-
-interface AudioContextLike {
-  readonly currentTime: number;
-  readonly state: string;
-  resume(): Promise<void>;
 }
 
 /** Decodes still images once with `createImageBitmap`; videos go to the media runtime. */
@@ -103,7 +96,6 @@ export function browserPreviewEnvironment(
 ): PreviewEnvironment {
   const capabilities = detectPreviewCapabilities(scope as unknown as Record<string, unknown>);
   const clock = new SwitchableClock(performanceClock(scope.performance));
-  let audioContext: AudioContextLike | null = null;
   return {
     decodePath: chooseDecodePath(capabilities, { preferWebCodecs: false }),
     clock,
@@ -111,19 +103,10 @@ export function browserPreviewEnvironment(
       return canvas.getContext("2d") as unknown as Canvas2DLike | null;
     },
     async prepareClock() {
-      if (!capabilities.webAudio) return;
-      try {
-        if (audioContext === null) {
-          const AudioContextClass = (
-            scope as unknown as { AudioContext: new () => AudioContextLike }
-          ).AudioContext;
-          audioContext = new AudioContextClass();
-        }
-        if (audioContext.state !== "running") await audioContext.resume();
-        if (audioContext.state === "running") clock.use(audioContextClock(audioContext));
-      } catch {
-        // Keep the performance clock.
-      }
+      // Nothing to prepare. The Web Audio clock is not used: all sound plays through the
+      // media elements, which lead Timeline time while playing, and an AudioContext's
+      // clock can stand still for seconds after it starts (or for good, without an audio
+      // device), which froze playback. The performance clock always advances.
     },
     requestFrame: (callback) => scope.requestAnimationFrame(() => callback()),
     cancelFrame: (handle) => scope.cancelAnimationFrame(handle as number),
