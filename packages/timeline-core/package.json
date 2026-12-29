@@ -4,15 +4,19 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "prebuild": "npm run build --workspace=@opencut/contracts && npm run build --workspace=@opencut/fonts && npm run build --workspace=@opencut/transitions",
     "build": "tsc --project tsconfig.build.json"
   },
   "dependencies": {
-    "@opencut/contracts": "0.0.0"
+    "@opencut/contracts": "0.0.0",
+    "@opencut/fonts": "0.0.0",
+    "@opencut/transitions": "0.0.0"
   },
   "devDependencies": {
     "@opencut/test-fixtures": "0.0.0",
     "fast-check": "^4.0.0",
-    "vitest": "^4.0.0"
+    "vitest": "^4.0.0",
+    "@opencut/motion": "0.0.0"
   },
   "exports": {
     ".": "./dist/index.js"

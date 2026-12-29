@@ -1,3 +1,4 @@
+import { trackOverlayIssues, transitionDurationIssues } from "./overlay-invariants.js";
 import {
   ClipV1Schema,
   ProjectSnapshotV1Schema,
@@ -152,6 +153,9 @@ function validateTrackInvariants(
   path: readonly (string | number)[],
   issues: DomainValidationIssue[],
 ): void {
+  for (const [issuePath, message] of trackOverlayIssues(track)) {
+    invariant(issues, [...path, ...issuePath], message);
+  }
   const clipIds = new Set<string>();
   track.clips.forEach((clip, index) => {
     const clipPath = [...path, "clips", index];
@@ -324,6 +328,9 @@ function validateProjectInvariants(
         }
         validateAssetCompatibility(track, clip, asset, clipPath, issues);
       });
+      for (const [issuePath, message] of transitionDurationIssues(track, project.assets)) {
+        invariant(issues, ["variants", variantId, "tracks", trackIndex, ...issuePath], message);
+      }
     });
   }
 

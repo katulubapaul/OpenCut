@@ -1,5 +1,7 @@
 import { z } from "zod";
 
+import { ClipAnimationV1Schema, TextStyleV1Schema, TransitionV1Schema } from "./overlays.js";
+
 import {
   IdSchema,
   NonNegativeIntegerSchema,
@@ -83,7 +85,15 @@ export const CaptionStyleSchema = z
 
 export const GeneratedContentSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("caption"), text: z.string(), style: CaptionStyleSchema }).strict(),
-  z.object({ type: z.literal("text"), text: z.string(), style: CaptionStyleSchema }).strict(),
+  z
+    .object({
+      type: z.literal("text"),
+      text: z.string(),
+      style: CaptionStyleSchema,
+      /** The full Text Style. Text made before Text Overlays existed has none. */
+      textStyle: TextStyleV1Schema.optional(),
+    })
+    .strict(),
   z.object({ type: z.literal("chapter_marker"), title: z.string().min(1) }).strict(),
   z.object({ type: z.literal("emphasis"), label: z.string().min(1) }).strict(),
 ]);
@@ -99,6 +109,10 @@ export const ClipV1Schema = z
     transform: VisualTransformSchema.nullable(),
     gain: z.number().nonnegative().finite().nullable(),
     generatedContent: GeneratedContentSchema.nullable(),
+    /** 0 (invisible) to 1. Clips made before overlay opacity existed have none: 1. */
+    opacity: z.number().min(0).max(1).optional(),
+    /** In, Out, Emphasis and Keyframes of an overlay. None when absent. */
+    animation: ClipAnimationV1Schema.nullable().optional(),
   })
   .strict();
 
@@ -109,6 +123,8 @@ export const TrackV1Schema = z
     order: NonNegativeIntegerSchema,
     rippleEnabled: z.boolean(),
     clips: z.array(ClipV1Schema),
+    /** Transitions on this Track. Tracks made before Transitions existed have none. */
+    transitions: z.array(TransitionV1Schema).optional(),
   })
   .strict();
 
