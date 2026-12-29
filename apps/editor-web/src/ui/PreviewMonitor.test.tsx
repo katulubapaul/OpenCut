@@ -163,6 +163,44 @@ describe("PreviewMonitor", () => {
     expect(store.getState().preview).toMatchObject({ quality: "half", suggestedQuality: null });
   });
 
+  it("says when a Transition is shown as a dissolve", async () => {
+    const snapshot = lessonSnapshot();
+    const variant = snapshot.variants[snapshot.activeVariantId];
+    if (variant === undefined) throw new Error("No variant");
+    snapshot.variants[snapshot.activeVariantId] = {
+      ...variant,
+      tracks: variant.tracks.map((track) =>
+        track.id === "video-1"
+          ? {
+              ...track,
+              transitions: [
+                {
+                  id: "out",
+                  kind: "wipe_left",
+                  fromClipId: "clip-a",
+                  toClipId: null,
+                  durationUs: 1_000_000,
+                  easing: "linear",
+                  audioCrossfade: true,
+                },
+              ],
+            }
+          : track,
+      ),
+    };
+    // The fake environment has no WebGL, so the wipe falls back to a dissolve.
+    const { store, fake } = await openPreview(snapshot);
+    const note = () => screen.getByTestId("preview-simplified").textContent;
+    act(() => store.setPlayhead(2_500_000));
+    act(() => fake.tick());
+    expect(note()).toBe(
+      "Simplified Preview: this transition is shown as a dissolve. The export is not affected.",
+    );
+    act(() => store.setPlayhead(1_500_000));
+    act(() => fake.tick());
+    expect(note()).toBe("");
+  });
+
   it("redraws after an edit", async () => {
     const { store, fake } = await openPreview();
     act(() => store.setPlayhead(1_500_000));

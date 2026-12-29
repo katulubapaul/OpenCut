@@ -72,6 +72,8 @@ export interface PreviewEngineOptions {
   readonly unavailableLabel?: (layer: MediaLayer) => string;
   /** Draws Transitions with xfade shaders; without it they are dissolves. */
   readonly transitions?: TransitionDrawing;
+  /** Called when the frame on screen starts or stops showing a Transition as a dissolve. */
+  readonly onSimplified?: (simplified: boolean) => void;
 }
 
 export class PreviewEngine {
@@ -86,6 +88,7 @@ export class PreviewEngine {
   #frameHandle: unknown = null;
   #redrawQueued = false;
   #disposed = false;
+  #simplified = false;
   #lastComposition: PreviewComposition | null = null;
 
   public constructor(options: PreviewEngineOptions) {
@@ -238,7 +241,7 @@ export class PreviewEngine {
 
     let late = false;
     const visibleClips = new Set<string>();
-    drawComposition(this.#options.context, composition, {
+    const drawn = drawComposition(this.#options.context, composition, {
       scale: QUALITY_SCALE[this.#quality],
       ...(this.#options.unavailableLabel === undefined
         ? {}
@@ -257,6 +260,11 @@ export class PreviewEngine {
         return this.#held.get(layer.clipId);
       },
     });
+    const simplified = drawn.simplifiedTransitions > 0;
+    if (simplified !== this.#simplified) {
+      this.#simplified = simplified;
+      this.#options.onSimplified?.(simplified);
+    }
     for (const clipId of this.#held.keys()) {
       if (!visibleClips.has(clipId)) this.#held.delete(clipId);
     }

@@ -240,7 +240,7 @@ describe("drawing Transitions", () => {
     const { context, drawn } = alphaContext();
     const surfaces = [alphaContext(), alphaContext()];
     const composition = composeAt(cutSnapshot([wipe]), 2_000_000);
-    drawComposition(
+    const result = drawComposition(
       context,
       { ...composition, layers: composition.layers.slice(0, 1) },
       {
@@ -252,6 +252,7 @@ describe("drawing Transitions", () => {
         },
       },
     );
+    expect(result.simplifiedTransitions).toBe(1);
     expect(drawn).toEqual([
       ["first-frame", 1],
       ["second-frame", 0.5],
