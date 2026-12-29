@@ -1,6 +1,17 @@
-import { defaultRenderFileName, type RenderJobV1 } from "@opencut/contracts";
-import { useEffect, useId, useRef, useState } from "react";
+import {
+  defaultRenderFileName,
+  type RenderJobV1,
+  type TimelineVariantV1,
+} from "@opencut/contracts";
+import type { CodePointRanges } from "@opencut/fonts";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 
+import {
+  characterList,
+  fontFilesUsed,
+  glyphWarnings,
+  type GlyphWarning,
+} from "../export/glyph-warnings.js";
 import { activeVariant } from "../store/editor-store.js";
 import { useEditor, useEditorState } from "./editor-context.js";
 import { Icon } from "./icons.js";
@@ -160,6 +171,64 @@ function RenderItem({
   );
 }
 
+/** Warnings about characters the version's fonts cannot draw (Requirement 9.5). */
+function useGlyphWarnings(variant: TimelineVariantV1 | undefined): GlyphWarning[] {
+  const { store } = useEditor();
+  const [coverage, setCoverage] = useState<ReadonlyMap<string, CodePointRanges>>(new Map());
+  const files = variant === undefined ? [] : fontFilesUsed(variant);
+  const key = files.join("\n");
+  useEffect(() => {
+    let live = true;
+    const wanted = key === "" ? [] : key.split("\n");
+    void Promise.all(
+      wanted.map(async (file) => [file, await store.fontCoverage(file)] as const),
+    ).then((loaded) => {
+      if (!live) return;
+      setCoverage(
+        new Map(
+          loaded.flatMap(([file, ranges]) =>
+            ranges === null ? [] : [[file, ranges] as [string, CodePointRanges]],
+          ),
+        ),
+      );
+    });
+    return () => {
+      live = false;
+    };
+  }, [store, key]);
+  return useMemo(
+    () => (variant === undefined ? [] : glyphWarnings(variant, coverage)),
+    [variant, coverage],
+  );
+}
+
+function GlyphWarnings({ warnings }: { warnings: readonly GlyphWarning[] }) {
+  const headingId = useId();
+  if (warnings.length === 0) return null;
+  return (
+    <div
+      className="export-warning"
+      role="status"
+      aria-labelledby={headingId}
+      data-testid="glyph-warnings"
+    >
+      <p id={headingId}>
+        <strong>Some text uses characters its font cannot draw.</strong> They will show in a
+        different font. Change the font or the text, or export anyway.
+      </p>
+      <ul>
+        {warnings.map((warning) => (
+          <li key={warning.clipId}>
+            “{warning.text.length > 40 ? `${warning.text.slice(0, 40)}…` : warning.text}” at{" "}
+            {formatTimecode(warning.startUs)}: {warning.fontName} has no{" "}
+            {characterList(warning.characters)}.
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
 export function ExportPanel() {
   const { store } = useEditor();
   const snapshot = useEditorState((state) => state.project.snapshot);
@@ -172,6 +241,8 @@ export function ExportPanel() {
   const [focusJobId, setFocusJobId] = useState<string | null>(null);
   const ids = { variant: useId(), preset: useId(), file: useId() };
   const projectId = snapshot?.projectId ?? null;
+  const shownVariant = snapshot?.variants[variantId] ?? activeVariant(snapshot);
+  const warnings = useGlyphWarnings(shownVariant);
 
   useEffect(() => {
     if (projectId !== null) void store.loadExportOptions();
@@ -290,6 +361,7 @@ export function ExportPanel() {
               {preset.aspectRatio} version in Versions and layout.
             </p>
           ) : null}
+          <GlyphWarnings warnings={warnings} />
           <div className="actions">
             <button
               type="submit"

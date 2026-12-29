@@ -2379,3 +2379,22 @@ dl {
     padding: 8px 12px;
   }
 }
+
+/* Characters a Text Overlay's font cannot draw, shown before export. */
+.export-warning {
+  border: 1px solid var(--warning);
+  border-radius: 8px;
+  background: var(--warning-bg);
+  color: var(--text);
+  padding: 8px 12px;
+  margin: 8px 0;
+}
+
+.export-warning p {
+  margin: 0 0 4px;
+}
+
+.export-warning ul {
+  margin: 0;
+  padding-left: 20px;
+}

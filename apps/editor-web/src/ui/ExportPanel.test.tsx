@@ -1,5 +1,10 @@
 // @vitest-environment jsdom
-import type { ProjectSnapshotV1, RenderJobV1 } from "@opencut/contracts";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+
+import type { ClipV1, ProjectSnapshotV1, RenderJobV1 } from "@opencut/contracts";
+import { FONT_FILES_DIR } from "@opencut/fonts/node";
+import { DEFAULT_TEXT_STYLE } from "@opencut/text-render";
 import { MEDIA_FIXTURES, ProjectBuilder } from "@opencut/test-fixtures";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
@@ -28,9 +33,9 @@ function lesson(): ProjectSnapshotV1 {
   return builder.build() as ProjectSnapshotV1;
 }
 
-async function open() {
-  const snapshot = lesson();
+async function open(snapshot = lesson(), setup: (client: FakeServiceClient) => void = () => {}) {
   const client = new FakeServiceClient(snapshot);
+  setup(client);
   client.applyEdits = true;
   const recorder = createEventRecorder();
   const store = createEditorStore({
@@ -54,6 +59,66 @@ async function open() {
 }
 
 const panel = () => screen.getByRole("region", { name: "Export" });
+
+describe("ExportPanel glyph warnings", () => {
+  /** The lesson with a Bebas Neue title that has Cyrillic and an arrow. */
+  function titled(): ProjectSnapshotV1 {
+    const snapshot = lesson();
+    const variant = snapshot.variants[snapshot.activeVariantId]!;
+    const title: ClipV1 = {
+      id: "title",
+      assetId: null,
+      timelineStartUs: 1_500_000,
+      timelineDurationUs: 1_000_000,
+      sourceStartUs: 0,
+      sourceDurationUs: 1_000_000,
+      transform: null,
+      gain: null,
+      generatedContent: {
+        type: "text",
+        text: "Урок → one",
+        style: {
+          fontFamily: "sans-serif",
+          fontSizePx: 40,
+          color: "#fff",
+          backgroundColor: null,
+          align: "center",
+        },
+        textStyle: { ...DEFAULT_TEXT_STYLE, fontId: "bebas_neue" },
+      },
+    };
+    snapshot.variants[snapshot.activeVariantId] = {
+      ...variant,
+      tracks: [...variant.tracks, { id: "g", kind: "graphic", order: 5, clips: [title] } as never],
+    };
+    return snapshot;
+  }
+
+  it("names the characters a font cannot draw, and still allows the export", async () => {
+    const bytes = readFileSync(join(FONT_FILES_DIR, "BebasNeue.ttf"));
+    await open(titled(), (client) => {
+      client.fontFiles.set(
+        "BebasNeue.ttf",
+        bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength),
+      );
+    });
+    const warning = await within(panel()).findByTestId("glyph-warnings");
+    expect(warning.textContent).toBe(
+      "Some text uses characters its font cannot draw. They will show in a different font. Change the font or the text, or export anyway.“Урок → one” at 00:01.500: Bebas Neue has no “У” (U+0423), “р” (U+0440), “о” (U+043E), “к” (U+043A) and “→” (U+2192).",
+    );
+    expect(
+      (within(panel()).getByRole("button", { name: /^Export / }) as HTMLButtonElement).disabled,
+    ).toBe(false);
+  });
+
+  it("shows nothing when the font cannot be loaded", async () => {
+    const { client } = await open(titled());
+    await waitFor(() =>
+      expect(client.calls.some((call) => call.method === "getFontFile")).toBe(true),
+    );
+    expect(within(panel()).queryByTestId("glyph-warnings")).toBeNull();
+  });
+});
 
 function event(snapshot: ProjectSnapshotV1, job: RenderJobV1) {
   return {
