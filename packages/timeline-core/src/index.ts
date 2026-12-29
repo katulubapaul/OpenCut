@@ -12,3 +12,4 @@ export * from "./captions.js";
 export * from "./layout-templates.js";
 export * from "./safe-zones.js";
 export * from "./reframing.js";
+export * from "./overlay-invariants.js";

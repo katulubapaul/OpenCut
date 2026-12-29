@@ -104,8 +104,19 @@ coverage check uses the font files' character maps (Requirement 9.5).
 
 ## Data Model Changes
 
-The Project format moves to schema version 2. An upgrade function reads version 1
-snapshots: tracks get an empty `transitions` list, and clips get no animation.
+Every new field is optional, the convention the Project format already uses for
+additions (variant names, reframing). Snapshots saved before these features exist parse
+and validate unchanged, and parsing adds nothing to them, so earlier snapshots stay
+restorable byte for byte (Requirement 10.3). Readers use `transitionsOf`, `clipOpacity`,
+and `clipAnimation` from Timeline Core for the defaults (no Transitions, opacity 1, no
+animation).
+
+This was chosen over bumping the contract schema version to 2. That version is shared by
+every request, response, and stored record, so bumping it would have changed far more
+than the Project format, and an explicit upgrade step adds nothing while all changes are
+additions. A version bump stays the right tool for a change that is not additive.
+
+The schemas are in `packages/contracts/src/overlays.ts`.
 
 ```ts
 type EasingV1 = "linear" | "ease_in" | "ease_out" | "ease_in_out" | "back" | "elastic"
@@ -147,9 +158,10 @@ interface ClipAnimationV1 {
 }
 ```
 
-- `ClipV1` gains `opacity: number` (default 1) and `animation: ClipAnimationV1 | null`.
-- Generated content of type `text` gains `style: TextStyleV1`. Captions keep
-  `CaptionStyle`.
+- `ClipV1` gains optional `opacity` (default 1) and optional `animation`.
+- `TrackV1` gains optional `transitions`.
+- Generated content of type `text` gains optional `textStyle: TextStyleV1` (its existing
+  `style` stays, for text made earlier). Captions keep `CaptionStyle`.
 
 ### New commands
 

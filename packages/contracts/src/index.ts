@@ -4,6 +4,7 @@ export * from "./common.js";
 export * from "./events.js";
 export * from "./jobs.js";
 export * from "./mcp.js";
+export * from "./overlays.js";
 export * from "./plans.js";
 export * from "./project.js";
 export * from "./timeline.js";

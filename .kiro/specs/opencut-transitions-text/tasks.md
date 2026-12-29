@@ -33,8 +33,8 @@ format, lint, typecheck, and tests passing.
 
 ### 2. Model and Commands
 
-- [ ] 2.1 Add schema version 2 (Transitions, Text Style, opacity, animation) and the
-  upgrade from version 1, with old snapshots still restorable.
+- [x] 2.1 Add Transitions, Text Style, opacity, and animation to the Project format as
+  optional fields, so earlier snapshots load and restore unchanged, with validation rules.
   - _Requirements: 10.3_
 
 - [ ] 2.2 Add `set_transition`, `remove_transition`, and `apply_transition_to_track`, and
