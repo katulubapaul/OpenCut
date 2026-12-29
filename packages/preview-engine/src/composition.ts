@@ -1,4 +1,4 @@
-import { ease } from "@opencut/motion";
+import { ease, evaluateMotion, type MotionState } from "@opencut/motion";
 import { transitionKind } from "@opencut/transitions";
 
 import type {
@@ -7,6 +7,7 @@ import type {
   ClipV1,
   ProjectSnapshotV1,
   SourceAssetV1,
+  TextStyleV1,
   TrackV1,
   TransitionV1,
   VisualTransform,
@@ -58,6 +59,11 @@ export interface MediaLayer extends LayerBase {
   readonly speed: number;
   readonly transform: VisualTransform | null;
   readonly available: boolean;
+  /**
+   * Position, scale, rotation, opacity, and effects at this time, for overlays with an
+   * animation or an opacity (graphic Tracks). Null draws the Clip by its transform alone.
+   */
+  readonly motion: MotionState | null;
 }
 
 export interface TextLayer extends LayerBase {
@@ -65,6 +71,13 @@ export interface TextLayer extends LayerBase {
   readonly text: string;
   readonly style: CaptionStyle | null;
   readonly transform: VisualTransform | null;
+  /**
+   * A Text Overlay's style: present for text with a Text Style, which is drawn by the
+   * text renderer with `motion`. Captions and plain text have none.
+   */
+  readonly textStyle: TextStyleV1 | null;
+  /** Set when `textStyle` is. */
+  readonly motion: MotionState | null;
 }
 
 /**
@@ -154,6 +167,29 @@ function clipOrder(clips: readonly ClipV1[]): ClipV1[] {
 
 function hasAudio(asset: SourceAssetV1): boolean {
   return asset.probe.streams.some((stream) => stream.kind === "audio");
+}
+
+/**
+ * The motion state of `clip` at Timeline time `timeUs`, or null when it has no
+ * animation and no opacity (and so is drawn by its transform alone). Text Overlays always
+ * have one (`always`). The Preview and export both use this (Requirement 9.4).
+ */
+export function clipMotionAt(clip: ClipV1, timeUs: number, always = false): MotionState | null {
+  const animation = clip.animation ?? null;
+  if (!always && animation === null && clip.opacity === undefined) return null;
+  const transform = clip.transform;
+  return evaluateMotion({
+    durationUs: clip.timelineDurationUs,
+    timeUs: timeUs - clip.timelineStartUs,
+    base: {
+      x: transform?.x ?? 0,
+      y: transform?.y ?? 0,
+      scale: transform?.scale ?? 1,
+      rotationDeg: transform?.rotationDeg ?? 0,
+      opacity: clip.opacity ?? 1,
+    },
+    animation,
+  });
 }
 
 /** Source time at Timeline time `timeUs`, continuing past the Clip's ends into its Handles. */
@@ -254,6 +290,7 @@ export function composeAt(
           speed,
           transform: clip.transform,
           available,
+          motion: clipMotionAt(clip, at),
         };
       } else if (track.kind !== "audio" && asset === undefined) {
         // Unknown asset: keep a placeholder so the gap is visible.
@@ -265,6 +302,7 @@ export function composeAt(
           speed,
           transform: clip.transform,
           available: false,
+          motion: clipMotionAt(clip, at),
         };
       }
       const audible =
@@ -296,6 +334,11 @@ export function composeAt(
             text: content.text,
             style: content.style,
             transform: clip.transform,
+            textStyle: content.type === "text" ? (content.textStyle ?? null) : null,
+            motion:
+              content.type === "text" && content.textStyle !== undefined
+                ? clipMotionAt(clip, at, true)
+                : null,
           },
           voice: null,
         };
@@ -307,6 +350,8 @@ export function composeAt(
             text: content.label,
             style: null,
             transform: clip.transform,
+            textStyle: null,
+            motion: null,
           },
           voice: null,
         };

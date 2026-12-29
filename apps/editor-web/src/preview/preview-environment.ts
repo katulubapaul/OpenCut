@@ -1,3 +1,4 @@
+import { fontRegistrations } from "@opencut/fonts";
 import {
   chooseDecodePath,
   createWebGlTransitionDrawing,
@@ -36,6 +37,11 @@ export interface PreviewEnvironment {
   getContext(canvas: HTMLCanvasElement): Canvas2DLike | null;
   /** Draws Transitions with WebGL; without it the Preview shows them as dissolves. */
   readonly transitions?: TransitionDrawing;
+  /**
+   * Loads the Bundled Fonts for Text Overlays (the files export uses too). Resolves when
+   * they are ready, so the Preview can redraw text that was drawn before them.
+   */
+  loadFonts?(): Promise<void>;
   readonly clock: MonotonicClock;
   /** Called on Play, before playback starts. */
   prepareClock(): Promise<void>;
@@ -95,6 +101,28 @@ function withImageDecoding(
   };
 }
 
+/** Loads each Bundled Font once per document, from the Local Service. */
+const loadedFonts = new WeakMap<Document, Promise<void>>();
+
+function loadBundledFonts(scope: Window & typeof globalThis): Promise<void> {
+  const existing = loadedFonts.get(scope.document);
+  if (existing !== undefined) return existing;
+  const loading = Promise.all(
+    fontRegistrations().map(async ({ file, family, weights }) => {
+      const face = new scope.FontFace(family, `url("/api/fonts/${encodeURIComponent(file)}")`, {
+        weight: weights,
+      });
+      try {
+        scope.document.fonts.add(await face.load());
+      } catch {
+        // A font that cannot load falls back to the browser's sans serif; the rest still load.
+      }
+    }),
+  ).then(() => undefined);
+  loadedFonts.set(scope.document, loading);
+  return loading;
+}
+
 export function browserPreviewEnvironment(
   scope: Window & typeof globalThis = window,
 ): PreviewEnvironment {
@@ -117,6 +145,8 @@ export function browserPreviewEnvironment(
         return canvas;
       },
     }),
+    loadFonts: () =>
+      typeof scope.FontFace === "function" ? loadBundledFonts(scope) : Promise.resolve(),
     async prepareClock() {
       // Nothing to prepare. The Web Audio clock is not used: all sound plays through the
       // media elements, which lead Timeline time while playing, and an AudioContext's

@@ -65,7 +65,7 @@ format, lint, typecheck, and tests passing.
 
 ### 4. Text Overlays in Preview and Export
 
-- [ ] 4.1 Draw Text Overlays and animated image overlays in the Preview with
+- [x] 4.1 Draw Text Overlays and animated image overlays in the Preview with
   `text-render` and `motion`.
   - _Requirements: 5.1, 6.5, 7.1, 7.2, 7.5, 7.8_
 

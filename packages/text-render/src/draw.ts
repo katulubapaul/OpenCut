@@ -22,6 +22,12 @@ export interface TextOverlayFrame {
   readonly motion: MotionState;
   /** Size of the composition canvas the style's pixel sizes refer to. */
   readonly canvas: { readonly width: number; readonly height: number };
+  /**
+   * Device pixels per canvas unit, when the context is scaled (a lower Preview quality).
+   * Shadows and blur filters are not scaled by the context's transform, so they are
+   * scaled by this instead. Default 1.
+   */
+  readonly deviceScale?: number;
 }
 
 /** Characters (and their glyphs) drawn for a reveal, with a per-glyph rise. */
@@ -62,6 +68,7 @@ function wholeLines(style: TextStyle, motion: MotionState): boolean {
 
 export function drawTextOverlay(context: TextCanvasContext, frame: TextOverlayFrame): TextLayout {
   const { style, motion, canvas } = frame;
+  const device = frame.deviceScale ?? 1;
   context.save();
   const layout = layoutText(context, frame.text, style, canvas.width);
   const opacity = Math.min(1, Math.max(0, motion.opacity * style.opacity));
@@ -77,7 +84,7 @@ export function drawTextOverlay(context: TextCanvasContext, frame: TextOverlayFr
   context.rotate((motion.rotationDeg * Math.PI) / 180);
   context.scale(motion.scale, motion.scale);
   context.globalAlpha = opacity;
-  context.filter = motion.blurPx > 0 ? `blur(${String(motion.blurPx)}px)` : "none";
+  context.filter = motion.blurPx > 0 ? `blur(${String(motion.blurPx * device)}px)` : "none";
   context.font = layout.font;
   context.textBaseline = "alphabetic";
   context.textAlign = "left";
@@ -137,9 +144,9 @@ export function drawTextOverlay(context: TextCanvasContext, frame: TextOverlayFr
   if (style.shadow !== null) {
     context.save();
     context.shadowColor = style.shadow.color;
-    context.shadowBlur = style.shadow.blurPx;
-    context.shadowOffsetX = style.shadow.offsetX * motion.scale;
-    context.shadowOffsetY = style.shadow.offsetY * motion.scale;
+    context.shadowBlur = style.shadow.blurPx * device;
+    context.shadowOffsetX = style.shadow.offsetX * motion.scale * device;
+    context.shadowOffsetY = style.shadow.offsetY * motion.scale * device;
     context.fillStyle = style.color;
     paint("fill");
     context.restore();
@@ -157,7 +164,7 @@ export function drawTextOverlay(context: TextCanvasContext, frame: TextOverlayFr
   if (motion.glow > 0) {
     context.save();
     context.shadowColor = style.color;
-    context.shadowBlur = style.fontSizePx * 0.5 * motion.glow;
+    context.shadowBlur = style.fontSizePx * 0.5 * motion.glow * device;
     context.shadowOffsetX = 0;
     context.shadowOffsetY = 0;
     context.globalAlpha = opacity * Math.min(1, motion.glow);

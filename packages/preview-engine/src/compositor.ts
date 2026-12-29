@@ -1,3 +1,6 @@
+import type { MotionState } from "@opencut/motion";
+import { drawTextOverlay, type TextCanvasContext } from "@opencut/text-render";
+
 import type { CaptionStyle, VisualTransform } from "./contract-types.js";
 import {
   isMediaLayer,
@@ -58,9 +61,54 @@ export interface Canvas2DLike {
   ): void;
   fillText(text: string, x: number, y: number): void;
   measureText(text: string): { width: number };
-  /** Used for Transitions; optional so simple test contexts need not provide them. */
+  /** Used for Transitions and overlays; optional so simple test contexts need not provide them. */
   globalAlpha?: number;
   clearRect?(x: number, y: number, width: number, height: number): void;
+  filter?: string;
+  shadowColor?: string;
+  shadowBlur?: number;
+  beginPath?(): void;
+  rect?(x: number, y: number, width: number, height: number): void;
+  clip?(): void;
+}
+
+/** True when `context` can run the text renderer (a real canvas context). */
+function isTextCanvas(context: Canvas2DLike): context is Canvas2DLike & TextCanvasContext {
+  const candidate = context as Partial<TextCanvasContext>;
+  return (
+    typeof candidate.strokeText === "function" &&
+    typeof candidate.roundRect === "function" &&
+    typeof candidate.scale === "function"
+  );
+}
+
+/** The transform an overlay is drawn with at a moment: its motion's position, scale, rotation. */
+export function motionTransform(
+  transform: VisualTransform | null,
+  motion: MotionState,
+): VisualTransform {
+  return {
+    ...(transform ?? IDENTITY_TRANSFORM),
+    x: motion.x,
+    y: motion.y,
+    scale: motion.scale,
+    rotationDeg: motion.rotationDeg,
+  };
+}
+
+/**
+ * How visible an image overlay is under its motion: opacity, and for the text reveals
+ * (typewriter, word by word, letters rise), which have no letters to reveal in a picture,
+ * a fade with the reveal's progress.
+ */
+export function imageOverlayAlpha(motion: MotionState): number {
+  const reveal =
+    motion.reveal.kind === "chars" ||
+    motion.reveal.kind === "words" ||
+    motion.reveal.kind === "rise"
+      ? motion.reveal.progress
+      : 1;
+  return Math.min(1, Math.max(0, motion.opacity * reveal));
 }
 
 /**
@@ -193,8 +241,11 @@ function drawMedia(
   canvas: { width: number; height: number },
   options: DrawOptions,
 ): "drawn" | "missing-frame" | "placeholder" {
+  const motion = layer.motion;
+  if (motion !== null && (motion.scale <= 0 || imageOverlayAlpha(motion) <= 0)) return "drawn";
+  const transform = motion === null ? layer.transform : motionTransform(layer.transform, motion);
   if (!layer.available) {
-    const placement = placeLayer(canvas.width, canvas.height, canvas, layer.transform);
+    const placement = placeLayer(canvas.width, canvas.height, canvas, transform);
     if (placement === null) return "placeholder";
     context.save();
     context.translate(placement.centerX, placement.centerY);
@@ -216,11 +267,12 @@ function drawMedia(
   }
   const frame = options.frameFor(layer);
   if (frame === undefined) return "missing-frame";
-  const placement = placeLayer(frame.width, frame.height, canvas, layer.transform);
+  const placement = placeLayer(frame.width, frame.height, canvas, transform);
   if (placement === null) return "drawn";
   context.save();
   context.translate(placement.centerX, placement.centerY);
   context.rotate(placement.rotationRad);
+  if (motion !== null) applyImageMotion(context, motion, placement, options.scale);
   try {
     context.drawImage(
       frame.image,
@@ -288,6 +340,37 @@ function drawText(
   context.restore();
 }
 
+/**
+ * Opacity, blur, glow, and wipe reveal of an image overlay, on a context already moved to
+ * the overlay's centre. Blur and glow sizes are in canvas units, so they are multiplied by
+ * the Preview's scale (shadows and filters ignore the context's transform).
+ */
+function applyImageMotion(
+  context: Canvas2DLike,
+  motion: MotionState,
+  placement: { width: number; height: number },
+  scale: number,
+): void {
+  context.globalAlpha = (context.globalAlpha ?? 1) * imageOverlayAlpha(motion);
+  if (motion.blurPx > 0 && context.filter !== undefined) {
+    context.filter = `blur(${String(motion.blurPx * scale)}px)`;
+  }
+  if (motion.glow > 0 && context.shadowColor !== undefined) {
+    context.shadowColor = "rgba(255, 255, 255, 0.9)";
+    context.shadowBlur = Math.min(placement.width, placement.height) * 0.15 * motion.glow * scale;
+  }
+  if (motion.reveal.kind === "wipe" && context.clip !== undefined) {
+    context.beginPath?.();
+    context.rect?.(
+      -placement.width / 2,
+      -placement.height / 2,
+      placement.width * motion.reveal.progress,
+      placement.height,
+    );
+    context.clip();
+  }
+}
+
 /** Draws one layer (not a Transition) onto a context already scaled to the canvas. */
 function drawSingle(
   context: Canvas2DLike,
@@ -296,6 +379,16 @@ function drawSingle(
   options: DrawOptions,
 ): "drawn" | "missing-frame" | "placeholder" {
   if (isMediaLayer(layer)) return drawMedia(context, layer, canvas, options);
+  if (layer.textStyle !== null && layer.motion !== null && isTextCanvas(context)) {
+    drawTextOverlay(context, {
+      text: layer.text,
+      style: layer.textStyle,
+      motion: layer.motion,
+      canvas,
+      deviceScale: options.scale,
+    });
+    return "drawn";
+  }
   drawText(context, layer, canvas);
   return "drawn";
 }

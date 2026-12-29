@@ -119,6 +119,11 @@ export function PreviewMonitor({ environment }: { environment?: PreviewEnvironme
       },
     });
 
+    // Text drawn before the fonts arrived used a fallback font; draw it again.
+    void env.loadFonts?.().then(() => {
+      if (!disposed) engine.invalidate();
+    });
+
     let previous = store.getState();
     if (previous.project.snapshot !== null) engine.setSnapshot(previous.project.snapshot);
     engine.seek(previous.playheadUs);

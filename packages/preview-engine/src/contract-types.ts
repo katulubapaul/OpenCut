@@ -5,6 +5,8 @@ export type {
   ProjectSnapshotV1,
   SourceAssetV1,
   TimelineVariantV1,
+  ClipAnimationV1,
+  TextStyleV1,
   TrackV1,
   TransitionV1,
 } from "@opencut/contracts";
