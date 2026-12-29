@@ -11,15 +11,15 @@ format, lint, typecheck, and tests passing.
 
 ### 1. Shared Definitions
 
-- [ ] 1.1 Create `packages/transitions` with the Transition catalogue (kind, group, name,
+- [x] 1.1 Create `packages/transitions` with the Transition catalogue (kind, group, name,
   `xfade` name), Cut detection, and Handle and duration limits.
   - _Requirements: 1.1, 2.1, 2.5_
 
-- [ ] 1.2 Create `packages/motion` with easing functions, In, Out, and Emphasis presets,
+- [x] 1.2 Create `packages/motion` with easing functions, In, Out, and Emphasis presets,
   Keyframe interpolation, and the deterministic evaluator.
   - _Requirements: 7.1, 7.2, 7.3, 7.4, 7.5, 9.4_
 
-- [ ] 1.3 PBT: the evaluator is deterministic, continuous at Keyframes, and meets the
+- [x] 1.3 PBT: the evaluator is deterministic, continuous at Keyframes, and meets the
   rest state at In and Out boundaries.
   - _Requirements: 7.4, 7.5, 9.4_
 
