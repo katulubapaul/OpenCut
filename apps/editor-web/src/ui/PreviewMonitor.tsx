@@ -85,6 +85,14 @@ export function PreviewMonitor({ environment }: { environment?: PreviewEnvironme
       onTimeUpdate: (timeUs, playbackState) => {
         // The time of the frame on screen, for diagnostics and browser tests.
         canvas.dataset["timeUs"] = String(Math.round(timeUs));
+        const animation = store.getState().animationPreview;
+        if (animation !== null) {
+          // An animation preview leaves the playhead alone and stops at the Clip's end.
+          if (timeUs >= animation.endUs || playbackState === "ended") {
+            store.stopAnimationPreview();
+          }
+          return;
+        }
         const nowUs = env.clock.nowUs();
         if (
           playbackState === "playing" &&
@@ -154,6 +162,17 @@ export function PreviewMonitor({ environment }: { environment?: PreviewEnvironme
         engine.setSnapshot(withOverlayDraft(nextSnapshot, current.overlayDraft));
       } else if (current.previewEpoch !== last.previewEpoch) {
         engine.invalidate();
+      }
+      if (current.animationPreview !== last.animationPreview) {
+        if (current.animationPreview !== null) {
+          engine.play(current.animationPreview.startUs);
+        } else if (current.preview.status !== "playing") {
+          // Back to the playhead first, so the pause draws (and reports) the playhead's
+          // frame rather than where the animation stopped.
+          reportedUs = current.playheadUs;
+          engine.seek(current.playheadUs);
+          engine.pause();
+        }
       }
       if (current.preview.quality !== last.preview.quality)
         engine.setQuality(current.preview.quality);

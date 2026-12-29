@@ -22,6 +22,7 @@ import {
   type Guide,
   type OverlayTarget,
 } from "../overlays/overlay-geometry.js";
+import { keyframedTransform, placementAt, placementCommands } from "../overlays/animation-edit.js";
 import { measureTextOverlay } from "../overlays/text-measure.js";
 import { activeVariant } from "../store/editor-store.js";
 import { useEditor, useEditorState } from "./editor-context.js";
@@ -49,6 +50,8 @@ interface Drag {
   readonly gesture: Gesture;
   readonly pointerId: number;
   readonly target: OverlayTarget;
+  /** Where the overlay was when the drag began (with its Keyframes). */
+  readonly from: VisualTransform;
   /** Canvas units per screen pixel. */
   readonly unitsPerPx: number;
   readonly startClient: { x: number; y: number };
@@ -65,7 +68,9 @@ export function OverlayHandles() {
   const selection = useEditorState((state) => state.selection.clips);
   const playheadUs = useEditorState((state) => state.playheadUs);
   const draft = useEditorState((state) => state.overlayDraft);
-  const playing = useEditorState((state) => state.preview.status === "playing");
+  const playing = useEditorState(
+    (state) => state.preview.status === "playing" || state.animationPreview !== null,
+  );
   const layerRef = useRef<HTMLDivElement>(null);
   const dragRef = useRef<Drag | null>(null);
   const [guides, setGuides] = useState<readonly Guide[]>([]);
@@ -110,14 +115,19 @@ export function OverlayHandles() {
       : visible.find(
           (target) => target.ref.trackId === ref.trackId && target.ref.clipId === ref.clipId,
         );
+  // Time in the selected Clip: keyframed placement is shown and edited at the playhead.
+  const atUs = selected === undefined ? 0 : Math.max(0, playheadUs - selected.clip.timelineStartUs);
   const shown =
     selected === undefined
       ? null
       : draft !== null &&
           draft.trackId === selected.ref.trackId &&
           draft.clipId === selected.ref.clipId
-        ? draft
-        : { transform: selected.transform, opacity: selected.opacity };
+        ? { transform: draft.shown, opacity: draft.opacity }
+        : {
+            transform: keyframedTransform(selected.clip, selected.transform, atUs),
+            opacity: selected.opacity,
+          };
 
   const layerRect = () => layerRef.current?.getBoundingClientRect() ?? null;
   const toCanvas = (clientX: number, clientY: number) => {
@@ -130,23 +140,37 @@ export function OverlayHandles() {
     };
   };
 
-  const commit = (target: OverlayTarget, transform: VisualTransform, opacity: number) => {
-    if (JSON.stringify(transform) !== JSON.stringify(target.transform)) {
-      void store.dispatchCommand({
-        type: "set_clip_transform",
-        variantId: variant.id,
-        trackId: target.ref.trackId,
-        clipId: target.ref.clipId,
-        transform,
-        opacity,
-      });
+  /** Shows the overlay placed at `placed` in the Preview, before any edit. */
+  const preview = (target: OverlayTarget, placed: VisualTransform, opacity: number) => {
+    const result = placementAt(target.clip, target.transform, placed, atUs);
+    store.setOverlayDraft({
+      trackId: target.ref.trackId,
+      clipId: target.ref.clipId,
+      transform: result.transform,
+      opacity,
+      animation: result.animation,
+      shown: placed,
+    });
+  };
+
+  const commit = (target: OverlayTarget, placed: VisualTransform, opacity: number) => {
+    for (const command of placementCommands(
+      variant.id,
+      target.ref,
+      target.clip,
+      target.transform,
+      placed,
+      opacity,
+      atUs,
+    )) {
+      void store.dispatchCommand(command);
     }
     // The edit shows at once (optimistically), so the draft can go.
     store.setOverlayDraft(null);
   };
 
   const begin = (event: ReactPointerEvent<HTMLElement>, gesture: Gesture) => {
-    if (selected === undefined || event.button !== 0) return;
+    if (selected === undefined || shown === null || event.button !== 0) return;
     const point = toCanvas(event.clientX, event.clientY);
     if (point === null) return;
     event.preventDefault();
@@ -156,6 +180,7 @@ export function OverlayHandles() {
       gesture,
       pointerId: event.pointerId,
       target: selected,
+      from: shown.transform,
       unitsPerPx: point.unitsPerPx,
       startClient: { x: event.clientX, y: event.clientY },
       startCanvas: { x: point.x, y: point.y },
@@ -175,14 +200,14 @@ export function OverlayHandles() {
       return;
     }
     dragRef.current = { ...drag, moved: true };
-    const { target } = drag;
-    let transform = target.transform;
+    const { target, from } = drag;
+    let transform = from;
     let hits: Guide[] = [];
     if (drag.gesture === "move") {
-      const box = boxOf(target);
+      const box = boxOf(target, from);
       const centerX = box.centerX + point.x - drag.startCanvas.x;
       const centerY = box.centerY + point.y - drag.startCanvas.y;
-      transform = movedTo(target, target.transform, centerX, centerY);
+      transform = movedTo(target, from, centerX, centerY);
       if (!event.altKey) {
         // Alt turns snapping off for fine placement.
         const snapped = snapBox(
@@ -194,17 +219,12 @@ export function OverlayHandles() {
         hits = snapped.hits;
       }
     } else if (drag.gesture === "scale") {
-      transform = scaledByDrag(target, target.transform, drag.startCanvas, point);
+      transform = scaledByDrag(target, from, drag.startCanvas, point);
     } else {
-      transform = rotatedByDrag(target, target.transform, drag.startCanvas, point, event.shiftKey);
+      transform = rotatedByDrag(target, from, drag.startCanvas, point, event.shiftKey);
     }
     setGuides(hits);
-    store.setOverlayDraft({
-      trackId: target.ref.trackId,
-      clipId: target.ref.clipId,
-      transform,
-      opacity: target.opacity,
-    });
+    preview(target, transform, target.opacity);
   };
 
   const end = (event: ReactPointerEvent<HTMLElement>) => {
@@ -217,8 +237,8 @@ export function OverlayHandles() {
       store.setOverlayDraft(null);
       return;
     }
-    commit(drag.target, latest.transform, latest.opacity);
-    setAnnouncement(describePlacement(latest.transform, canvas));
+    commit(drag.target, latest.shown, latest.opacity);
+    setAnnouncement(describePlacement(latest.shown, canvas));
   };
 
   const onKeyDown = (event: ReactKeyboardEvent<HTMLElement>) => {
@@ -244,18 +264,13 @@ export function OverlayHandles() {
     event.preventDefault();
     event.stopPropagation();
     const transform = nudged(selected, shown.transform, delta[0] ?? 0, delta[1] ?? 0);
-    store.setOverlayDraft({
-      trackId: selected.ref.trackId,
-      clipId: selected.ref.clipId,
-      transform,
-      opacity: shown.opacity,
-    });
+    preview(selected, transform, shown.opacity);
     setAnnouncement(describePlacement(transform, canvas));
     if (nudgeTimer.current !== null) clearTimeout(nudgeTimer.current);
     nudgeTimer.current = setTimeout(() => {
       nudgeTimer.current = null;
       const latest = store.getState().overlayDraft;
-      if (latest !== null) commit(selected, latest.transform, latest.opacity);
+      if (latest !== null) commit(selected, latest.shown, latest.opacity);
     }, NUDGE_SETTLE_MS);
   };
 
@@ -280,7 +295,16 @@ export function OverlayHandles() {
         if (event.button !== 0 || event.target !== event.currentTarget) return;
         const point = toCanvas(event.clientX, event.clientY);
         if (point === null) return;
-        const hit = overlayAt(visible, point.x, point.y);
+        // Hit-test where each overlay is now, with its Keyframes.
+        const placedNow = visible.map((target) => ({
+          ...target,
+          transform: keyframedTransform(
+            target.clip,
+            target.transform,
+            playheadUs - target.clip.timelineStartUs,
+          ),
+        }));
+        const hit = overlayAt(placedNow, point.x, point.y);
         if (hit !== null) {
           store.setSelection([hit.ref]);
         } else if (selected !== undefined) {

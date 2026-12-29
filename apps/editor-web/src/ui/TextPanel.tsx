@@ -17,6 +17,7 @@ import {
 } from "../text/text-styling.js";
 import { useEditor, useEditorState } from "./editor-context.js";
 import { NumberField, Toggle, ColourField } from "./fields.js";
+import { AnimationControls } from "./AnimationControls.js";
 import { PlacementFields } from "./PlacementFields.js";
 import { formatTimecode } from "./timecode.js";
 
@@ -508,6 +509,7 @@ function TextEditor({ variant, target }: { variant: TimelineVariantV1; target: T
           onChange={(change) => update(content.text, { ...style, ...change })}
         />
         <PlacementFields variant={variant} target={target} />
+        <AnimationControls variant={variant} target={target} />
       </div>
       <Presets variant={variant} target={target} style={style} animation={clip.animation ?? null} />
       <CopyStyle variant={variant} source={target} style={style} />

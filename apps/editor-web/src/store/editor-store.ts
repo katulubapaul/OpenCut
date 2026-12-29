@@ -20,6 +20,7 @@ import type {
   TranscriptionProviderInfoV1,
   TranscriptionV1,
   StructuredError,
+  ClipAnimationV1,
   VisualTransform,
   WebSocketEventV1,
 } from "@opencut/contracts";
@@ -146,8 +147,13 @@ export interface ClipRef {
 export interface OverlayDraft {
   readonly trackId: string;
   readonly clipId: string;
+  /** The Clip's own transform and opacity after the change. */
   readonly transform: VisualTransform;
   readonly opacity: number;
+  /** Its animation after the change, when keyframed properties changed. */
+  readonly animation?: ClipAnimationV1 | undefined;
+  /** Where the overlay is at the playhead (with its Keyframes), for the handles. */
+  readonly shown: VisualTransform;
 }
 
 /** The snapshot with an overlay draft applied, for the Preview. */
@@ -171,7 +177,12 @@ export function withOverlayDraft(
                 ...track,
                 clips: track.clips.map((clip) =>
                   clip.id === draft.clipId
-                    ? { ...clip, transform: draft.transform, opacity: draft.opacity }
+                    ? {
+                        ...clip,
+                        transform: draft.transform,
+                        opacity: draft.opacity,
+                        ...(draft.animation === undefined ? {} : { animation: draft.animation }),
+                      }
                     : clip,
                 ),
               },
@@ -202,6 +213,16 @@ export interface EditorState {
    * made when the drag ends (Requirement 6.3).
    */
   readonly overlayDraft: OverlayDraft | null;
+  /**
+   * An overlay's animation playing in the Preview from its Clip's start to its end,
+   * without moving the playhead (Requirement 7.7).
+   */
+  readonly animationPreview: {
+    readonly trackId: string;
+    readonly clipId: string;
+    readonly startUs: number;
+    readonly endUs: number;
+  } | null;
   /**
    * Edits shown optimistically but not yet confirmed by the service. `project.snapshot`
    * is the last confirmed snapshot with these edits applied on top.
@@ -393,6 +414,9 @@ export interface EditorStore {
   save(): Promise<boolean>;
   resync(reason?: ResyncReason): Promise<void>;
   setSelection(clips: readonly ClipRef[]): void;
+  /** Plays a Clip's animation in the Preview without moving the playhead. */
+  previewAnimation(ref: ClipRef): void;
+  stopAnimationPreview(): void;
   /** Shows an overlay at a new place in the Preview without editing it (null: none). */
   setOverlayDraft(draft: OverlayDraft | null): void;
   /** Chooses the Cut or Clip edge the Transitions tab edits (null: follow the selection). */
@@ -423,6 +447,7 @@ export const INITIAL_EDITOR_STATE: EditorState = {
   editAnnouncement: null,
   transitionTarget: null,
   overlayDraft: null,
+  animationPreview: null,
   playheadUs: 0,
   timelineView: { zoomIndex: DEFAULT_ZOOM_INDEX, snapping: true },
   media: { importing: false, lastImport: null },
@@ -1834,7 +1859,12 @@ export function createEditorStore(options: EditorStoreOptions): EditorStore {
       setState((current) =>
         current.preview.status === status
           ? current
-          : { ...current, preview: { ...current.preview, status } },
+          : {
+              ...current,
+              preview: { ...current.preview, status },
+              // Playing the Timeline ends an animation preview.
+              animationPreview: status === "playing" ? null : current.animationPreview,
+            },
       );
     },
 
@@ -1916,6 +1946,32 @@ export function createEditorStore(options: EditorStoreOptions): EditorStore {
     },
 
     resync,
+
+    previewAnimation(ref) {
+      const clip = activeVariant(state.project.snapshot)
+        ?.tracks.find((track) => track.id === ref.trackId)
+        ?.clips.find((item) => item.id === ref.clipId);
+      if (clip === undefined) return;
+      setState((current) => ({
+        ...current,
+        preview: {
+          ...current.preview,
+          status: current.preview.status === "playing" ? "paused" : current.preview.status,
+        },
+        animationPreview: {
+          trackId: ref.trackId,
+          clipId: ref.clipId,
+          startUs: clip.timelineStartUs,
+          endUs: clip.timelineStartUs + clip.timelineDurationUs,
+        },
+      }));
+    },
+
+    stopAnimationPreview() {
+      setState((current) =>
+        current.animationPreview === null ? current : { ...current, animationPreview: null },
+      );
+    },
 
     setOverlayDraft(draft) {
       setState((current) => ({ ...current, overlayDraft: draft }));
