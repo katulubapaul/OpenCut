@@ -2,6 +2,7 @@
   "name": "@opencut/fonts",
   "version": "0.0.0",
   "private": true,
+  "license": "MIT AND OFL-1.1",
   "type": "module",
   "scripts": {
     "build": "tsc --project tsconfig.build.json"
