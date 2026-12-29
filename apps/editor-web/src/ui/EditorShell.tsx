@@ -18,6 +18,7 @@ import { KeyboardHelp, PanelNavigation } from "./PanelNavigation.js";
 import { PlanDrawer } from "./PlanDrawer.js";
 import { PreviewMonitor } from "./PreviewMonitor.js";
 import { Timeline } from "./Timeline.js";
+import { TextPanel } from "./TextPanel.js";
 import { TranscriptPanel } from "./TranscriptPanel.js";
 import { TransitionsPanel } from "./TransitionsPanel.js";
 
@@ -148,6 +149,7 @@ export function EditorShell({
             panels={{
               transcript: <TranscriptPanel />,
               caption: <CaptionInspector />,
+              text: <TextPanel />,
               transitions: <TransitionsPanel />,
               layout: <LayoutPanel />,
               plan: <PlanDrawer />,

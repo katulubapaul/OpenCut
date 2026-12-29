@@ -165,6 +165,11 @@ const ICONS: Readonly<Record<string, ReactNode>> = {
       <path d="M10 10.5a2 2 0 1 0 0 3M17 10.5a2 2 0 1 0 0 3" />
     </>
   ),
+  text: (
+    <>
+      <path d="M5 6V4h14v2M12 4v16M9 20h6" />
+    </>
+  ),
   transition: (
     <>
       <path d="M4 5h7v14H4z" />
@@ -248,6 +253,7 @@ const COMMAND_ICONS: Readonly<Record<string, string>> = {
   "project.close": "close",
   "history.undo": "undo",
   "history.redo": "redo",
+  "timeline.addText": "text",
   "timeline.deleteSelection": "trash",
   "timeline.splitAtPlayhead": "split",
   "timeline.duplicateSelection": "duplicate",

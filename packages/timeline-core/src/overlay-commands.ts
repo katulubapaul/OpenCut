@@ -2,6 +2,7 @@ import type {
   ClipV1,
   EditCommandV1,
   ProjectSnapshotV1,
+  TextStyleV1,
   TimelineVariantV1,
   TrackV1,
   TransitionV1,
@@ -32,7 +33,8 @@ export type OverlayCommand = Extract<
       | "set_clip_transform"
       | "update_text"
       | "set_clip_animation"
-      | "apply_title_preset";
+      | "apply_title_preset"
+      | "style_text_overlays";
   }
 >;
 
@@ -44,7 +46,8 @@ export function isOverlayCommand(command: EditCommandV1): command is OverlayComm
     command.type === "set_clip_transform" ||
     command.type === "update_text" ||
     command.type === "set_clip_animation" ||
-    command.type === "apply_title_preset"
+    command.type === "apply_title_preset" ||
+    command.type === "style_text_overlays"
   );
 }
 
@@ -160,42 +163,68 @@ export function validateOverlayCommand(
         errors.push(`Unknown title preset ${command.presetId}`);
       }
       if (command.type === "update_text") {
-        for (const [, message] of trackOverlayIssues({
-          id: "check",
-          kind: "graphic",
-          order: 0,
-          rippleEnabled: false,
-          clips: [
-            {
-              id: "check",
-              assetId: null,
-              timelineStartUs: 0,
-              timelineDurationUs: 1,
-              sourceStartUs: 0,
-              sourceDurationUs: 1,
-              transform: null,
-              gain: null,
-              generatedContent: {
-                type: "text",
-                text: command.text,
-                style: {
-                  fontFamily: "Inter",
-                  fontSizePx: 1,
-                  color: "#fff",
-                  backgroundColor: null,
-                  align: "center",
-                },
-                textStyle: command.textStyle,
-              },
-            },
-          ],
-        })) {
-          errors.push(message);
+        errors.push(...textIssues(command.text, command.textStyle));
+      }
+      return;
+    }
+    case "style_text_overlays": {
+      const seen = new Set<string>();
+      for (const target of command.targets) {
+        const key = `${target.trackId}\u0000${target.clipId}`;
+        if (seen.has(key)) errors.push(`Clip ${target.clipId} is listed twice`);
+        seen.add(key);
+        const before = errors.length;
+        const found = overlayClip(variant, target.trackId, target.clipId, errors);
+        if (found === null || errors.length > before) continue;
+        if (found.clip.generatedContent?.type !== "text") {
+          errors.push(`Clip ${target.clipId} is not a Text Overlay`);
+          continue;
+        }
+        errors.push(...textIssues(found.clip.generatedContent.text, command.textStyle));
+        for (const keyframe of command.animation?.keyframes ?? []) {
+          if (keyframe.atUs > found.clip.timelineDurationUs) {
+            errors.push("Keyframes must be within the Clip");
+            break;
+          }
         }
       }
       return;
     }
   }
+}
+
+/** Problems with a Text Overlay's text and style, from the overlay invariants. */
+function textIssues(text: string, textStyle: TextStyleV1): string[] {
+  return trackOverlayIssues({
+    id: "check",
+    kind: "graphic",
+    order: 0,
+    rippleEnabled: false,
+    clips: [
+      {
+        id: "check",
+        assetId: null,
+        timelineStartUs: 0,
+        timelineDurationUs: 1,
+        sourceStartUs: 0,
+        sourceDurationUs: 1,
+        transform: null,
+        gain: null,
+        generatedContent: {
+          type: "text",
+          text,
+          style: {
+            fontFamily: "Inter",
+            fontSizePx: 1,
+            color: "#fff",
+            backgroundColor: null,
+            align: "center",
+          },
+          textStyle,
+        },
+      },
+    ],
+  }).map(([, message]) => message);
 }
 
 /** Applies a validated overlay command to a cloned variant. */
@@ -204,6 +233,21 @@ export function reduceOverlayCommand(
   variant: TimelineVariantV1,
   command: OverlayCommand,
 ): void {
+  if (command.type === "style_text_overlays") {
+    for (const target of command.targets) {
+      const clip = variant.tracks
+        .find((candidate) => candidate.id === target.trackId)
+        ?.clips.find((candidate) => candidate.id === target.clipId);
+      if (clip?.generatedContent?.type !== "text")
+        throw new Error("Validated text clip is missing");
+      clip.generatedContent = {
+        ...clip.generatedContent,
+        textStyle: structuredClone(command.textStyle),
+      };
+      if (command.animation !== undefined) clip.animation = structuredClone(command.animation);
+    }
+    return;
+  }
   const track = variant.tracks.find((candidate) => candidate.id === command.trackId);
   if (track === undefined) throw new Error(`Validated track ${command.trackId} is missing`);
   const clip = (id: string) => {
