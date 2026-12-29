@@ -3,6 +3,7 @@ import { fileURLToPath } from "node:url";
 
 import {
   buildMinimalEnvironment,
+  nodeRuntimeVariables,
   MEDIA_PROCESS_ERROR_CODES,
   type EnvironmentSource,
 } from "@opencut/media-process";
@@ -99,7 +100,8 @@ export function createForkedMediaWorkerLauncher(
       try {
         child = fork(entryPath, [], {
           execArgv: [],
-          env: { ...environment },
+          // The allowlist, plus what the worker needs to run on this same Node.js.
+          env: { ...environment, ...nodeRuntimeVariables() },
           stdio: ["ignore", "ignore", "ignore", "ipc"],
           serialization: "json",
           windowsHide: true,

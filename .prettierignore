@@ -4,3 +4,4 @@ dist/
 dist-app/
 coverage/
 package-lock.json
+apps/desktop/release/

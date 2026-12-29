@@ -49,6 +49,18 @@ also paste full paths into **Files to import**, including the quotes that Window
 OpenCut follows your system's light or dark setting. The sun and moon button in the
 top bar switches theme, and OpenCut remembers your choice.
 
+## Desktop app
+
+OpenCut can also run in its own window on Linux and Windows:
+
+```sh
+npm install
+npm run desktop
+```
+
+To build an AppImage and `.deb` (on Linux) or an installer (on Windows), see
+[apps/desktop/README.md](apps/desktop/README.md).
+
 ## Settings
 
 | Variable                                      | What it does                                                                                        |

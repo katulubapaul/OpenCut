@@ -6,3 +6,7 @@ coverage/
 .env
 .env.*
 !.env.example
+
+# Desktop app packages and the FFmpeg binaries placed for them
+apps/desktop/release/
+apps/desktop/vendor/ffmpeg/*/

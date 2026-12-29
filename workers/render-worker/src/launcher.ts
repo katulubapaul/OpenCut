@@ -1,7 +1,11 @@
 import { fork, type ChildProcess } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
-import { buildMinimalEnvironment, type EnvironmentSource } from "@opencut/media-process";
+import {
+  buildMinimalEnvironment,
+  nodeRuntimeVariables,
+  type EnvironmentSource,
+} from "@opencut/media-process";
 
 import { RENDER_ERROR_CODES, renderError } from "./errors.js";
 import {
@@ -90,7 +94,8 @@ export function createForkedRenderWorkerLauncher(
       try {
         child = fork(entryPath, [], {
           execArgv: [],
-          env: { ...environment },
+          // The allowlist, plus what the worker needs to run on this same Node.js.
+          env: { ...environment, ...nodeRuntimeVariables() },
           stdio: ["ignore", "ignore", "ignore", "ipc"],
           serialization: "json",
           windowsHide: true,
