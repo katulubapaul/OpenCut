@@ -6,6 +6,7 @@ export type {
   SourceAssetV1,
   TimelineVariantV1,
   TrackV1,
+  TransitionV1,
 } from "@opencut/contracts";
 
 export type AspectRatio = TimelineVariantV1["aspectRatio"];

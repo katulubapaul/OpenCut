@@ -51,7 +51,7 @@ format, lint, typecheck, and tests passing.
 
 ### 3. Transitions in Preview and Export
 
-- [ ] 3.1 Port each `xfade` transition to a WebGL2 shader, add the Preview's transition
+- [x] 3.1 Port each `xfade` transition to a WebGL2 shader, add the Preview's transition
   compositing stage, keep both Clips live during a Transition, and fall back to dissolve
   without WebGL2.
   - _Requirements: 4.1, 4.3, 4.4_

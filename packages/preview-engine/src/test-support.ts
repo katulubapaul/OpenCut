@@ -1,4 +1,4 @@
-import type { ProjectSnapshotV1 } from "@opencut/contracts";
+import type { ProjectSnapshotV1, TrackV1, TransitionV1 } from "@opencut/contracts";
 import { ProjectBuilder } from "@opencut/test-fixtures/builders";
 import { MEDIA_FIXTURES } from "@opencut/test-fixtures/media";
 
@@ -146,4 +146,41 @@ export function lessonSnapshot(): ProjectSnapshotV1 {
     gain: 1,
   });
   return builder.build();
+}
+
+/*
+ * Lesson fixture with the base video cut in two at 2 s:
+ * - "first" plays 0-2 s from source 1-3 s, "second" 2-4 s from source 3-5 s.
+ * Both have media beyond their ends (Handles), which Transitions use.
+ */
+export function cutSnapshot(
+  transitions: readonly TransitionV1[],
+  edit?: (tracks: TrackV1[]) => TrackV1[],
+): ProjectSnapshotV1 {
+  const snapshot = lessonSnapshot();
+  const variant = snapshot.variants[snapshot.activeVariantId];
+  if (variant === undefined) throw new Error("No variant");
+  let tracks = variant.tracks.map((track): TrackV1 => {
+    if (track.id !== "video-a") return track;
+    const base = track.clips[0];
+    if (base === undefined) throw new Error("No clip");
+    return {
+      ...track,
+      clips: [
+        { ...base, id: "first", timelineDurationUs: 2_000_000, sourceDurationUs: 2_000_000 },
+        {
+          ...base,
+          id: "second",
+          timelineStartUs: 2_000_000,
+          timelineDurationUs: 2_000_000,
+          sourceStartUs: 3_000_000,
+          sourceDurationUs: 2_000_000,
+        },
+      ],
+      transitions: [...transitions],
+    };
+  });
+  if (edit !== undefined) tracks = edit(tracks);
+  snapshot.variants[snapshot.activeVariantId] = { ...variant, tracks };
+  return snapshot;
 }
