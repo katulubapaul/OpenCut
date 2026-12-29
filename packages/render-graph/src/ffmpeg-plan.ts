@@ -40,6 +40,13 @@ export interface FfmpegPlanOptions {
    * single picture (`still`) when no frame changes. Required when the graph has drawn nodes.
    */
   readonly drawnInput?: (nodeId: string) => { readonly path: string; readonly still: boolean };
+  /**
+   * What to render: the finished video with sound (the default), only the picture as an
+   * MPEG-TS part for joining (`video`), or only the sound as PCM WAV (`audio`).
+   */
+  readonly streams?: "both" | "video" | "audio";
+  /** Where to write, instead of the graph's output path (for parts). */
+  readonly outputPath?: string;
 }
 
 /** Escapes a value for an option inside an FFmpeg filter graph (both escaping levels). */
@@ -47,6 +54,9 @@ export function escapeFilterValue(value: string): string {
   const level1 = value.replace(/[\\':]/g, "\\$&");
   return level1.replace(/[\\'[\],;]/g, "\\$&");
 }
+
+/** Above this many inputs, each decoder gets a single thread. */
+export const MANY_INPUTS = 12;
 
 const secondsOf = (us: number) => (us / 1_000_000).toFixed(6);
 
@@ -231,7 +241,17 @@ export function buildFfmpegPlan(graph: RenderGraph, options: FfmpegPlanOptions):
   );
   let transitionCount = 0;
   let textBatch = 0;
+  const streams = options.streams ?? "both";
+  const pictureNodes: ReadonlySet<RenderNode["type"]> = new Set([
+    "canvas",
+    "place",
+    "overlay",
+    "transition",
+    "text",
+  ]);
   for (const node of graph.nodes) {
+    if (streams === "video" && (node.type === "audio" || node.type === "mix")) continue;
+    if (streams === "audio" && (pictureNodes.has(node.type) || node.type === "encode")) continue;
     switch (node.type) {
       case "source":
       case "drawn":
@@ -323,46 +343,73 @@ export function buildFfmpegPlan(graph: RenderGraph, options: FfmpegPlanOptions):
   }
   const encode = byId.get(graph.outputNodeId);
   if (encode?.type !== "encode") throw new Error("The render graph has no encode step.");
+  // Every input has its own decoder, and FFmpeg gives each one a thread per core by
+  // default. With many Clips and Transitions that means thousands of threads and their
+  // frame buffers (15 GB for 58 Transitions at 1080p), so long Timelines decode each
+  // input on one thread; the inputs still run in parallel with each other.
+  const decodeThreads =
+    inputs.length > MANY_INPUTS
+      ? inputs.map((input) => ({ ...input, options: ["-threads", "1", ...input.options] }))
+      : inputs;
+  const videoOptions = [
+    "-c:v",
+    preset.video.encoder,
+    "-preset",
+    preset.video.speed,
+    "-crf",
+    String(preset.video.crf),
+    "-profile:v",
+    preset.video.profile,
+    "-pix_fmt",
+    preset.video.pixelFormat,
+    "-maxrate",
+    `${String(preset.video.maxBitrateKbps)}k`,
+    "-bufsize",
+    `${String(preset.video.maxBitrateKbps * 2)}k`,
+    "-r",
+    fps,
+  ];
+  const audioOptions = [
+    "-c:a",
+    preset.audio.encoder,
+    "-b:a",
+    `${String(preset.audio.bitrateKbps)}k`,
+    "-ar",
+    String(preset.audio.sampleRate),
+    "-ac",
+    String(preset.audio.channels),
+  ];
+  const duration = ["-t", secondsOf(graph.durationUs)];
+  const outputOptions =
+    streams === "video"
+      ? ["-map", label("vout"), ...videoOptions, "-an", ...duration, "-f", "mpegts"]
+      : streams === "audio"
+        ? [
+            ...["-map", label(encode.audio), "-c:a", "pcm_s16le"],
+            ...["-ar", String(preset.audio.sampleRate), "-ac", String(preset.audio.channels)],
+            ...duration,
+            ...["-f", "wav"],
+          ]
+        : [
+            ...["-map", label("vout"), "-map", label(encode.audio)],
+            ...videoOptions,
+            ...audioOptions,
+            ...["-movflags", "+faststart", ...duration, "-f", "mp4"],
+          ];
   return {
-    inputs,
+    inputs: decodeThreads,
     filterComplex: filters.join(";"),
-    outputOptions: [
-      "-map",
-      label("vout"),
-      "-map",
-      label(encode.audio),
-      "-c:v",
-      preset.video.encoder,
-      "-preset",
-      preset.video.speed,
-      "-crf",
-      String(preset.video.crf),
-      "-profile:v",
-      preset.video.profile,
-      "-pix_fmt",
-      preset.video.pixelFormat,
-      "-maxrate",
-      `${String(preset.video.maxBitrateKbps)}k`,
-      "-bufsize",
-      `${String(preset.video.maxBitrateKbps * 2)}k`,
-      "-r",
-      fps,
-      "-c:a",
-      preset.audio.encoder,
-      "-b:a",
-      `${String(preset.audio.bitrateKbps)}k`,
-      "-ar",
-      String(preset.audio.sampleRate),
-      "-ac",
-      String(preset.audio.channels),
-      "-movflags",
-      "+faststart",
-      "-t",
-      secondsOf(graph.durationUs),
-      "-f",
-      "mp4",
-    ],
+    outputOptions,
     scripts,
-    outputPath: encode.outputPath,
+    outputPath: options.outputPath ?? encode.outputPath,
   };
+}
+
+/** Encoder options of the finished file's sound, for joining parts. */
+export function audioEncodeOptions(graph: RenderGraph): string[] {
+  const { audio } = graph.preset;
+  return [
+    ...["-c:a", audio.encoder, "-b:a", `${String(audio.bitrateKbps)}k`],
+    ...["-ar", String(audio.sampleRate), "-ac", String(audio.channels)],
+  ];
 }

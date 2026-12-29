@@ -6,3 +6,4 @@ export * from "./graph.js";
 export * from "./presets.js";
 export * from "./validate.js";
 export * from "./schema.js";
+export * from "./segments.js";

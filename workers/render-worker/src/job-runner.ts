@@ -9,8 +9,13 @@ import {
   type MediaProcessAdapters,
 } from "@opencut/media-process";
 import {
+  audioEncodeOptions,
   buildFfmpegPlan,
+  concatList,
   isInsideDirectory,
+  partGraph,
+  planParts,
+  type FfmpegRenderPlan,
   RenderGraphError,
   validateRenderGraph,
   type RenderGraph,
@@ -38,6 +43,8 @@ export interface RunRenderJobOptions {
   readonly media: Pick<MediaProcessAdapters, "ffmpeg" | "probe">;
   readonly signal?: AbortSignal;
   readonly onProgress?: (progress: RenderWorkerProgress) => void;
+  /** Picture inputs per part for long Timelines (see planParts); tests set it lower. */
+  readonly partInputBudget?: number;
 }
 
 /** Share of the progress bar for each phase. */
@@ -94,38 +101,106 @@ export async function runRenderJob(
         report({ phase: "preparing", percent: PREPARING_END * share, processedDurationUs: null }),
     });
     checkCancelled();
-    const plan = buildFfmpegPlan(graph, {
-      scriptPath: (index) => join(workDirectory, `captions-${String(index)}.ass`),
-      drawnInput: (nodeId) => {
-        const overlay = overlays.get(nodeId);
-        if (overlay === undefined) throw new RenderJobError(RENDER_ERROR_CODES.invalidJob);
-        return overlay;
-      },
-    });
-    for (const script of plan.scripts) await writeFile(script.path, script.content, "utf8");
     const temporaryOutput = join(workDirectory, "output.mp4");
-    checkCancelled();
+    const drawnInput = (nodeId: string) => {
+      const overlay = overlays.get(nodeId);
+      if (overlay === undefined) throw new RenderJobError(RENDER_ERROR_CODES.invalidJob);
+      return overlay;
+    };
+    const parts = planParts(graph, options.partInputBudget);
     report({ phase: "rendering", percent: PREPARING_END, processedDurationUs: 0 });
 
-    await options.media.ffmpeg({
-      policy,
-      inputs: plan.inputs.map((input) => ({ path: input.path, options: [...input.options] })),
-      outputs: [{ path: temporaryOutput, options: [...plan.outputOptions] }],
-      globalOptions: ["-filter_complex", plan.filterComplex],
-      overwrite: true,
-      limits: { timeoutMs: job.timeoutMs },
-      ...(options.signal === undefined ? {} : { signal: options.signal }),
-      onProgress: (progress) => {
-        const done =
-          progress.outTimeUs === null ? null : Math.min(progress.outTimeUs, graph.durationUs);
-        const share = progressPercent(done, graph.durationUs) ?? 0;
-        report({
-          phase: "rendering",
-          percent: PREPARING_END + ((RENDERING_END - PREPARING_END) * share) / 100,
-          processedDurationUs: done,
+    /** Runs one FFmpeg plan; `doneUs` is Timeline time finished before it, `shareUs` its span. */
+    const render = async (
+      plan: FfmpegRenderPlan,
+      doneUs: number,
+      shareUs: number,
+      totalUs: number,
+    ) => {
+      for (const script of plan.scripts) await writeFile(script.path, script.content, "utf8");
+      checkCancelled();
+      await options.media.ffmpeg({
+        policy,
+        inputs: plan.inputs.map((input) => ({ path: input.path, options: [...input.options] })),
+        outputs: [{ path: plan.outputPath, options: [...plan.outputOptions] }],
+        globalOptions: plan.filterComplex === "" ? [] : ["-filter_complex", plan.filterComplex],
+        overwrite: true,
+        limits: { timeoutMs: job.timeoutMs },
+        ...(options.signal === undefined ? {} : { signal: options.signal }),
+        onProgress: (progress) => {
+          const within = progress.outTimeUs === null ? 0 : Math.min(progress.outTimeUs, shareUs);
+          const done = Math.min(doneUs + within, graph.durationUs);
+          const share = progressPercent(Math.min(doneUs + within, totalUs), totalUs) ?? 0;
+          report({
+            phase: "rendering",
+            percent: PREPARING_END + ((RENDERING_END - PREPARING_END) * share) / 100,
+            processedDurationUs: done,
+          });
+        },
+      });
+    };
+
+    if (parts.length === 1) {
+      const plan = buildFfmpegPlan(graph, {
+        scriptPath: (index) => join(workDirectory, `captions-${String(index)}.ass`),
+        drawnInput,
+        outputPath: temporaryOutput,
+      });
+      await render(plan, 0, graph.durationUs, graph.durationUs);
+    } else {
+      // A long Timeline: the picture in parts, the sound once, then both joined. The
+      // sound and the join count as one more part's worth of progress.
+      const total = graph.durationUs * 1.1;
+      const names: string[] = [];
+      for (const [index, part] of parts.entries()) {
+        const name = `part-${String(index).padStart(4, "0")}.ts`;
+        names.push(name);
+        const plan = buildFfmpegPlan(partGraph(graph, part), {
+          scriptPath: (batch) =>
+            join(workDirectory, `captions-${String(index)}-${String(batch)}.ass`),
+          drawnInput,
+          streams: "video",
+          outputPath: join(workDirectory, name),
         });
-      },
-    });
+        await render(plan, part.startUs, part.endUs - part.startUs, total);
+      }
+      const sound = join(workDirectory, "sound.wav");
+      await render(
+        buildFfmpegPlan(graph, {
+          scriptPath: (index) => join(workDirectory, `unused-${String(index)}.ass`),
+          drawnInput,
+          streams: "audio",
+          outputPath: sound,
+        }),
+        graph.durationUs,
+        graph.durationUs * 0.05,
+        total,
+      );
+      const list = join(workDirectory, "parts.ffconcat");
+      await writeFile(list, concatList(names), "utf8");
+      checkCancelled();
+      await options.media.ffmpeg({
+        policy,
+        inputs: [
+          { path: list, options: ["-f", "concat"] },
+          { path: sound, options: [] },
+        ],
+        outputs: [
+          {
+            path: temporaryOutput,
+            options: [
+              ...["-map", "0:v", "-map", "1:a", "-c:v", "copy"],
+              ...audioEncodeOptions(graph),
+              ...["-movflags", "+faststart", "-t", (graph.durationUs / 1_000_000).toFixed(6)],
+              ...["-f", "mp4"],
+            ],
+          },
+        ],
+        overwrite: true,
+        limits: { timeoutMs: job.timeoutMs },
+        ...(options.signal === undefined ? {} : { signal: options.signal }),
+      });
+    }
     checkCancelled();
     report({ phase: "verifying", percent: RENDERING_END, processedDurationUs: graph.durationUs });
 
