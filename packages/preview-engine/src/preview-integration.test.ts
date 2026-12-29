@@ -372,8 +372,10 @@ describe("Preview playback integration", () => {
       const expected = h.engine.currentTimeUs() + (SOURCE_OFFSETS["voice"] ?? 0);
       worst = Math.max(worst, Math.abs(voice.mediaTimeUs - expected));
     }
-    expect(worst).toBeGreaterThan(0);
+    // The sound leads, so Timeline time follows it even when its playback runs slow,
+    // and the two never drift apart.
     expect(worst).toBeLessThanOrEqual(AV_SYNC_TOLERANCE_US + FRAME_US);
+    expect(h.engine.currentTimeUs()).toBeGreaterThan(3_000_000);
   });
 
   it("shows an edit on the next frame while playing and when paused", async () => {
@@ -448,8 +450,9 @@ describe("Preview playback integration", () => {
     expect(afterStartup?.dropped).toBeGreaterThanOrEqual(withoutLecture - 1);
     expect(afterStartup?.dropped).toBeLessThanOrEqual(afterStartup?.presented ?? 0);
 
-    // The b-roll clip starts at 1 s and also takes 400 ms to load.
-    await h.run(500_000);
+    // The b-roll clip starts at 1 s and also takes 400 ms to load. Timeline time waited
+    // for the first load, so the b-roll load ends later on the wall clock.
+    await h.run(1_000_000);
     const droppedBefore = h.stats.at(-1)?.dropped ?? 0;
     await h.run(500_000);
     // Once everything is loaded, frames stop dropping.

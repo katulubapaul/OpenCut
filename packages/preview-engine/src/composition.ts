@@ -50,6 +50,8 @@ export interface MediaLayer extends LayerBase {
   readonly kind: "video" | "image";
   readonly assetId: string;
   readonly sourceTimeUs: number;
+  /** Source time per Timeline time: 1 at normal speed, 2 when the Clip plays twice as fast. */
+  readonly speed: number;
   readonly transform: VisualTransform | null;
   readonly available: boolean;
 }
@@ -72,6 +74,8 @@ export interface AudioVoice {
   readonly clipId: string;
   readonly assetId: string;
   readonly sourceTimeUs: number;
+  /** Source time per Timeline time, as on MediaLayer. */
+  readonly speed: number;
   /** Timeline time at which this voice stops. */
   readonly timelineEndUs: number;
   readonly gain: number;
@@ -137,6 +141,7 @@ export function composeAt(
         const asset = snapshot.assets[clip.assetId];
         const available = asset?.availability === "available";
         const sourceTimeUs = sourceTimeAt(clip, timeUs);
+        const speed = clip.sourceDurationUs / clip.timelineDurationUs;
         const visualKind =
           asset?.kind === "image" ? "image" : asset?.kind === "video" ? "video" : null;
         if (track.kind !== "audio" && visualKind !== null) {
@@ -145,6 +150,7 @@ export function composeAt(
             kind: visualKind,
             assetId: clip.assetId,
             sourceTimeUs,
+            speed,
             transform: clip.transform,
             available,
           });
@@ -155,6 +161,7 @@ export function composeAt(
             kind: "video",
             assetId: clip.assetId,
             sourceTimeUs,
+            speed,
             transform: clip.transform,
             available: false,
           });
@@ -169,6 +176,7 @@ export function composeAt(
             clipId: clip.id,
             assetId: clip.assetId,
             sourceTimeUs,
+            speed,
             timelineEndUs: clipEndUs(clip),
             gain: clip.gain,
             available,

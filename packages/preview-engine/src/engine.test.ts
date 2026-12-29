@@ -301,28 +301,42 @@ describe("MediaElementRuntime", () => {
     if (video === undefined || voice === undefined) throw new Error("Elements missing");
     expect([video.muted, video.volume, video.currentTime]).toEqual([false, 0.8, 3.1]);
 
+    // The video is audible, so it leads: Timeline time follows it and it is never
+    // corrected toward the clock.
+    expect(runtime.leadTimeUs()).toBe(2_100_000);
     video.currentTime = 3.13;
     runtime.syncPlayback(composeAt(snapshot, 2_100_000), true);
     expect([video.currentTime, video.playbackRate, video.plays]).toEqual([3.13, 1, 1]);
-    // Small drift is removed by rate, without seeking.
-    video.currentTime = 3.2;
-    runtime.syncPlayback(composeAt(snapshot, 2_100_000), true);
-    expect([video.currentTime, video.playbackRate]).toEqual([3.2, 0.9]);
-    // Correction continues below the 40 ms tolerance until within 10 ms.
-    video.currentTime = 3.13;
-    runtime.syncPlayback(composeAt(snapshot, 2_100_000), true);
-    expect(video.playbackRate).toBe(0.94);
-    video.currentTime = 3.105;
-    runtime.syncPlayback(composeAt(snapshot, 2_100_000), true);
-    expect(video.playbackRate).toBe(1);
-    // Drift is not corrected while the element is seeking.
-    video.currentTime = 3.9;
+    expect(runtime.leadTimeUs()).toBe(2_130_000);
+    // While the lead waits for data or seeks, Timeline time holds.
+    video.readyState = 2;
+    expect(runtime.leadTimeUs()).toBe(2_130_000);
     video.seeking = true;
-    runtime.syncPlayback(composeAt(snapshot, 2_100_000), true);
-    expect(video.currentTime).toBe(3.9);
+    expect(runtime.leadTimeUs()).toBe(2_100_000);
     video.seeking = false;
+    video.readyState = 4;
+
+    // The other element (the voice) follows Timeline time. Small drift is removed by
+    // rate, without seeking.
+    const v0 = voice.currentTime;
+    voice.currentTime = v0 + 0.1;
     runtime.syncPlayback(composeAt(snapshot, 2_100_000), true);
-    expect([video.currentTime, video.playbackRate]).toEqual([3.1, 1]);
+    expect([voice.currentTime, voice.playbackRate]).toEqual([v0 + 0.1, 0.9]);
+    // Correction continues below the 40 ms tolerance until within 10 ms.
+    voice.currentTime = v0 + 0.03;
+    runtime.syncPlayback(composeAt(snapshot, 2_100_000), true);
+    expect(voice.playbackRate).toBe(0.94);
+    voice.currentTime = v0 + 0.005;
+    runtime.syncPlayback(composeAt(snapshot, 2_100_000), true);
+    expect(voice.playbackRate).toBe(1);
+    // Drift is not corrected while the element is seeking.
+    voice.currentTime = v0 + 0.8;
+    voice.seeking = true;
+    runtime.syncPlayback(composeAt(snapshot, 2_100_000), true);
+    expect(voice.currentTime).toBe(v0 + 0.8);
+    voice.seeking = false;
+    runtime.syncPlayback(composeAt(snapshot, 2_100_000), true);
+    expect([voice.currentTime, voice.playbackRate]).toEqual([v0, 1]);
     expect(runtime.liveFrame({ clipId: "base" } as never)).toMatchObject({
       width: 1280,
       height: 720,

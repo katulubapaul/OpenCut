@@ -33,6 +33,11 @@ export interface LivePlayback {
   liveFrame(layer: MediaLayer): DrawableFrame | undefined;
   /** Starts, corrects, and stops live elements for the presented composition. */
   syncPlayback(composition: PreviewComposition, playing: boolean): void;
+  /**
+   * Timeline time set by the leading media element while playing, or null. When it is
+   * a number, Timeline time follows it, so playback waits for media that is loading.
+   */
+  leadTimeUs?(): number | null;
   dispose?(): void;
 }
 
@@ -195,6 +200,13 @@ export class PreviewEngine {
   #present(): void {
     const snapshot = this.#snapshot;
     if (this.#disposed || snapshot === null) return;
+    if (this.#controller.state === "playing") {
+      // The media leads: follow the playing element instead of running ahead of it.
+      const lead = this.#options.live?.leadTimeUs?.();
+      if (lead !== null && lead !== undefined && Number.isFinite(lead)) {
+        this.#controller.seek(lead);
+      }
+    }
     const timeUs = this.#controller.currentTimeUs();
     const playing = this.#controller.state === "playing";
     const composition = composeAt(snapshot, timeUs);
