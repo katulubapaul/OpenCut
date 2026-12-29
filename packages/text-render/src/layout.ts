@@ -23,6 +23,11 @@ export interface TextCanvasContext {
   filter: string;
   textBaseline: string;
   textAlign: string;
+  /**
+   * Browsers round glyph advances to whole pixels unless this is "geometricPrecision";
+   * @napi-rs/canvas always uses exact advances. Optional for contexts without it.
+   */
+  textRendering?: string;
   measureText(text: string): { width: number };
   fillText(text: string, x: number, y: number): void;
   strokeText(text: string, x: number, y: number): void;

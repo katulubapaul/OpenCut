@@ -77,7 +77,7 @@ format, lint, typecheck, and tests passing.
 - [x] 4.3 Warn about characters the chosen font cannot draw before export.
   - _Requirements: 9.5_
 
-- [ ] 4.4 Parity tests for sample Text Overlays and animations.
+- [x] 4.4 Parity tests for sample Text Overlays and animations.
   - _Requirements: 9.3_
 
 ### 5. Editor
