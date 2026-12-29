@@ -1,5 +1,8 @@
-import type { CaptionStyleV1, VisualTransformV1 } from "./contract-types.js";
+import type { CaptionStyleV1, TransitionV1, VisualTransformV1 } from "./contract-types.js";
 import type { ExportPreset } from "./presets.js";
+
+/** Easing names, as in `@opencut/motion`. */
+export type Easing = TransitionV1["easing"];
 
 /*
  * The normalized render graph (design: Render Graph and Worker).
@@ -26,13 +29,17 @@ export interface SourceNode {
   readonly hasAudio: boolean;
 }
 
-/** The part of a source a Clip uses, stretched to its Timeline duration. */
+/**
+ * The part of a source a Clip uses, stretched to its Timeline duration and starting at
+ * `timelineStartUs`. Transitions add trims that reach into a Clip's Handles.
+ */
 export interface TrimNode {
   readonly id: string;
   readonly type: "trim";
   readonly input: string;
   readonly sourceStartUs: number;
   readonly sourceDurationUs: number;
+  readonly timelineStartUs: number;
   readonly timelineDurationUs: number;
 }
 
@@ -76,6 +83,35 @@ export interface OverlayNode {
   readonly endUs: number;
 }
 
+/**
+ * A Transition over `base` while `startUs <= t < endUs` (Requirements 3, 4.1). Each side
+ * is a full-canvas picture: its placed layer (or nothing, for a fade) over the background.
+ * The sides are blended by FFmpeg's `xfade` transition `xfade`, with the progress
+ * `easing` gives at each frame, as the Preview blends them.
+ */
+export interface TransitionNode {
+  readonly id: string;
+  readonly type: "transition";
+  readonly base: string;
+  readonly transitionId: string;
+  readonly xfade: string;
+  readonly easing: Easing;
+  /** Place node of the outgoing picture; null when fading in. */
+  readonly from: string | null;
+  /** Place node of the incoming picture; null when fading out. */
+  readonly to: string | null;
+  readonly background: "black" | "transparent";
+  readonly startUs: number;
+  readonly endUs: number;
+}
+
+/** A linear fade of a sound, in Timeline time. */
+export interface AudioFade {
+  readonly type: "in" | "out";
+  readonly startUs: number;
+  readonly durationUs: number;
+}
+
 export interface TextItem {
   readonly clipId: string;
   readonly kind: "caption" | "text" | "emphasis";
@@ -96,13 +132,14 @@ export interface TextNode {
   readonly items: readonly TextItem[];
 }
 
-/** One Clip's sound: gain, then placed at its Timeline start. */
+/** One Clip's sound: gain, then placed at its Timeline start, then faded by Transitions. */
 export interface AudioNode {
   readonly id: string;
   readonly type: "audio";
   readonly input: string;
   readonly gain: number;
   readonly delayUs: number;
+  readonly fades: readonly AudioFade[];
 }
 
 /** Sums sounds into one stereo track of exactly `durationUs`; silence when empty. */
@@ -128,6 +165,7 @@ export type RenderNode =
   | PlaceNode
   | CanvasNode
   | OverlayNode
+  | TransitionNode
   | TextNode
   | AudioNode
   | MixNode
@@ -156,6 +194,8 @@ export function nodeInputs(node: RenderNode): readonly string[] {
       return [node.input];
     case "overlay":
       return [node.base, node.layer];
+    case "transition":
+      return [node.base, ...[node.from, node.to].filter((id): id is string => id !== null)];
     case "text":
       return [node.base];
     case "mix":

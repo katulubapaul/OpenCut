@@ -183,6 +183,8 @@ export interface DrawResult {
   readonly missingFrames: number;
   /** Layers drawn as unavailable-media placeholders. */
   readonly placeholders: number;
+  /** Transitions drawn as dissolves because their xfade transition could not run. */
+  readonly simplifiedTransitions: number;
 }
 
 function drawMedia(
@@ -307,7 +309,7 @@ function drawTransition(
   layer: TransitionLayer,
   canvas: { width: number; height: number },
   options: DrawOptions,
-): { missing: number; placeholders: number } {
+): { missing: number; placeholders: number; simplified: boolean } {
   let missing = 0;
   let placeholders = 0;
   const width = Math.max(1, Math.round(canvas.width * options.scale));
@@ -350,7 +352,7 @@ function drawTransition(
     context.setTransform(1, 0, 0, 1, 0, 0);
     context.drawImage(blended, 0, 0, width, height, 0, 0, width, height);
     context.setTransform(options.scale, 0, 0, options.scale, 0, 0);
-    return { missing, placeholders };
+    return { missing, placeholders, simplified: false };
   }
 
   // Dissolve: the outgoing picture, then the incoming one over it, more opaque with time.
@@ -378,7 +380,8 @@ function drawTransition(
     context.fillRect(0, 0, canvas.width, canvas.height);
   }
   context.globalAlpha = previousAlpha;
-  return { missing, placeholders };
+  // A plain fade is a dissolve already, so only other kinds are simplified.
+  return { missing, placeholders, simplified: layer.xfade !== "fade" };
 }
 
 /** Draws one composition. Black shows wherever no layer covers the canvas. */
@@ -393,16 +396,18 @@ export function drawComposition(
   context.fillRect(0, 0, canvas.width, canvas.height);
   let missingFrames = 0;
   let placeholders = 0;
+  let simplifiedTransitions = 0;
   for (const layer of composition.layers) {
     if (layer.kind === "transition") {
       const result = drawTransition(context, layer, canvas, options);
       missingFrames += result.missing;
       placeholders += result.placeholders;
+      if (result.simplified) simplifiedTransitions += 1;
       continue;
     }
     const outcome = drawSingle(context, layer, canvas, options);
     if (outcome === "missing-frame") missingFrames += 1;
     if (outcome === "placeholder") placeholders += 1;
   }
-  return { missingFrames, placeholders };
+  return { missingFrames, placeholders, simplifiedTransitions };
 }

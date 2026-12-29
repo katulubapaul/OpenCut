@@ -38,6 +38,7 @@ export function PreviewMonitor({ environment }: { environment?: PreviewEnvironme
   const stageRef = useRef<HTMLDivElement>(null);
   const safeZoneHintId = useId();
   const [available, setAvailable] = useState(true);
+  const [simplified, setSimplified] = useState(false);
   const snapshot = useEditorState((state) => state.project.snapshot);
   const playheadUs = useEditorState((state) => state.playheadUs);
   const preview = useEditorState((state) => state.preview);
@@ -109,6 +110,7 @@ export function PreviewMonitor({ environment }: { environment?: PreviewEnvironme
         lastAvailabilityRefresh = nowUs;
         void store.resync("revision_gap");
       },
+      onSimplified: setSimplified,
       unavailableLabel: (layer) => {
         const asset = store.getState().project.snapshot?.assets[layer.assetId];
         return asset === undefined
@@ -300,6 +302,11 @@ export function PreviewMonitor({ environment }: { environment?: PreviewEnvironme
             ? `Dropped ${String(preview.droppedFrames)} of ${String(preview.presentedFrames)} frames.`
             : ""
           : `Playback is dropping frames (${String(preview.droppedFrames)} of ${String(preview.presentedFrames)}).`}
+      </p>
+      <p role="status" aria-live="polite" data-testid="preview-simplified">
+        {simplified
+          ? "Simplified Preview: this transition is shown as a dissolve. The export is not affected."
+          : ""}
       </p>
       {suggestion === null ? null : (
         <button type="button" onClick={() => store.setPreviewQuality(suggestion)}>

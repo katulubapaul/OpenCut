@@ -1,3 +1,4 @@
+import { EasingSchema } from "@opencut/contracts";
 import { z } from "zod";
 
 import type { RenderGraph } from "./graph.js";
@@ -86,6 +87,7 @@ const Node = z.discriminatedUnion("type", [
       input: Id,
       sourceStartUs: Us,
       sourceDurationUs: Us.positive(),
+      timelineStartUs: Us,
       timelineDurationUs: Us.positive(),
     })
     .strict(),
@@ -126,6 +128,23 @@ const Node = z.discriminatedUnion("type", [
   z
     .object({
       id: Id,
+      type: z.literal("transition"),
+      base: Id,
+      transitionId: Id,
+      // Only catalogue names are accepted (checked by validateRenderGraph); the pattern
+      // keeps anything else out of the filter graph.
+      xfade: z.string().regex(/^[a-z]{1,32}$/),
+      easing: EasingSchema,
+      from: Id.nullable(),
+      to: Id.nullable(),
+      background: z.enum(["black", "transparent"]),
+      startUs: Us,
+      endUs: Us,
+    })
+    .strict(),
+  z
+    .object({
+      id: Id,
       type: z.literal("text"),
       base: Id,
       items: z.array(
@@ -151,6 +170,17 @@ const Node = z.discriminatedUnion("type", [
       input: Id,
       gain: z.number().nonnegative().finite(),
       delayUs: Us,
+      fades: z
+        .array(
+          z
+            .object({
+              type: z.enum(["in", "out"]),
+              startUs: Us,
+              durationUs: Us.positive(),
+            })
+            .strict(),
+        )
+        .max(2),
     })
     .strict(),
   z.object({ id: Id, type: z.literal("mix"), inputs: z.array(Id), durationUs: Us }).strict(),

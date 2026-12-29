@@ -1,5 +1,14 @@
-import type { ClipV1, ProjectSnapshotV1 } from "@opencut/contracts";
-import { compositionTrackOrder, DEFAULT_CAPTION_STYLE, placeLayer } from "@opencut/preview-engine";
+import type { ClipV1, ProjectSnapshotV1, TrackV1 } from "@opencut/contracts";
+import {
+  bottomPictureTrackIndex,
+  compositionTrackOrder,
+  DEFAULT_CAPTION_STYLE,
+  placeLayer,
+  sourceTimeThrough,
+  transitionWindows,
+  type TransitionWindow,
+} from "@opencut/preview-engine";
+import { transitionKind } from "@opencut/transitions";
 
 import type { CaptionStyleV1 } from "./contract-types.js";
 import {
@@ -8,13 +17,16 @@ import {
   type RenderGraphIssue,
 } from "./errors.js";
 import type {
+  AudioFade,
   AudioNode,
   CanvasNode,
   EncodeNode,
   MixNode,
+  PlaceNode,
   RenderGraph,
   RenderNode,
   TextItem,
+  TrimNode,
 } from "./graph.js";
 import { EXPORT_PRESETS, type ExportPreset, type ExportPresetId } from "./presets.js";
 import { validateRenderGraph } from "./validate.js";
@@ -30,6 +42,9 @@ import { validateRenderGraph } from "./validate.js";
  * - Video and audio Clips with a positive gain are heard when the asset has sound.
  * - Captions, titles, and emphasis use Preview's default styles; chapter markers are
  *   Timeline metadata and are not drawn.
+ * - Transitions blend full-canvas pictures of both Clips with FFmpeg's xfade over the
+ *   same window and with the same eased progress as the Preview, and sound crossfades
+ *   linearly (Requirements 3, 4.1).
  * Every Clip that uses a missing, unavailable, or unusable asset is reported, so the
  * Creator can fix them all at once instead of one failed render at a time.
  */
@@ -59,6 +74,14 @@ function clipOrder(clips: readonly ClipV1[]): ClipV1[] {
 }
 
 const round2 = (value: number) => Math.round(value * 100) / 100;
+
+/** A drawable Clip picture: its source size and where it goes on the canvas. */
+interface Picture {
+  readonly width: number;
+  readonly height: number;
+  readonly placement: NonNullable<ReturnType<typeof placeLayer>>;
+  readonly image: boolean;
+}
 
 export function compileRenderGraph(
   snapshot: ProjectSnapshotV1,
@@ -113,7 +136,86 @@ export function compileRenderGraph(
     pendingText = [];
   };
 
-  for (const track of compositionTrackOrder(variant.tracks)) {
+  const tracks = compositionTrackOrder(variant.tracks);
+  const bottomTrack = bottomPictureTrackIndex(tracks);
+
+  /** A Clip's picture, when it can be drawn: what a Transition side needs. */
+  const pictureOf = (track: TrackV1, clip: ClipV1): Picture | null => {
+    if (clip.assetId === null || track.kind === "audio") return null;
+    const asset = snapshot.assets[clip.assetId];
+    if (asset?.availability !== "available") return null;
+    if (asset.kind !== "video" && asset.kind !== "image") return null;
+    const stream = asset.probe.streams.find(
+      (item) => item.kind === "video" && item.width !== null && item.height !== null,
+    );
+    if (stream?.width == null || stream.height == null) return null;
+    const speed = clip.timelineDurationUs / clip.sourceDurationUs;
+    if (asset.kind !== "image" && (speed < MIN_SPEED || speed > MAX_SPEED)) return null;
+    const placement = placeLayer(stream.width, stream.height, canvas, clip.transform);
+    if (placement === null) return null;
+    return { width: stream.width, height: stream.height, placement, image: asset.kind === "image" };
+  };
+
+  /** A place node for `trimId` that draws `clip` as `picture` places it. */
+  const placeNode = (id: string, trimId: string, clip: ClipV1, picture: Picture): PlaceNode => {
+    const { placement } = picture;
+    const cropX = Math.min(Math.max(Math.floor(placement.sx), 0), picture.width - 1);
+    const cropY = Math.min(Math.max(Math.floor(placement.sy), 0), picture.height - 1);
+    return {
+      id,
+      type: "place",
+      input: trimId,
+      crop: {
+        x: cropX,
+        y: cropY,
+        width: Math.max(1, Math.min(Math.round(placement.sw), picture.width - cropX)),
+        height: Math.max(1, Math.min(Math.round(placement.sh), picture.height - cropY)),
+      },
+      width: Math.max(1, Math.round(placement.width)),
+      height: Math.max(1, Math.round(placement.height)),
+      centerX: round2(placement.centerX),
+      centerY: round2(placement.centerY),
+      rotationDeg: clip.transform?.rotationDeg ?? 0,
+    };
+  };
+
+  /** A trim of `clip`'s source over Timeline time `startUs..endUs`, Handles included. */
+  const spanTrim = (
+    id: string,
+    sourceId: string,
+    clip: ClipV1,
+    image: boolean,
+    startUs: number,
+    endUs: number,
+  ): TrimNode => {
+    const sourceStartUs = image ? 0 : Math.max(0, sourceTimeThrough(clip, startUs));
+    const sourceEndUs = image ? endUs - startUs : sourceTimeThrough(clip, endUs);
+    return {
+      id,
+      type: "trim",
+      input: sourceId,
+      sourceStartUs,
+      sourceDurationUs: Math.max(1, sourceEndUs - sourceStartUs),
+      timelineStartUs: startUs,
+      timelineDurationUs: endUs - startUs,
+    };
+  };
+
+  tracks.forEach((track, trackIndex) => {
+    const windows = transitionWindows(track);
+    const clipsById = new Map(track.clips.map((clip) => [clip.id, clip]));
+    // A Transition is drawn when each of its sides is a picture; Transitions of text are
+    // drawn with the text renderer (task 4.2), so for now their text shows unchanged.
+    const drawn = windows.filter((window) =>
+      [window.from, window.to].every((side) => side === null || pictureOf(track, side) !== null),
+    );
+    const drawnInto = new Map<string, TransitionWindow>();
+    const drawnOutOf = new Map<string, TransitionWindow>();
+    for (const window of drawn) {
+      if (window.to !== null) drawnInto.set(window.to.id, window);
+      if (window.from !== null) drawnOutOf.set(window.from.id, window);
+    }
+
     for (const clip of clipOrder(track.clips)) {
       const startUs = clip.timelineStartUs;
       const endUs = clip.timelineStartUs + clip.timelineDurationUs;
@@ -170,10 +272,10 @@ export function compileRenderGraph(
         asset.probe.streams.some((stream) => stream.kind === "audio");
       if (!visual && !audible) continue;
 
-      const picture = asset.probe.streams.find(
-        (stream) => stream.kind === "video" && stream.width !== null && stream.height !== null,
+      const stream = asset.probe.streams.find(
+        (item) => item.kind === "video" && item.width !== null && item.height !== null,
       );
-      if (visual && picture === undefined) {
+      if (visual && stream === undefined) {
         issues.push({
           code: CODES.assetUnsupported,
           clipId: clip.id,
@@ -200,8 +302,8 @@ export function compileRenderGraph(
         assetId: asset.id,
         uri: asset.sourceUri,
         mediaKind: asset.kind === "image" ? "image" : asset.kind === "audio" ? "audio" : "video",
-        sourceWidth: picture?.width ?? null,
-        sourceHeight: picture?.height ?? null,
+        sourceWidth: stream?.width ?? null,
+        sourceHeight: stream?.height ?? null,
         hasAudio: audible,
       });
       nodes.push({
@@ -210,57 +312,116 @@ export function compileRenderGraph(
         input: sourceId,
         sourceStartUs: clip.sourceStartUs,
         sourceDurationUs: clip.sourceDurationUs,
+        timelineStartUs: startUs,
         timelineDurationUs: clip.timelineDurationUs,
       });
 
-      if (visual && picture?.width != null && picture.height != null) {
-        const placement = placeLayer(picture.width, picture.height, canvas, clip.transform);
-        if (placement !== null) {
-          flushText();
-          const placeId = `place:${clip.id}`;
-          const cropX = Math.min(Math.max(Math.floor(placement.sx), 0), picture.width - 1);
-          const cropY = Math.min(Math.max(Math.floor(placement.sy), 0), picture.height - 1);
-          nodes.push({
-            id: placeId,
-            type: "place",
-            input: trimId,
-            crop: {
-              x: cropX,
-              y: cropY,
-              width: Math.max(1, Math.min(Math.round(placement.sw), picture.width - cropX)),
-              height: Math.max(1, Math.min(Math.round(placement.sh), picture.height - cropY)),
-            },
-            width: Math.max(1, Math.round(placement.width)),
-            height: Math.max(1, Math.round(placement.height)),
-            centerX: round2(placement.centerX),
-            centerY: round2(placement.centerY),
-            rotationDeg: clip.transform?.rotationDeg ?? 0,
-          });
-          const overlayId = `overlay:${clip.id}`;
-          nodes.push({
-            id: overlayId,
-            type: "overlay",
-            base: video,
-            layer: placeId,
-            startUs,
-            endUs,
-          });
-          video = overlayId;
-        }
+      const picture = visual ? pictureOf(track, clip) : null;
+      // Outside its Transitions, the Clip is drawn on its own.
+      const soloStartUs = drawnInto.get(clip.id)?.endUs ?? startUs;
+      const soloEndUs = drawnOutOf.get(clip.id)?.startUs ?? endUs;
+      if (picture !== null && soloEndUs > soloStartUs) {
+        flushText();
+        const place = placeNode(`place:${clip.id}`, trimId, clip, picture);
+        nodes.push(place);
+        const overlayId = `overlay:${clip.id}`;
+        nodes.push({
+          id: overlayId,
+          type: "overlay",
+          base: video,
+          layer: place.id,
+          startUs: soloStartUs,
+          endUs: soloEndUs,
+        });
+        video = overlayId;
       }
+
       if (audible && clip.gain !== null) {
+        // Sound crossfades linearly over a Transition, reaching into the Handles at a Cut,
+        // and fades at a Clip edge (Requirement 3), as the Preview plays it.
+        let audioStartUs = startUs;
+        let audioEndUs = endUs;
+        const fades: AudioFade[] = [];
+        for (const window of windows) {
+          if (!window.transition.audioCrossfade) continue;
+          const durationUs = window.endUs - window.startUs;
+          if (window.to?.id === clip.id) {
+            if (window.from !== null) audioStartUs = window.startUs;
+            fades.push({ type: "in", startUs: window.startUs, durationUs });
+          }
+        }
+        for (const window of windows) {
+          if (!window.transition.audioCrossfade) continue;
+          const durationUs = window.endUs - window.startUs;
+          if (window.from?.id === clip.id) {
+            if (window.to !== null) audioEndUs = window.endUs;
+            fades.push({ type: "out", startUs: window.startUs, durationUs });
+          }
+        }
+        let audioTrim = trimId;
+        if (audioStartUs !== startUs || audioEndUs !== endUs) {
+          const trim = spanTrim(
+            `trim:${clip.id}:audio`,
+            sourceId,
+            clip,
+            false,
+            audioStartUs,
+            audioEndUs,
+          );
+          nodes.push(trim);
+          audioTrim = trim.id;
+        }
         const node: AudioNode = {
           id: `audio:${clip.id}`,
           type: "audio",
-          input: trimId,
+          input: audioTrim,
           gain: clip.gain,
-          delayUs: startUs,
+          delayUs: audioStartUs,
+          fades,
         };
         nodes.push(node);
         audio.push(node);
       }
     }
-  }
+
+    for (const window of drawn) {
+      const side = (clip: ClipV1 | null, name: "from" | "to"): string | null => {
+        if (clip === null || !clipsById.has(clip.id)) return null;
+        const picture = pictureOf(track, clip);
+        if (picture === null) return null;
+        const prefix = `${window.transition.id}:${name}`;
+        const trim = spanTrim(
+          `side-trim:${prefix}`,
+          `source:${clip.id}`,
+          clip,
+          picture.image,
+          window.startUs,
+          window.endUs,
+        );
+        const place = placeNode(`side:${prefix}`, trim.id, clip, picture);
+        nodes.push(trim, place);
+        return place.id;
+      };
+      flushText();
+      const from = side(window.from, "from");
+      const to = side(window.to, "to");
+      const id = `transition:${window.transition.id}`;
+      nodes.push({
+        id,
+        type: "transition",
+        base: video,
+        transitionId: window.transition.id,
+        xfade: transitionKind(window.transition.kind)?.xfade ?? "fade",
+        easing: window.transition.easing,
+        from,
+        to,
+        background: trackIndex === bottomTrack ? "black" : "transparent",
+        startUs: window.startUs,
+        endUs: window.endUs,
+      });
+      video = id;
+    }
+  });
   flushText();
 
   const mix: MixNode = {

@@ -99,6 +99,19 @@ describe("composeAt with Transitions", () => {
     ]);
   });
 
+  it("holds progress within 0 to 1 for easings that overshoot, as FFmpeg does", () => {
+    for (const easing of ["back", "elastic", "bounce"] as const) {
+      const snapshot = cutSnapshot([{ ...wipe, easing }]);
+      for (let timeUs = 1_500_000; timeUs < 2_500_000; timeUs += 20_000) {
+        const { progress } = transitionAt(snapshot, timeUs);
+        expect(progress).toBeGreaterThanOrEqual(0);
+        expect(progress).toBeLessThanOrEqual(1);
+      }
+    }
+    // Elastic overshoots past 1 at 15% of the way (ease = 1.35), held at 1.
+    expect(transitionAt(cutSnapshot([{ ...wipe, easing: "elastic" }]), 1_650_000).progress).toBe(1);
+  });
+
   it("switches sound at the Cut without an audio crossfade", () => {
     const snapshot = cutSnapshot([{ ...wipe, audioCrossfade: false }]);
     const voices = (timeUs: number) =>
@@ -240,7 +253,7 @@ describe("drawing Transitions", () => {
     const { context, drawn } = alphaContext();
     const surfaces = [alphaContext(), alphaContext()];
     const composition = composeAt(cutSnapshot([wipe]), 2_000_000);
-    drawComposition(
+    const result = drawComposition(
       context,
       { ...composition, layers: composition.layers.slice(0, 1) },
       {
@@ -252,6 +265,7 @@ describe("drawing Transitions", () => {
         },
       },
     );
+    expect(result.simplifiedTransitions).toBe(1);
     expect(drawn).toEqual([
       ["first-frame", 1],
       ["second-frame", 0.5],

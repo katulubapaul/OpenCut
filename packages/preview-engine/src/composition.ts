@@ -157,11 +157,27 @@ function hasAudio(asset: SourceAssetV1): boolean {
 }
 
 /** Source time at Timeline time `timeUs`, continuing past the Clip's ends into its Handles. */
-function sourceTimeThrough(clip: ClipV1, timeUs: number): number {
+export function sourceTimeThrough(clip: ClipV1, timeUs: number): number {
   return (
     clip.sourceStartUs +
     Math.floor((clip.sourceDurationUs * (timeUs - clip.timelineStartUs)) / clip.timelineDurationUs)
   );
+}
+
+/**
+ * Eased progress of a Transition at linear progress `linear` (0..1), limited to 0..1 as
+ * FFmpeg's xfade limits it: easings that overshoot (back, elastic, bounce) hold at the end.
+ */
+export function transitionProgress(easing: TransitionV1["easing"], linear: number): number {
+  return Math.min(1, Math.max(0, ease(easing, linear)));
+}
+
+/**
+ * Index, in composition order, of the bottom picture Track: its Transitions fade from and
+ * to black, and those of the Tracks above it from and to transparent.
+ */
+export function bottomPictureTrackIndex(orderedTracks: readonly TrackV1[]): number {
+  return orderedTracks.findIndex((track) => track.kind !== "audio");
 }
 
 /** The span of Timeline time a Transition covers, with the Clips it joins. */
@@ -211,8 +227,7 @@ export function composeAt(
   const layers: PreviewLayer[] = [];
   const audio: AudioVoice[] = [];
   const tracks = compositionTrackOrder(variant.tracks);
-  /** Transitions on the bottom picture Track fade from and to black; above, to transparent. */
-  const bottomPictureTrack = tracks.findIndex((track) => track.kind !== "audio");
+  const bottomPictureTrack = bottomPictureTrackIndex(tracks);
 
   /** The picture and sound of a Clip at `at`, which may lie in its Handles. */
   const clipParts = (
@@ -329,7 +344,7 @@ export function composeAt(
           index,
           transitionId: window.transition.id,
           xfade: transitionKind(window.transition.kind)?.xfade ?? "fade",
-          progress: ease(window.transition.easing, linear),
+          progress: transitionProgress(window.transition.easing, linear),
           from: from?.layer ?? null,
           to: to?.layer ?? null,
           background: trackIndex === bottomPictureTrack ? "black" : "transparent",

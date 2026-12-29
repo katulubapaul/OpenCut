@@ -56,7 +56,7 @@ format, lint, typecheck, and tests passing.
   without WebGL2.
   - _Requirements: 4.1, 4.3, 4.4_
 
-- [ ] 3.2 Compile Transitions to `xfade` chains, and sound to `acrossfade` and `afade`, in
+- [x] 3.2 Compile Transitions to `xfade` chains, and sound to `acrossfade` and `afade`, in
   the Render Graph.
   - _Requirements: 3.1, 3.2, 3.3, 4.1_
 
@@ -70,7 +70,8 @@ format, lint, typecheck, and tests passing.
   - _Requirements: 5.1, 6.5, 7.1, 7.2, 7.5, 7.8_
 
 - [ ] 4.2 Draw overlay frames in the Render Worker with `@napi-rs/canvas`, pipe them to
-  FFmpeg, and composite them; hold frames that do not change.
+  FFmpeg, and composite them; hold frames that do not change. Include Transitions of Text
+  Overlays, which the Render Graph does not draw yet.
   - _Requirements: 9.2, 9.4_
 
 - [ ] 4.3 Warn about characters the chosen font cannot draw before export.

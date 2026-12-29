@@ -91,7 +91,7 @@ describe("drawComposition", () => {
       frameFor: (layer) => (layer.assetId === "logo-image" ? logo : undefined),
       unavailableLabel: () => "lecture.mp4 is missing",
     });
-    expect(result).toEqual({ missingFrames: 0, placeholders: 1 });
+    expect(result).toEqual({ missingFrames: 0, placeholders: 1, simplifiedTransitions: 0 });
     expect(context.calls[0]).toEqual({ op: "setTransform", args: [0.5, 0, 0, 0.5, 0, 0] });
     const drawn = context.calls
       .filter((call) => call.op === "fillText" || call.op === "drawImage")
