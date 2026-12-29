@@ -238,6 +238,8 @@ export interface ServiceClient {
   /** Retries or cancels a derived-media job (preview copy, thumbnail, waveform). */
   mediaJobAction(projectId: string, jobId: string, action: "retry" | "cancel"): Promise<MediaJobV1>;
   getExportOptions(projectId: string): Promise<ExportOptionsResponseV1>;
+  /** The bytes of a Bundled Font file (public, the same files the Preview loads). */
+  getFontFile(file: string): Promise<ArrayBuffer>;
   /** Queues an export of the revision the Creator saw. */
   createRender(projectId: string, input: CreateRenderInput): Promise<RenderJobV1>;
   listRenders(projectId: string): Promise<RenderJobV1[]>;
@@ -682,6 +684,25 @@ export function createServiceClient(options: ServiceClientOptions): ServiceClien
         idempotencyKey,
       );
       return result.job;
+    },
+
+    async getFontFile(file) {
+      let response: Response;
+      try {
+        response = await fetchImpl(
+          new URL(`/api/fonts/${encodeURIComponent(file)}`, baseUrl).toString(),
+          { method: "GET", credentials: "omit" },
+        );
+      } catch {
+        throw clientError(
+          CLIENT_ERROR_CODES.networkUnavailable,
+          "The local service could not be reached. Check that OpenCut is still running.",
+        );
+      }
+      if (!response.ok) {
+        throw clientError(CLIENT_ERROR_CODES.invalidResponse, "The font could not be loaded.");
+      }
+      return response.arrayBuffer();
     },
 
     async getExportOptions(projectId) {

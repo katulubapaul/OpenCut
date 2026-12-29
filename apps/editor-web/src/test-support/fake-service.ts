@@ -657,6 +657,16 @@ export class FakeServiceClient implements ServiceClient {
     ],
   };
 
+  /** Font files by name, for getFontFile(); others fail as the service would (404). */
+  public fontFiles = new Map<string, ArrayBuffer>();
+
+  public async getFontFile(file: string): Promise<ArrayBuffer> {
+    this.record("getFontFile", [file]);
+    const bytes = this.fontFiles.get(file);
+    if (bytes === undefined) throw new Error("The font could not be loaded.");
+    return bytes.slice(0);
+  }
+
   public async getExportOptions(projectId: string): Promise<ExportOptionsResponseV1> {
     this.record("getExportOptions", [projectId]);
     return structuredClone(this.exportOptions);

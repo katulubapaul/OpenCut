@@ -74,7 +74,7 @@ format, lint, typecheck, and tests passing.
   Overlays, which the Render Graph does not draw yet.
   - _Requirements: 9.2, 9.4_
 
-- [ ] 4.3 Warn about characters the chosen font cannot draw before export.
+- [x] 4.3 Warn about characters the chosen font cannot draw before export.
   - _Requirements: 9.5_
 
 - [ ] 4.4 Parity tests for sample Text Overlays and animations.

@@ -32,6 +32,25 @@ function headersOf(init: RequestInit): Record<string, string> {
 }
 
 describe("service client", () => {
+  it("loads Bundled Font files from the public font route, without the session token", async () => {
+    const { client, fetchMock } = setup(
+      (url) =>
+        new Response(url.endsWith("Inter.ttf") ? new Uint8Array([1, 2, 3]) : null, {
+          status: url.endsWith("Inter.ttf") ? 200 : 404,
+        }),
+    );
+    expect(new Uint8Array(await client.getFontFile("Inter.ttf"))).toEqual(
+      new Uint8Array([1, 2, 3]),
+    );
+    const [url, init] = fetchMock.mock.calls[0] ?? [];
+    expect(url).toBe("http://127.0.0.1:4310/api/fonts/Inter.ttf");
+    expect(headersOf(init ?? {})).toBeUndefined();
+    await expect(client.getFontFile("../secret")).rejects.toMatchObject({
+      message: "The font could not be loaded.",
+    });
+    expect(fetchMock.mock.calls[1]?.[0]).toBe("http://127.0.0.1:4310/api/fonts/..%2Fsecret");
+  });
+
   it("fixture snapshots satisfy the project contract", () => {
     expect(ProjectSnapshotV1Schema.safeParse(buildSnapshot()).success).toBe(true);
   });

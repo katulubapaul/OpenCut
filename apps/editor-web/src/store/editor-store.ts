@@ -1,3 +1,4 @@
+import { fontCoverage, type CodePointRanges } from "@opencut/fonts";
 import type {
   CommandEnvelopeV1,
   FileListingResponseV1,
@@ -271,6 +272,11 @@ export interface EditorStore {
   /** A link to a finished export, to play it or (with `download`) save it. Null on failure. */
   renderFileUrl(renderId: string, download: boolean): Promise<string | null>;
   /**
+   * The characters a Bundled Font file can draw, read from the file itself, or null when
+   * it cannot be loaded. Loaded once per file.
+   */
+  fontCoverage(file: string): Promise<CodePointRanges | null>;
+  /**
    * A link to an asset's generated thumbnail, or null when there is none yet. Failures
    * are not reported: the media bin shows a placeholder instead.
    */
@@ -484,6 +490,7 @@ export function createEditorStore(options: EditorStoreOptions): EditorStore {
 
   let state: EditorState = INITIAL_EDITOR_STATE;
   const mediaUrls = new MediaUrlCache(client, () => now().getTime());
+  const fontCoverages = new Map<string, Promise<CodePointRanges | null>>();
   const listeners = new Set<() => void>();
   let connection: EventConnection | null = null;
   /** Serializes mutations so each one is sent against the latest known revision. */
@@ -1304,6 +1311,28 @@ export function createEditorStore(options: EditorStoreOptions): EditorStore {
         reportError(error);
         return false;
       }
+    },
+
+    fontCoverage(file) {
+      let coverage = fontCoverages.get(file);
+      if (coverage === undefined) {
+        coverage = client.getFontFile(file).then(
+          (bytes) => {
+            try {
+              return fontCoverage(new Uint8Array(bytes));
+            } catch {
+              return null;
+            }
+          },
+          () => null,
+        );
+        // A failed load is tried again next time.
+        void coverage.then((ranges) => {
+          if (ranges === null) fontCoverages.delete(file);
+        });
+        fontCoverages.set(file, coverage);
+      }
+      return coverage;
     },
 
     async renderFileUrl(renderId, download) {
