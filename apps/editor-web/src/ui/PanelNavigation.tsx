@@ -38,6 +38,8 @@ export function PanelNavigation() {
   function goTo(headingId: string): void {
     const tab = inspectorTabForHeading(headingId);
     if (tab !== null) inspector?.show(tab);
+    // The media bin is hidden in focus mode; show the side panels to reach it.
+    else if (headingId === "media-bin-heading") inspector?.setFocusPreview(false);
     focusHeading(headingId);
   }
   return (
