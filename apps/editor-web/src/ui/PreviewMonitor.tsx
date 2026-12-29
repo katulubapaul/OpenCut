@@ -1,6 +1,6 @@
 import { PreviewEngine, type FrameStatsSnapshot } from "@opencut/preview-engine";
 import { flaggedRanges, SAFE_ZONES } from "@opencut/timeline-core";
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState, type RefObject } from "react";
 
 import {
   browserPreviewEnvironment,
@@ -9,6 +9,8 @@ import {
 import { activeVariant, type PreviewQualityLevel } from "../store/editor-store.js";
 import { CommandBar } from "./CommandBar.js";
 import { useEditor, useEditorState } from "./editor-context.js";
+import { Icon } from "./icons.js";
+import { useInspector } from "./Inspector.js";
 import { assetDisplayName } from "./MediaBin.js";
 import { formatTimecode } from "./timecode.js";
 
@@ -33,6 +35,8 @@ function environmentOrDefault(environment: PreviewEnvironment | undefined): Prev
 export function PreviewMonitor({ environment }: { environment?: PreviewEnvironment | undefined }) {
   const { store } = useEditor();
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const stageRef = useRef<HTMLDivElement>(null);
+  const safeZoneHintId = useId();
   const [available, setAvailable] = useState(true);
   const snapshot = useEditorState((state) => state.project.snapshot);
   const playheadUs = useEditorState((state) => state.playheadUs);
@@ -171,7 +175,7 @@ export function PreviewMonitor({ environment }: { environment?: PreviewEnvironme
     <section aria-labelledby="preview-heading" className="preview" data-aspect-ratio={aspectRatio}>
       <h3 id="preview-heading">Preview</h3>
       {available ? (
-        <div className="preview-stage">
+        <div className="preview-stage" ref={stageRef}>
           <canvas
             ref={canvasRef}
             className="preview-canvas"
@@ -216,25 +220,69 @@ export function PreviewMonitor({ environment }: { environment?: PreviewEnvironme
           Preview is not available in this browser because it cannot draw to a canvas.
         </p>
       )}
-      <CommandBar label="Playback" groups={["playback"]} display="icons" className="transport" />
-      <p data-testid="preview-position" className="preview-position">
-        {aspectRatio} canvas, playhead {formatTimecode(playheadUs)} of {formatTimecode(durationUs)}
-        {preview.status === "playing" ? ", playing" : preview.status === "ended" ? ", ended" : ""}
-      </p>
-      <p className="preview-option">
-        <input
-          id={safeZoneId}
-          type="checkbox"
-          checked={showSafeZones}
-          onChange={(event) => setShowSafeZones(event.target.checked)}
-        />{" "}
-        <label htmlFor={safeZoneId}>Show {zone.name}</label>{" "}
-        <span className="hint" data-testid="safe-zone-description">
-          {showSafeZones
-            ? `Shaded areas are covered by ${zone.preset === "tiktok" ? "TikTok" : "YouTube"}: ${zone.overlays.map((overlay) => overlay.label.toLowerCase()).join("; ")}. Keep important content inside the dashed box.`
-            : ""}
-        </span>
-      </p>
+      <div className="preview-bar">
+        <p data-testid="preview-position" className="preview-position">
+          <span className="visually-hidden">{aspectRatio} canvas, playhead </span>
+          {formatTimecode(playheadUs)}
+          <span className="preview-duration"> of {formatTimecode(durationUs)}</span>
+          <span className="visually-hidden">
+            {preview.status === "playing"
+              ? ", playing"
+              : preview.status === "ended"
+                ? ", ended"
+                : ""}
+          </span>
+        </p>
+        <CommandBar label="Playback" groups={["playback"]} display="icons" className="transport" />
+        <div className="preview-tools">
+          <span className="preview-option">
+            <input
+              id={safeZoneId}
+              type="checkbox"
+              checked={showSafeZones}
+              aria-label={`Show ${zone.name}`}
+              aria-describedby={safeZoneHintId}
+              onChange={(event) => setShowSafeZones(event.target.checked)}
+            />
+            <label htmlFor={safeZoneId} title={`Show ${zone.name}`}>
+              Safe zone
+            </label>
+            <span
+              id={safeZoneHintId}
+              className="visually-hidden"
+              data-testid="safe-zone-description"
+            >
+              {showSafeZones
+                ? `Shaded areas are covered by ${zone.preset === "tiktok" ? "TikTok" : "YouTube"}: ${zone.overlays.map((overlay) => overlay.label.toLowerCase()).join("; ")}. Keep important content inside the dashed box.`
+                : ""}
+            </span>
+          </span>
+          <span className="preview-quality">
+            <label htmlFor={qualityId} className="visually-hidden">
+              Preview quality
+            </label>
+            <select
+              id={qualityId}
+              value={preview.quality}
+              title="Preview quality. Changes only the Preview, not the export."
+              aria-describedby={qualityHintId}
+              onChange={(event) =>
+                store.setPreviewQuality(event.target.value as PreviewQualityLevel)
+              }
+            >
+              {(Object.keys(QUALITY_LABELS) as PreviewQualityLevel[]).map((quality) => (
+                <option key={quality} value={quality}>
+                  {QUALITY_LABELS[quality]}
+                </option>
+              ))}
+            </select>
+            <span id={qualityHintId} className="visually-hidden">
+              Changes only the Preview. Export settings are not affected.
+            </span>
+          </span>
+          <PreviewViewButtons stageRef={stageRef} />
+        </div>
+      </div>
       <p role="status" aria-live="polite" data-testid="reframe-flag">
         {flaggedNow.length === 0
           ? ""
@@ -245,24 +293,6 @@ export function PreviewMonitor({ environment }: { environment?: PreviewEnvironme
               )
               .join("; ")}.`}
       </p>
-      <div className="preview-quality">
-        <label htmlFor={qualityId}>Preview quality</label>{" "}
-        <select
-          id={qualityId}
-          value={preview.quality}
-          aria-describedby={qualityHintId}
-          onChange={(event) => store.setPreviewQuality(event.target.value as PreviewQualityLevel)}
-        >
-          {(Object.keys(QUALITY_LABELS) as PreviewQualityLevel[]).map((quality) => (
-            <option key={quality} value={quality}>
-              {QUALITY_LABELS[quality]}
-            </option>
-          ))}
-        </select>{" "}
-        <span id={qualityHintId} className="hint">
-          Changes only the Preview. Export settings are not affected.
-        </span>
-      </div>
       <p role="status" aria-live="polite" data-testid="preview-performance">
         {suggestion === null
           ? preview.droppedFrames > 0
@@ -276,5 +306,49 @@ export function PreviewMonitor({ environment }: { environment?: PreviewEnvironme
         </button>
       )}
     </section>
+  );
+}
+
+/** Buttons that give the picture more room: focus mode (hides side panels) and full screen. */
+function PreviewViewButtons({ stageRef }: { stageRef: RefObject<HTMLDivElement | null> }) {
+  const layout = useInspector();
+  const [fullscreen, setFullscreen] = useState(false);
+  useEffect(() => {
+    const update = () => setFullscreen(document.fullscreenElement === stageRef.current);
+    document.addEventListener("fullscreenchange", update);
+    return () => document.removeEventListener("fullscreenchange", update);
+  }, [stageRef]);
+  const canFullscreen = typeof document !== "undefined" && document.fullscreenEnabled === true;
+  return (
+    <>
+      {layout === null ? null : (
+        <button
+          type="button"
+          className="icon-button"
+          aria-pressed={layout.focusPreview}
+          title={
+            layout.focusPreview ? "Show side panels" : "Focus on the preview (hide side panels)"
+          }
+          onClick={() => layout.setFocusPreview(!layout.focusPreview)}
+        >
+          <Icon name={layout.focusPreview ? "collapse" : "expand"} />
+          <span className="visually-hidden">Focus on the preview</span>
+        </button>
+      )}
+      {canFullscreen ? (
+        <button
+          type="button"
+          className="icon-button"
+          title={fullscreen ? "Exit full screen (Esc)" : "Full screen"}
+          onClick={() => {
+            if (document.fullscreenElement !== null) void document.exitFullscreen();
+            else void stageRef.current?.requestFullscreen();
+          }}
+        >
+          <Icon name="fullscreen" />
+          <span className="visually-hidden">{fullscreen ? "Exit full screen" : "Full screen"}</span>
+        </button>
+      ) : null}
+    </>
   );
 }

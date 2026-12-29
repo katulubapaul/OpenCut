@@ -40,6 +40,10 @@ interface InspectorControl {
   readonly active: InspectorTabId;
   /** Shows a tab now (synchronously), so its contents can be focused right after. */
   readonly show: (tab: InspectorTabId) => void;
+  /** Focus mode: the media bin and the inspector are hidden to enlarge the Preview. */
+  readonly focusPreview: boolean;
+  /** Changes focus mode now (synchronously), so a panel can be focused right after. */
+  readonly setFocusPreview: (on: boolean) => void;
 }
 
 const InspectorContext = createContext<InspectorControl | null>(null);
@@ -55,10 +59,20 @@ export function inspectorTabForHeading(headingId: string): InspectorTabId | null
 
 export function InspectorProvider({ children }: { children: ReactNode }) {
   const [active, setActive] = useState<InspectorTabId>("transcript");
+  const [focusPreview, setFocus] = useState(false);
   const show = useCallback((tab: InspectorTabId) => {
-    flushSync(() => setActive(tab));
+    flushSync(() => {
+      setFocus(false);
+      setActive(tab);
+    });
   }, []);
-  const value = useMemo(() => ({ active, show }), [active, show]);
+  const setFocusPreview = useCallback((on: boolean) => {
+    flushSync(() => setFocus(on));
+  }, []);
+  const value = useMemo(
+    () => ({ active, show, focusPreview, setFocusPreview }),
+    [active, show, focusPreview, setFocusPreview],
+  );
   return <InspectorContext.Provider value={value}>{children}</InspectorContext.Provider>;
 }
 

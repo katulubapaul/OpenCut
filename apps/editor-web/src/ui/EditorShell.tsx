@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { Children, useEffect, useRef, type CSSProperties, type ReactNode } from "react";
 
 import type { ConnectionStatus } from "../api/event-client.js";
 import type { PreviewEnvironment } from "../preview/preview-environment.js";
@@ -7,7 +7,8 @@ import { CaptionInspector } from "./CaptionInspector.js";
 import { CommandBar } from "./CommandBar.js";
 import { useEditorState } from "./editor-context.js";
 import { ExportPanel } from "./ExportPanel.js";
-import { Inspector, InspectorProvider } from "./Inspector.js";
+import { Inspector, InspectorProvider, useInspector } from "./Inspector.js";
+import { useTimelineHeight, WorkspaceSplitter } from "./WorkspaceSplitter.js";
 import { ThemeToggle } from "./theme.js";
 import { LayoutPanel } from "./LayoutPanel.js";
 import { McpPanel } from "./McpPanel.js";
@@ -135,7 +136,7 @@ export function EditorShell({
           </div>
         </header>
 
-        <main className="workspace">
+        <Workspace>
           <div className="workspace-media">
             <MediaBin />
           </div>
@@ -155,7 +156,7 @@ export function EditorShell({
           <div className="workspace-timeline">
             <Timeline />
           </div>
-        </main>
+        </Workspace>
 
         <footer className="statusbar">
           <p
@@ -184,5 +185,24 @@ export function EditorShell({
         </footer>
       </div>
     </InspectorProvider>
+  );
+}
+
+function Workspace({ children }: { children: ReactNode }) {
+  const layout = useInspector();
+  const [pct, setPct] = useTimelineHeight();
+  const kids = Children.toArray(children);
+  // The splitter sits between the upper areas and the Timeline (the last child).
+  const timeline = kids.pop();
+  return (
+    <main
+      className="workspace"
+      data-focus-preview={layout?.focusPreview === true}
+      style={{ "--timeline-height": `${String(pct)}%` } as CSSProperties}
+    >
+      {kids}
+      <WorkspaceSplitter pct={pct} onChange={setPct} />
+      {timeline}
+    </main>
   );
 }
