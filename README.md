@@ -69,3 +69,15 @@ npm run format:check && npm run lint && npm run typecheck && npm test
 
 See [docs/mvp-checkpoint.md](docs/mvp-checkpoint.md) for test requirements, results and
 known limitations.
+
+## Licence
+
+OpenCut is released under the [MIT License](LICENSE), with two exceptions:
+
+- `packages/transitions-gl` holds ports of FFmpeg's transition code and is under the
+  GNU Lesser General Public License 2.1 or later, like FFmpeg (see its `LICENSE` file).
+  Changes to that package must stay under the LGPL; the rest of OpenCut is not affected.
+- The fonts in `packages/fonts/files` are under the SIL Open Font License 1.1; each
+  font's licence is next to it.
+
+FFmpeg itself is not included. OpenCut runs the FFmpeg installed on your computer.
