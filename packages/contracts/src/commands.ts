@@ -8,6 +8,12 @@ import {
   TimeUsSchema,
 } from "./common.js";
 import {
+  ClipAnimationV1Schema,
+  EasingSchema,
+  TextStyleV1Schema,
+  TransitionV1Schema,
+} from "./overlays.js";
+import {
   AspectRatioSchema,
   CaptionStyleSchema,
   ClipReframeV1Schema,
@@ -158,6 +164,83 @@ export const EditCommandV1Schema = z.discriminatedUnion("type", [
       /** Makes a variant the one the editor shows and edits. Changes no Clip. */
       type: z.literal("select_variant"),
       ...commandTargetSchema,
+    })
+    .strict(),
+  z
+    .object({
+      /**
+       * Adds a Transition, or replaces the one with the same id or on the same Clip edges.
+       * A duration longer than the Clips allow is shortened to the longest possible.
+       */
+      type: z.literal("set_transition"),
+      ...commandTargetSchema,
+      trackId: IdSchema,
+      transition: TransitionV1Schema,
+    })
+    .strict(),
+  z
+    .object({
+      type: z.literal("remove_transition"),
+      ...commandTargetSchema,
+      trackId: IdSchema,
+      transitionId: IdSchema,
+    })
+    .strict(),
+  z
+    .object({
+      /** Sets the same Transition on every Cut of a Track, replacing the ones there. */
+      type: z.literal("apply_transition_to_track"),
+      ...commandTargetSchema,
+      trackId: IdSchema,
+      /** New Transition ids are `<idPrefix>~<from Clip id>`. */
+      idPrefix: z.string().min(1).max(64),
+      kind: z.string().min(1).max(64),
+      durationUs: z.number().int().positive().safe(),
+      easing: EasingSchema,
+      audioCrossfade: z.boolean(),
+    })
+    .strict(),
+  z
+    .object({
+      /** Places an overlay: position, scale, rotation, and opacity. Timing is unchanged. */
+      type: z.literal("set_clip_transform"),
+      ...commandTargetSchema,
+      trackId: IdSchema,
+      clipId: IdSchema,
+      transform: VisualTransformSchema,
+      opacity: z.number().min(0).max(1),
+    })
+    .strict(),
+  z
+    .object({
+      type: z.literal("update_text"),
+      ...commandTargetSchema,
+      trackId: IdSchema,
+      clipId: IdSchema,
+      text: z.string().max(5_000),
+      textStyle: TextStyleV1Schema,
+    })
+    .strict(),
+  z
+    .object({
+      type: z.literal("set_clip_animation"),
+      ...commandTargetSchema,
+      trackId: IdSchema,
+      clipId: IdSchema,
+      animation: ClipAnimationV1Schema.nullable(),
+    })
+    .strict(),
+  z
+    .object({
+      /**
+       * Applies a Title Preset to a Text Overlay: style, position inside the version's Safe
+       * Zone, and animation, in one edit. The text is kept.
+       */
+      type: z.literal("apply_title_preset"),
+      ...commandTargetSchema,
+      trackId: IdSchema,
+      clipId: IdSchema,
+      presetId: z.string().min(1).max(64),
     })
     .strict(),
   z

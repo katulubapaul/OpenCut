@@ -181,6 +181,24 @@ export function createPreviewInvalidations(
           command.type,
         ),
       ];
+    case "set_transition":
+    case "remove_transition":
+    case "apply_transition_to_track":
+      // A Transition changes picture and sound around its Cut; the Cut moves nothing, so
+      // the whole Track's span is redrawn to keep this simple and correct.
+      return [
+        fullInvalidation(command.variantId, fullEndUs, ["composition", "audio"], command.type),
+      ];
+    case "set_clip_transform":
+    case "update_text":
+    case "set_clip_animation":
+    case "apply_title_preset": {
+      const track = findTrack(snapshot, command.variantId, command.trackId);
+      const clip = findClip(track, command.clipId);
+      return clip === undefined
+        ? []
+        : [fromClip(command.variantId, clip, ["composition"], command.type)];
+    }
   }
 }
 

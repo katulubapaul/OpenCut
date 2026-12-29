@@ -185,3 +185,4 @@ export type TimelineVariantV1 = z.infer<typeof TimelineVariantV1Schema>;
 export type ClipReframeV1 = z.infer<typeof ClipReframeV1Schema>;
 export type SourcePoint = z.infer<typeof SourcePointSchema>;
 export type FlaggedRange = z.infer<typeof FlaggedRangeSchema>;
+export type VisualTransform = z.infer<typeof VisualTransformSchema>;
