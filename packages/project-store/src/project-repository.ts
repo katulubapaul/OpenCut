@@ -34,6 +34,10 @@ export interface ProjectSummaryRecord {
   readonly updatedAt: string;
 }
 
+export interface TrashedProjectRecord extends ProjectSummaryRecord {
+  readonly trashedAt: string;
+}
+
 export interface ProjectHeadRecord extends ProjectSummaryRecord {
   readonly snapshotJson: string;
   readonly savedRevision: number | null;
@@ -169,6 +173,7 @@ export class ProjectRepository {
       .get(
         `SELECT p.id AS project_id, p.name, h.revision, p.updated_at
          FROM projects p JOIN project_heads h ON h.project_id = p.id
+         WHERE p.trashed_at IS NULL
          ORDER BY p.updated_at DESC, p.id`,
       )
       .all() as unknown as SummaryRow[];
@@ -186,7 +191,7 @@ export class ProjectRepository {
         `SELECT p.id AS project_id, p.name, h.revision, h.snapshot_json, h.saved_revision,
                 h.saved_at, p.created_at, p.updated_at
          FROM projects p JOIN project_heads h ON h.project_id = p.id
-         WHERE p.id = ?`,
+         WHERE p.id = ? AND p.trashed_at IS NULL`,
       )
       .get(projectId) as unknown as HeadRow | undefined;
     if (row === undefined) {
@@ -202,6 +207,99 @@ export class ProjectRepository {
       createdAt: row.created_at,
       updatedAt: row.updated_at,
     };
+  }
+
+  /** Projects in the trash, most recently trashed first. */
+  public listTrashedProjects(): TrashedProjectRecord[] {
+    const rows = this.#sql
+      .get(
+        `SELECT p.id AS project_id, p.name, h.revision, p.updated_at, p.trashed_at
+         FROM projects p JOIN project_heads h ON h.project_id = p.id
+         WHERE p.trashed_at IS NOT NULL
+         ORDER BY p.trashed_at DESC, p.id`,
+      )
+      .all() as unknown as (SummaryRow & { trashed_at: string })[];
+    return rows.map((row) => ({
+      projectId: row.project_id,
+      name: row.name,
+      revision: row.revision,
+      updatedAt: row.updated_at,
+      trashedAt: row.trashed_at,
+    }));
+  }
+
+  /** The current state of a trashed Project, for showing it in the trash. */
+  public getTrashedProjectHead(projectId: string): ProjectHeadRecord | undefined {
+    const row = this.#sql
+      .get(
+        `SELECT p.id AS project_id, p.name, h.revision, h.snapshot_json, h.saved_revision,
+                h.saved_at, p.created_at, p.updated_at
+         FROM projects p JOIN project_heads h ON h.project_id = p.id
+         WHERE p.id = ? AND p.trashed_at IS NOT NULL`,
+      )
+      .get(projectId) as unknown as HeadRow | undefined;
+    return row === undefined
+      ? undefined
+      : {
+          projectId: row.project_id,
+          name: row.name,
+          revision: row.revision,
+          snapshotJson: row.snapshot_json,
+          savedRevision: row.saved_revision,
+          savedAt: row.saved_at,
+          createdAt: row.created_at,
+          updatedAt: row.updated_at,
+        };
+  }
+
+  /** Moves a Project to the trash. False when it is not a Project outside the trash. */
+  public trashProject(projectId: string, trashedAt: string): boolean {
+    const result = this.#sql
+      .get(`UPDATE projects SET trashed_at = ? WHERE id = ? AND trashed_at IS NULL`)
+      .run(trashedAt, projectId);
+    return Number(result.changes) === 1;
+  }
+
+  /** Takes a Project out of the trash. False when it is not in the trash. */
+  public restoreProject(projectId: string, restoredAt: string): boolean {
+    const result = this.#sql
+      .get(
+        `UPDATE projects SET trashed_at = NULL, updated_at = ?
+         WHERE id = ? AND trashed_at IS NOT NULL`,
+      )
+      .run(restoredAt, projectId);
+    return Number(result.changes) === 1;
+  }
+
+  /**
+   * Deletes a trashed Project's records for good: its history, snapshots, jobs, and
+   * consents go with it (foreign keys cascade), and its undelivered events. False when
+   * it is not in the trash. The caller removes its folder.
+   */
+  public deleteTrashedProject(projectId: string): boolean {
+    const result = this.#sql
+      .get(`DELETE FROM projects WHERE id = ? AND trashed_at IS NOT NULL`)
+      .run(projectId);
+    if (Number(result.changes) !== 1) return false;
+    this.#sql.get(`DELETE FROM outbox_events WHERE project_id = ?`).run(projectId);
+    return true;
+  }
+
+  /** Background work of a Project still queued or running: media, renders, transcription. */
+  public activeWorkCount(projectId: string): number {
+    const row = this.#sql
+      .get(
+        `SELECT
+           (SELECT count(*) FROM media_jobs
+              WHERE project_id = ? AND status IN ('queued', 'running')) +
+           (SELECT count(*) FROM render_jobs
+              WHERE project_id = ? AND status IN ('queued', 'preparing', 'rendering', 'verifying')) +
+           (SELECT count(*) FROM transcriptions
+              WHERE project_id = ? AND status IN ('queued', 'extracting_audio', 'transcribing'))
+           AS active`,
+      )
+      .get(projectId, projectId, projectId) as unknown as { active: number };
+    return Number(row.active);
   }
 
   public insertProject(record: NewProjectRecord): void {

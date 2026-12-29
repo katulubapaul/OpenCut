@@ -71,13 +71,18 @@ import { z } from "zod";
 
 import { CLIENT_ERROR_CODES, clientError, parseErrorBody, ServiceError } from "./errors.js";
 import {
+  DeleteProjectResponseSchema,
   ProjectListResponseSchema,
+  RestoreProjectResponseSchema,
+  TrashListResponseSchema,
+  TrashProjectResponseSchema,
   ProjectSnapshotResponseSchema,
   RecoveryDecisionResponseSchema,
   RecoveryStateResponseSchema,
   SaveProjectResponseSchema,
   WaveformPeaksSchema,
   type ProjectSummary,
+  type TrashedProjectSummary,
   type RecoveryDecisionResponse,
   type RecoveryStateResponse,
   type SaveProjectResponse,
@@ -177,6 +182,14 @@ export interface EventsEndpoint {
 export interface ServiceClient {
   listProjects(): Promise<ProjectSummary[]>;
   createProject(input: CreateProjectInput): Promise<ProjectSnapshotV1>;
+  /** Projects in the trash, most recently trashed first. */
+  listTrash(): Promise<TrashedProjectSummary[]>;
+  /** Moves a Project to the trash; fails with PROJECT_BUSY while its work is running. */
+  trashProject(projectId: string): Promise<void>;
+  /** Takes a Project out of the trash. */
+  restoreProject(projectId: string): Promise<ProjectSummary>;
+  /** Deletes a trashed Project and OpenCut's files for it. Imported media is kept. */
+  deleteProjectPermanently(projectId: string): Promise<void>;
   loadProject(projectId: string): Promise<ProjectSnapshotV1>;
   /** Per-file results; rejected files do not fail the request. */
   importAssets(projectId: string, input: ImportAssetsInput): Promise<ImportAssetsResponseV1>;
@@ -385,6 +398,28 @@ export function createServiceClient(options: ServiceClientOptions): ServiceClien
     async listProjects() {
       const result = await request("GET", "/api/projects", ProjectListResponseSchema);
       return result.projects;
+    },
+
+    async listTrash() {
+      const result = await request("GET", "/api/trash", TrashListResponseSchema);
+      return result.projects;
+    },
+
+    async trashProject(projectId) {
+      await request("POST", projectPath(projectId, "/trash"), TrashProjectResponseSchema);
+    },
+
+    async restoreProject(projectId) {
+      const result = await request(
+        "POST",
+        projectPath(projectId, "/restore"),
+        RestoreProjectResponseSchema,
+      );
+      return result.project;
+    },
+
+    async deleteProjectPermanently(projectId) {
+      await request("DELETE", projectPath(projectId), DeleteProjectResponseSchema);
     },
 
     async createProject(input) {

@@ -22,6 +22,7 @@ export const SERVICE_ERROR_CODES = {
   pathOutsideAllowedRoot: "PATH_OUTSIDE_ALLOWED_ROOT",
   invalidProjectId: "INVALID_PROJECT_ID",
   projectNotFound: "PROJECT_NOT_FOUND",
+  projectBusy: "PROJECT_BUSY",
   projectDataInvalid: "PROJECT_DATA_INVALID",
   idempotencyKeyRequired: "IDEMPOTENCY_KEY_REQUIRED",
   idempotencyKeyInvalid: "IDEMPOTENCY_KEY_INVALID",

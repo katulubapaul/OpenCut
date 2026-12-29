@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
-import { rm, stat } from "node:fs/promises";
+import { readdir, rm, stat } from "node:fs/promises";
 import { isAbsolute } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -81,6 +81,25 @@ export interface ProjectSummary extends ProjectSummaryRecord {
    * the active variant, else the first video or image asset. Null when there is none.
    */
   readonly coverAssetId: string | null;
+}
+
+/** A Project in the trash. */
+export interface TrashedProjectSummary extends ProjectSummary {
+  readonly trashedAt: string;
+  /** Exported videos in the Project's folder, deleted with it if it is deleted for good. */
+  readonly exportCount: number;
+}
+
+function summaryOf(record: ProjectSummaryRecord, snapshot: ProjectSnapshotV1): ProjectSummary {
+  return {
+    projectId: record.projectId,
+    name: record.name,
+    revision: record.revision,
+    updatedAt: record.updatedAt,
+    assetCount: Object.keys(snapshot.assets).length,
+    durationUs: snapshot.variants[snapshot.activeVariantId]?.durationUs ?? 0,
+    coverAssetId: coverAssetOf(snapshot),
+  };
 }
 
 /** Exported for tests. */
@@ -256,13 +275,111 @@ export class ProjectService {
         // A damaged project still appears, so it can be opened and recovered.
         return { ...summary, assetCount: 0, durationUs: 0, coverAssetId: null };
       }
-      return {
-        ...summary,
-        assetCount: Object.keys(snapshot.assets).length,
-        durationUs: snapshot.variants[snapshot.activeVariantId]?.durationUs ?? 0,
-        coverAssetId: coverAssetOf(snapshot),
-      };
+      return summaryOf(summary, snapshot);
     });
+  }
+
+  /** Projects in the trash, most recently trashed first. */
+  public async listTrash(): Promise<TrashedProjectSummary[]> {
+    return Promise.all(
+      this.#projects.listTrashedProjects().map(async (record) => {
+        const head = this.#projects.getTrashedProjectHead(record.projectId);
+        let base: ProjectSummary = { ...record, assetCount: 0, durationUs: 0, coverAssetId: null };
+        try {
+          const parsed = ProjectSnapshotV1Schema.safeParse(JSON.parse(head?.snapshotJson ?? ""));
+          if (parsed.success) base = summaryOf(record, parsed.data);
+        } catch {
+          // A damaged project still appears in the trash, so it can be deleted.
+        }
+        return {
+          ...base,
+          trashedAt: record.trashedAt,
+          exportCount: await this.#exportCount(record.projectId),
+        };
+      }),
+    );
+  }
+
+  /**
+   * Moves a Project to the trash: it leaves the Project list and cannot be opened or
+   * changed, but nothing is deleted. Refused while its media, exports, or transcription
+   * are still running. Trashing a Project already in the trash does nothing.
+   */
+  public trashProject(projectId: string): void {
+    this.#assertProjectId(projectId);
+    runInTransaction(this.#storage.database, () => {
+      if (this.#projects.getProjectHead(projectId) === undefined) {
+        if (this.#projects.getTrashedProjectHead(projectId) !== undefined) return;
+        throw projectNotFound();
+      }
+      if (this.#projects.activeWorkCount(projectId) > 0) {
+        throw new ServiceError(
+          409,
+          SERVICE_ERROR_CODES.projectBusy,
+          "This project is still exporting, transcribing, or preparing media. Wait for that to finish, or cancel it, then move the project to the trash.",
+        );
+      }
+      this.#projects.trashProject(projectId, this.#now().toISOString());
+    });
+  }
+
+  /** Takes a Project out of the trash. Restoring a Project not in the trash does nothing. */
+  public restoreProject(projectId: string): ProjectSummary {
+    this.#assertProjectId(projectId);
+    runInTransaction(this.#storage.database, () => {
+      if (this.#projects.getTrashedProjectHead(projectId) !== undefined) {
+        this.#projects.restoreProject(projectId, this.#now().toISOString());
+      } else if (this.#projects.getProjectHead(projectId) === undefined) {
+        throw projectNotFound();
+      }
+    });
+    const summary = this.listProjects().find((item) => item.projectId === projectId);
+    if (summary === undefined) throw projectNotFound();
+    return summary;
+  }
+
+  /**
+   * Deletes a trashed Project for good: its records, history, snapshots, preview copies,
+   * and exported videos in its folder. The media files it imported are never touched.
+   * Only Projects in the trash can be deleted.
+   */
+  public async deleteProjectPermanently(projectId: string): Promise<void> {
+    this.#assertProjectId(projectId);
+    const directories = projectDirectoryPathsFor(this.#storage.paths, projectId);
+    runInTransaction(this.#storage.database, () => {
+      if (this.#projects.getTrashedProjectHead(projectId) === undefined) {
+        throw this.#projects.getProjectHead(projectId) === undefined
+          ? projectNotFound()
+          : new ServiceError(
+              409,
+              SERVICE_ERROR_CODES.projectBusy,
+              "Only projects in the trash can be deleted. Move it to the trash first.",
+            );
+      }
+      if (this.#projects.activeWorkCount(projectId) > 0) {
+        throw new ServiceError(
+          409,
+          SERVICE_ERROR_CODES.projectBusy,
+          "This project still has work running. Wait a moment, then delete it again.",
+        );
+      }
+      this.#projects.deleteTrashedProject(projectId);
+    });
+    // An autosave already writing must finish first, so it cannot leave files behind.
+    await this.#autosave?.whenIdle();
+    // The folder holds only OpenCut's own files for this Project (the project id was
+    // checked, so it is a folder directly inside the projects root).
+    await rm(directories.projectRoot, { recursive: true, force: true });
+  }
+
+  async #exportCount(projectId: string): Promise<number> {
+    const directories = projectDirectoryPathsFor(this.#storage.paths, projectId);
+    try {
+      const entries = await readdir(directories.renderOutputRoot);
+      return entries.filter((name) => name.toLowerCase().endsWith(".mp4")).length;
+    } catch {
+      return 0;
+    }
   }
 
   public projectExists(projectId: string): boolean {

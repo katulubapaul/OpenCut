@@ -390,6 +390,16 @@ const migrations: readonly Migration[] = [
       CREATE INDEX render_jobs_status ON render_jobs (status);
     `,
   },
+  {
+    version: 11,
+    name: "project_trash",
+    sql: `
+      -- When a Project was moved to the trash. Trashed Projects are hidden from the list
+      -- and cannot be opened or changed until they are restored.
+      ALTER TABLE projects ADD COLUMN trashed_at TEXT;
+      CREATE INDEX projects_trashed ON projects (trashed_at) WHERE trashed_at IS NOT NULL;
+    `,
+  },
 ];
 
 function checksum(migration: Migration): string {

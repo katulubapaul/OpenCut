@@ -135,6 +135,60 @@ describe("ProjectRepository", () => {
   });
 });
 
+describe("ProjectRepository trash", () => {
+  it("hides trashed projects from the list and from getProjectHead until restored", () => {
+    insertProject("project-1");
+    insertProject("project-2");
+
+    expect(projects.trashProject("project-1", T1)).toBe(true);
+    expect(projects.trashProject("project-1", T2)).toBe(false);
+
+    expect(projects.listProjects().map((item) => item.projectId)).toEqual(["project-2"]);
+    expect(projects.getProjectHead("project-1")).toBeUndefined();
+    expect(projects.getTrashedProjectHead("project-1")).toMatchObject({ revision: 0 });
+    expect(projects.getTrashedProjectHead("project-2")).toBeUndefined();
+    expect(projects.listTrashedProjects()).toEqual([
+      { projectId: "project-1", name: "Lesson", revision: 0, updatedAt: T0, trashedAt: T1 },
+    ]);
+
+    expect(projects.restoreProject("project-1", T2)).toBe(true);
+    expect(projects.restoreProject("project-1", T2)).toBe(false);
+    expect(projects.listTrashedProjects()).toEqual([]);
+    expect(projects.getProjectHead("project-1")).toMatchObject({ updatedAt: T2 });
+  });
+
+  it("deletes only trashed projects, with their history and undelivered events", () => {
+    insertProject("project-1");
+    insertProject("project-2");
+    projects.insertHistoryCheckpoint("project-1", 0, "{}");
+    outbox.append("project-1", "{}", T0);
+    outbox.append("project-2", "{}", T0);
+
+    expect(projects.deleteTrashedProject("project-1")).toBe(false);
+    expect(projects.getProjectHead("project-1")).toBeDefined();
+
+    projects.trashProject("project-1", T1);
+    expect(projects.deleteTrashedProject("project-1")).toBe(true);
+
+    expect(projects.getTrashedProjectHead("project-1")).toBeUndefined();
+    expect(projects.listHistoryCheckpoints("project-1")).toEqual([]);
+    expect(outbox.listUnpublished(10).map((event) => event.projectId)).toEqual(["project-2"]);
+    expect(projects.getProjectHead("project-2")).toBeDefined();
+  });
+
+  it("counts a project's queued and running work", () => {
+    insertProject("project-1");
+    expect(projects.activeWorkCount("project-1")).toBe(0);
+    store.database
+      .prepare(
+        `INSERT INTO render_jobs (job_id, project_id, status, job_json, graph_json, created_at, updated_at)
+         VALUES ('render-1', 'project-1', 'rendering', '{}', '{}', ?, ?)`,
+      )
+      .run(T0, T0);
+    expect(projects.activeWorkCount("project-1")).toBe(1);
+  });
+});
+
 describe("OutboxRepository", () => {
   it("lists unpublished events in commit order and prunes published ones", () => {
     const first = outbox.append("p1", JSON.stringify({ n: 1 }), T0);
