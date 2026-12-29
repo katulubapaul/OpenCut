@@ -1,0 +1,22 @@
+{
+  "name": "@opencut/text-render",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "tsc --project tsconfig.build.json"
+  },
+  "dependencies": {
+    "@opencut/fonts": "0.0.0",
+    "@opencut/motion": "0.0.0"
+  },
+  "devDependencies": {
+    "@napi-rs/canvas": "^1.2.1",
+    "@types/node": "^22.10.0",
+    "vitest": "^4.0.0"
+  },
+  "exports": {
+    ".": "./dist/index.js"
+  },
+  "types": "./dist/index.d.ts"
+}

@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "build:deps": "npm run build --workspace=@opencut/contracts && npm run build --workspace=@opencut/motion && npm run build --workspace=@opencut/timeline-core && npm run build --workspace=@opencut/preview-engine && npm run build --workspace=@opencut/render-graph && npm run build --workspace=@opencut/ai-orchestrator && npm run build --workspace=@opencut/mcp-host && npm run build --workspace=@opencut/test-fixtures && npm run build --workspace=@opencut/transitions && npm run build --workspace=@opencut/project-store && npm run build --workspace=@opencut/media-process && npm run build --workspace=@opencut/media-worker && npm run build --workspace=@opencut/render-worker",
+    "build:deps": "npm run build --workspace=@opencut/contracts && npm run build --workspace=@opencut/motion && npm run build --workspace=@opencut/fonts && npm run build --workspace=@opencut/text-render && npm run build --workspace=@opencut/timeline-core && npm run build --workspace=@opencut/preview-engine && npm run build --workspace=@opencut/render-graph && npm run build --workspace=@opencut/ai-orchestrator && npm run build --workspace=@opencut/mcp-host && npm run build --workspace=@opencut/test-fixtures && npm run build --workspace=@opencut/transitions && npm run build --workspace=@opencut/project-store && npm run build --workspace=@opencut/media-process && npm run build --workspace=@opencut/media-worker && npm run build --workspace=@opencut/render-worker",
     "prebuild": "npm run build:deps",
     "build": "tsc --project tsconfig.build.json",
     "start": "node dist/main.js",
@@ -25,7 +25,8 @@
     "ws": "^8.23.4",
     "zod": "^3.24.1",
     "@opencut/render-graph": "0.0.0",
-    "@opencut/render-worker": "0.0.0"
+    "@opencut/render-worker": "0.0.0",
+    "@opencut/fonts": "0.0.0"
   },
   "devDependencies": {
     "@modelcontextprotocol/sdk": "^1.32.3",

@@ -16,6 +16,7 @@ import {
   type RenderWorkerLauncher,
 } from "@opencut/render-worker";
 import { createMediaProcessAdapters, trackSubjectWithFfmpeg } from "@opencut/media-process";
+import { fontRoutes } from "../fonts/font-routes.js";
 import { FileBrowser, fileBrowserRoutes } from "../media/file-browser.js";
 import { MediaAccess } from "../media/media-access.js";
 import { mediaRoutes } from "../media/media-routes.js";
@@ -321,6 +322,7 @@ export function createProjectApi(options: ProjectApiOptions = {}): ProjectApi {
       return [
         ...projectRoutes(service),
         ...mediaRoutes(media),
+        ...fontRoutes(),
         ...fileBrowserRoutes(new FileBrowser(options.assetImport?.mediaRoots ?? [])),
         ...transcriptionRoutes(transcriptions),
         ...aiRoutes(plans),
