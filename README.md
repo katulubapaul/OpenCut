@@ -68,7 +68,8 @@ npm run format:check && npm run lint && npm run typecheck && npm test
 ```
 
 See [docs/mvp-checkpoint.md](docs/mvp-checkpoint.md) for test requirements, results and
-known limitations.
+known limitations, and [docs/transitions-text-checkpoint.md](docs/transitions-text-checkpoint.md)
+for Transitions and text.
 
 ## Licence
 

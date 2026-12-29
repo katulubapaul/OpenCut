@@ -106,6 +106,6 @@ format, lint, typecheck, and tests passing.
 
 ### 6. Checkpoint
 
-- [ ] 6.1 Final checkpoint: format, lint, typecheck, all tests, parity tests, and an export
+- [x] 6.1 Final checkpoint: format, lint, typecheck, all tests, parity tests, and an export
   with every Transition Kind and Title Preset in both Aspect Ratios. Record limitations.
   - _Requirements: all_
