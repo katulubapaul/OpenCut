@@ -32,6 +32,7 @@ import { SERVICE_ERROR_CODES, ServiceError } from "../api/errors.js";
 import type { EventClientHandlers } from "../api/event-client.js";
 import type {
   ProjectSummary,
+  TrashedProjectSummary,
   WaveformPeaks,
   RecoveryDecisionResponse,
   RecoveryOffer,
@@ -98,6 +99,18 @@ function withRevision(
   });
 }
 
+function projectNotFound(): ServiceError {
+  return new ServiceError(
+    {
+      code: "PROJECT_NOT_FOUND",
+      message: "Project not found.",
+      details: null,
+      currentRevision: null,
+    },
+    404,
+  );
+}
+
 /**
  * In-memory stand-in for the local service. Revisions, history cursors, and conflict
  * checks follow the service contract so store behavior is exercised end to end.
@@ -105,6 +118,8 @@ function withRevision(
 export class FakeServiceClient implements ServiceClient {
   public readonly calls: { method: string; args: unknown[] }[] = [];
   public projects: ProjectSummary[] = [];
+  /** Projects in the trash; trashProject() moves summaries here from `projects`. */
+  public trash: TrashedProjectSummary[] = [];
   public snapshot: ProjectSnapshotV1;
   public failNext: Partial<Record<keyof ServiceClient, Error>> = {};
   /** Called after a command commits and before its response is returned. */
@@ -156,6 +171,53 @@ export class FakeServiceClient implements ServiceClient {
   public async listProjects(): Promise<ProjectSummary[]> {
     this.record("listProjects", []);
     return structuredClone(this.projects);
+  }
+
+  public async listTrash(): Promise<TrashedProjectSummary[]> {
+    this.record("listTrash", []);
+    return structuredClone(this.trash);
+  }
+
+  public async trashProject(projectId: string): Promise<void> {
+    this.record("trashProject", [projectId]);
+    const project = this.projects.find((item) => item.projectId === projectId);
+    if (project === undefined) {
+      if (this.trash.some((item) => item.projectId === projectId)) return;
+      throw projectNotFound();
+    }
+    this.projects = this.projects.filter((item) => item !== project);
+    this.trash = [
+      { ...project, trashedAt: "2025-01-02T00:00:00.000Z", exportCount: 0 },
+      ...this.trash,
+    ];
+  }
+
+  public async restoreProject(projectId: string): Promise<ProjectSummary> {
+    this.record("restoreProject", [projectId]);
+    const trashed = this.trash.find((item) => item.projectId === projectId);
+    if (trashed === undefined) {
+      throw projectNotFound();
+    }
+    const project: ProjectSummary = {
+      projectId: trashed.projectId,
+      name: trashed.name,
+      revision: trashed.revision,
+      updatedAt: trashed.updatedAt,
+      assetCount: trashed.assetCount,
+      durationUs: trashed.durationUs,
+      coverAssetId: trashed.coverAssetId,
+    };
+    this.trash = this.trash.filter((item) => item !== trashed);
+    this.projects = [project, ...this.projects];
+    return structuredClone(project);
+  }
+
+  public async deleteProjectPermanently(projectId: string): Promise<void> {
+    this.record("deleteProjectPermanently", [projectId]);
+    if (!this.trash.some((item) => item.projectId === projectId)) {
+      throw projectNotFound();
+    }
+    this.trash = this.trash.filter((item) => item.projectId !== projectId);
   }
 
   public async createProject(input: CreateProjectInput): Promise<ProjectSnapshotV1> {

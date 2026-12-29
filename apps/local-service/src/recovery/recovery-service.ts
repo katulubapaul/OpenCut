@@ -256,8 +256,10 @@ export class RecoveryService {
     return {
       status: this.#status,
       previousSession: this.#previousSession,
+      // A Project moved to the trash after its offer was made is not offered.
       offers: [...this.#offers.values()]
         .map((entry) => entry.offer)
+        .filter((offer) => !this.#isTrashed(offer.projectId))
         .sort((left, right) => left.projectName.localeCompare(right.projectName)),
     };
   }
@@ -489,6 +491,10 @@ export class RecoveryService {
     };
   }
 
+  #isTrashed(projectId: string): boolean {
+    return this.#projects.getTrashedProjectHead(projectId) !== undefined;
+  }
+
   #publishOffers(): void {
     if (this.#offers.size === 0) return;
     runInTransaction(this.#storage.database, () => {
@@ -511,7 +517,7 @@ export class RecoveryService {
     if (replay !== undefined) return replay;
 
     const entry = this.#offers.get(projectId);
-    if (entry === undefined) {
+    if (entry === undefined || this.#isTrashed(projectId)) {
       throw new ServiceError(
         404,
         RECOVERY_ERROR_CODES.offerNotFound,

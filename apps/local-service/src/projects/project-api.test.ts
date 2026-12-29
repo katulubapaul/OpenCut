@@ -406,6 +406,41 @@ describe("project REST routes", () => {
       client.undo(created.projectId, { expectedRevision: 0, idempotencyKey: "u2" }),
     ).rejects.toMatchObject({ code: CLIENT_SERVICE_ERROR_CODES.revisionConflict, status: 409 });
   });
+
+  it("moves a project to the trash, restores it, and deletes it through the client", async () => {
+    const service = await start();
+    const client = createServiceClient({
+      baseUrl: service.origin,
+      sessionToken: service.sessionToken,
+    });
+    const created = await client.createProject({ name: "Old Lesson", autosaveInactivityMs: 1_000 });
+
+    await client.trashProject(created.projectId);
+    await client.trashProject(created.projectId);
+    expect(await client.listProjects()).toEqual([]);
+    expect(await client.listTrash()).toEqual([
+      expect.objectContaining({ projectId: created.projectId, name: "Old Lesson", exportCount: 0 }),
+    ]);
+    await expect(client.loadProject(created.projectId)).rejects.toMatchObject({ status: 404 });
+
+    expect(await client.restoreProject(created.projectId)).toMatchObject({
+      projectId: created.projectId,
+      name: "Old Lesson",
+    });
+    await expect(client.deleteProjectPermanently(created.projectId)).rejects.toMatchObject({
+      code: "PROJECT_BUSY",
+      status: 409,
+    });
+
+    await client.trashProject(created.projectId);
+    await client.deleteProjectPermanently(created.projectId);
+    expect(await client.listTrash()).toEqual([]);
+    await expect(client.restoreProject(created.projectId)).rejects.toMatchObject({ status: 404 });
+
+    // The session token is required, as for every other route.
+    const anonymous = await fetch(`${service.origin}/api/trash`);
+    expect(anonymous.status).toBe(401);
+  });
 });
 
 describe("project events WebSocket", () => {

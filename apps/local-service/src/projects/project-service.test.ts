@@ -1,4 +1,4 @@
-import { mkdtemp, rm, stat } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -474,5 +474,90 @@ describe("project list cover", () => {
     const audioOnly = new ProjectBuilder("audio");
     audioOnly.withAsset(MEDIA_FIXTURES.spokenAudio, { id: "voice" });
     expect(coverAssetOf(audioOnly.build())).toBeNull();
+  });
+});
+
+describe("project trash", () => {
+  async function asyncErrorOf(work: () => Promise<unknown>): Promise<ServiceError> {
+    try {
+      await work();
+    } catch (error) {
+      if (error instanceof ServiceError) return error;
+      throw error;
+    }
+    throw new Error("Expected a ServiceError");
+  }
+
+  it("moves a project to the trash and back, repeating safely", async () => {
+    const kept = await create("Kept");
+    const trashed = apply(await create("Trashed"), "caption-a");
+
+    service.trashProject(trashed.projectId);
+    service.trashProject(trashed.projectId);
+
+    expect(service.listProjects().map((item) => item.name)).toEqual(["Kept"]);
+    const trash = await service.listTrash();
+    expect(trash).toEqual([
+      expect.objectContaining({ projectId: trashed.projectId, name: "Trashed", exportCount: 0 }),
+    ]);
+    // A trashed project cannot be opened or changed.
+    expect(errorOf(() => service.loadProject(trashed.projectId)).status).toBe(404);
+    expect(errorOf(() => apply(trashed, "caption-b")).status).toBe(404);
+    expect(service.projectExists(trashed.projectId)).toBe(false);
+
+    const restored = service.restoreProject(trashed.projectId);
+    expect(restored).toMatchObject({ projectId: trashed.projectId, revision: trashed.revision });
+    expect(service.restoreProject(trashed.projectId).projectId).toBe(trashed.projectId);
+    expect(await service.listTrash()).toEqual([]);
+    expect(service.loadProject(trashed.projectId).revision).toBe(trashed.revision);
+    expect(service.listProjects()).toHaveLength(2);
+    expect(service.loadProject(kept.projectId).name).toBe("Kept");
+  });
+
+  it("refuses to trash a project while its work is running", async () => {
+    const snapshot = await create();
+    storage.database
+      .prepare(
+        `INSERT INTO render_jobs (job_id, project_id, status, job_json, graph_json, created_at, updated_at)
+         VALUES ('render-1', ?, 'queued', '{}', '{}', ?, ?)`,
+      )
+      .run(snapshot.projectId, "2025-01-01T00:00:00.000Z", "2025-01-01T00:00:00.000Z");
+
+    const error = errorOf(() => service.trashProject(snapshot.projectId));
+    expect(error).toMatchObject({ status: 409, code: "PROJECT_BUSY" });
+    expect(service.listProjects()).toHaveLength(1);
+
+    storage.database.prepare(`UPDATE render_jobs SET status = 'completed'`).run();
+    service.trashProject(snapshot.projectId);
+    expect(service.listProjects()).toEqual([]);
+  });
+
+  it("deletes only trashed projects, with OpenCut's folder for them", async () => {
+    const kept = await create("Kept");
+    const doomed = await create("Doomed");
+    const doomedPaths = getProjectDirectoryPaths(storage.paths, doomed.projectId);
+    const keptPaths = getProjectDirectoryPaths(storage.paths, kept.projectId);
+    await mkdir(doomedPaths.renderOutputRoot, { recursive: true });
+    await writeFile(join(doomedPaths.renderOutputRoot, "lesson.mp4"), "video");
+    // A media file outside OpenCut's project folders, standing in for an imported source.
+    const source = join(dataRoot, "lesson-source.mp4");
+    await writeFile(source, "source");
+
+    const notTrashed = await asyncErrorOf(() => service.deleteProjectPermanently(doomed.projectId));
+    expect(notTrashed).toMatchObject({ status: 409, code: "PROJECT_BUSY" });
+
+    service.trashProject(doomed.projectId);
+    expect((await service.listTrash())[0]?.exportCount).toBe(1);
+    await service.deleteProjectPermanently(doomed.projectId);
+
+    expect(await service.listTrash()).toEqual([]);
+    await expect(stat(doomedPaths.projectRoot)).rejects.toMatchObject({ code: "ENOENT" });
+    expect((await stat(keptPaths.projectRoot)).isDirectory()).toBe(true);
+    expect((await stat(source)).isFile()).toBe(true);
+    expect(service.listProjects().map((item) => item.name)).toEqual(["Kept"]);
+
+    const gone = await asyncErrorOf(() => service.deleteProjectPermanently(doomed.projectId));
+    expect(gone.status).toBe(404);
+    expect(errorOf(() => service.restoreProject(doomed.projectId)).status).toBe(404);
   });
 });

@@ -48,6 +48,31 @@ export const ProjectListResponseSchema = z
   .object({ projects: z.array(ProjectSummarySchema) })
   .strict();
 
+/** A Project in the trash. */
+export const TrashedProjectSummarySchema = ProjectSummarySchema.extend({
+  trashedAt: IsoDateTimeSchema,
+  /** Exported videos that are deleted with the Project if it is deleted for good. */
+  exportCount: z.number().int().nonnegative(),
+}).strict();
+
+/** GET /api/trash */
+export const TrashListResponseSchema = z
+  .object({ projects: z.array(TrashedProjectSummarySchema) })
+  .strict();
+
+/** POST /api/projects/:projectId/trash */
+export const TrashProjectResponseSchema = z
+  .object({ projectId: IdSchema, trashed: z.literal(true) })
+  .strict();
+
+/** POST /api/projects/:projectId/restore */
+export const RestoreProjectResponseSchema = z.object({ project: ProjectSummarySchema }).strict();
+
+/** DELETE /api/projects/:projectId */
+export const DeleteProjectResponseSchema = z
+  .object({ projectId: IdSchema, deleted: z.literal(true) })
+  .strict();
+
 /** POST /api/projects, GET /api/projects/:id, commands, undo, and redo. */
 export const ProjectSnapshotResponseSchema = z
   .object({ snapshot: ProjectSnapshotV1Schema })
@@ -123,6 +148,7 @@ export const RecoveryDecisionResponseSchema = z
   .strict();
 
 export type ProjectSummary = z.infer<typeof ProjectSummarySchema>;
+export type TrashedProjectSummary = z.infer<typeof TrashedProjectSummarySchema>;
 export type WaveformPeaks = z.infer<typeof WaveformPeaksSchema>;
 export type RecoveryOffer = z.infer<typeof RecoveryOfferSchema>;
 export type RecoveryStateResponse = z.infer<typeof RecoveryStateResponseSchema>;

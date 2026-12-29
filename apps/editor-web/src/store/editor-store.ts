@@ -32,7 +32,12 @@ import {
   toServiceError,
 } from "../api/errors.js";
 import type { ConnectionStatus, EventClientHandlers, ResyncReason } from "../api/event-client.js";
-import type { ProjectSummary, RecoveryOffer, WaveformPeaks } from "../api/responses.js";
+import type {
+  ProjectSummary,
+  RecoveryOffer,
+  TrashedProjectSummary,
+  WaveformPeaks,
+} from "../api/responses.js";
 import type { CreateMcpServerInput, ServiceClient } from "../api/service-client.js";
 import {
   generateCaptionClips,
@@ -116,6 +121,7 @@ export interface PreviewState {
 
 export type PendingOperationKind =
   | "list_projects"
+  | "trash"
   | "create_project"
   | "open_project"
   | "command"
@@ -197,6 +203,14 @@ export interface EditorState {
     readonly status: LoadStatus;
     readonly items: readonly ProjectSummary[];
     readonly error: StructuredError | null;
+  };
+  /** Projects moved to the trash, which can be restored or deleted for good. */
+  readonly trash: {
+    readonly status: LoadStatus;
+    readonly items: readonly TrashedProjectSummary[];
+    readonly error: StructuredError | null;
+    /** Outcome of the latest move to or from the trash, announced to assistive technology. */
+    readonly announcement: string | null;
   };
   readonly project: {
     readonly status: LoadStatus;
@@ -298,6 +312,12 @@ export interface EditorStore {
   createProject(name: string): Promise<void>;
   openProject(projectId: string): Promise<void>;
   closeProject(): void;
+  loadTrash(): Promise<void>;
+  /** Moves a Project to the trash. Resolves with the failure, or null on success. */
+  trashProject(projectId: string): Promise<StructuredError | null>;
+  restoreProject(projectId: string): Promise<StructuredError | null>;
+  /** Deletes a trashed Project for good. Imported media files are kept. */
+  deleteProjectPermanently(projectId: string): Promise<StructuredError | null>;
   dispatchCommand(command: EditCommandV1): Promise<boolean>;
   /** Imports local files by absolute path or file: URI, then reloads the Project. */
   importAssets(sourceUris: readonly string[]): Promise<ImportAssetsResponseV1 | null>;
@@ -441,6 +461,7 @@ export const DEFAULT_CAPTION_STYLE = {
 
 export const INITIAL_EDITOR_STATE: EditorState = {
   projects: { status: "idle", items: [], error: null },
+  trash: { status: "idle", items: [], error: null, announcement: null },
   project: { status: "idle", requestedProjectId: null, snapshot: null, error: null },
   selection: { clips: [] },
   pendingEdits: 0,
@@ -1051,6 +1072,54 @@ export function createEditorStore(options: EditorStoreOptions): EditorStore {
     }
   }
 
+  async function loadTrash(): Promise<void> {
+    setState((current) => ({
+      ...current,
+      trash: { ...current.trash, status: "loading", error: null },
+    }));
+    try {
+      const items = await client.listTrash();
+      setState((current) => ({
+        ...current,
+        trash: { ...current.trash, status: "ready", items: deepFreeze(items), error: null },
+      }));
+    } catch (error) {
+      const structured = toServiceError(error).toStructured();
+      setState((current) => ({
+        ...current,
+        trash: { ...current.trash, status: "error", error: structured },
+      }));
+    }
+  }
+
+  /** Runs one trash action, then reloads both lists so they agree with the service. */
+  async function trashAction(
+    label: string,
+    action: () => Promise<unknown>,
+    announcement: string,
+  ): Promise<StructuredError | null> {
+    const operationId = beginOperation("trash", label);
+    try {
+      await action();
+      setState((current) => ({ ...current, trash: { ...current.trash, announcement } }));
+      return null;
+    } catch (error) {
+      return toServiceError(error).toStructured();
+    } finally {
+      endOperation(operationId);
+      await Promise.all([loadProjects(), loadTrash()]);
+    }
+  }
+
+  function projectName(projectId: string): string {
+    const current = store.getState();
+    return (
+      current.projects.items.find((item) => item.projectId === projectId)?.name ??
+      current.trash.items.find((item) => item.projectId === projectId)?.name ??
+      "The project"
+    );
+  }
+
   const store: EditorStore = {
     getState: () => state,
 
@@ -1074,6 +1143,35 @@ export function createEditorStore(options: EditorStoreOptions): EditorStore {
       );
     },
 
+    loadTrash,
+
+    trashProject(projectId) {
+      const name = projectName(projectId);
+      return trashAction(
+        `Moving ${name} to the trash`,
+        () => client.trashProject(projectId),
+        `${name} was moved to the trash. You can restore it from the trash.`,
+      );
+    },
+
+    restoreProject(projectId) {
+      const name = projectName(projectId);
+      return trashAction(
+        `Restoring ${name}`,
+        () => client.restoreProject(projectId),
+        `${name} was restored to your projects.`,
+      );
+    },
+
+    deleteProjectPermanently(projectId) {
+      const name = projectName(projectId);
+      return trashAction(
+        `Deleting ${name}`,
+        () => client.deleteProjectPermanently(projectId),
+        `${name} was deleted permanently. Its media files were kept.`,
+      );
+    },
+
     closeProject() {
       connection?.stop();
       connection = null;
@@ -1083,10 +1181,11 @@ export function createEditorStore(options: EditorStoreOptions): EditorStore {
       setState((current) => ({
         ...INITIAL_EDITOR_STATE,
         projects: current.projects,
+        trash: current.trash,
         recovery: current.recovery,
         timelineView: current.timelineView,
         pendingOperations: current.pendingOperations.filter(
-          (operation) => operation.kind === "list_projects",
+          (operation) => operation.kind === "list_projects" || operation.kind === "trash",
         ),
       }));
     },

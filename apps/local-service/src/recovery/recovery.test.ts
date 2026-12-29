@@ -452,4 +452,27 @@ describe("recovery service", () => {
     await fourth.start();
     expect(fourth.getState().offers).toEqual([]);
   });
+
+  it("does not offer recovery for projects in the trash", async () => {
+    const trashed = apply(await create("Trashed"), "a");
+    const kept = apply(await create("Kept"), "a");
+    await crashedSession();
+
+    const service = recoveryService();
+    await service.start();
+    expect(service.getState().offers).toHaveLength(2);
+
+    // Moved to the trash after the offer was made: the offer is hidden and cannot be used.
+    projects.trashProject(trashed.projectId);
+    expect(service.getState().offers.map((offer) => offer.projectId)).toEqual([kept.projectId]);
+    await expect(service.decide(trashed.projectId, decision("accept"))).rejects.toMatchObject({
+      status: 404,
+    });
+
+    // Trashed before the next start: it is not examined at all.
+    await crashedSession();
+    const next = recoveryService();
+    await next.start();
+    expect(next.getState().offers.map((offer) => offer.projectId)).toEqual([kept.projectId]);
+  });
 });

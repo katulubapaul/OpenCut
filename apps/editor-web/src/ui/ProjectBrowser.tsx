@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 
-import type { ProjectSummary } from "../api/responses.js";
+import type { ProjectSummary, TrashedProjectSummary } from "../api/responses.js";
 import { useEditor, useEditorState } from "./editor-context.js";
 import { Icon } from "./icons.js";
 import { RecoveryPrompt } from "./RecoveryPrompt.js";
@@ -69,12 +69,187 @@ function ProjectCover({ item }: { item: ProjectSummary }) {
   );
 }
 
+/** What deleting a trashed Project removes, for its confirmation. */
+export function deletionWarning(item: TrashedProjectSummary): string {
+  const exports =
+    item.exportCount === 0
+      ? ""
+      : ` and ${String(item.exportCount)} exported video${item.exportCount === 1 ? "" : "s"} saved by OpenCut`;
+  return `Its edits, history, and preview copies${exports} will be deleted. Your original media files are kept. This cannot be undone.`;
+}
+
+function TrashItem({ item, onDone }: { item: TrashedProjectSummary; onDone: () => void }) {
+  const { store } = useEditor();
+  const [confirming, setConfirming] = useState(false);
+  const [working, setWorking] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const cancelRef = useRef<HTMLButtonElement>(null);
+  const deleteRef = useRef<HTMLButtonElement>(null);
+  const questionId = useId();
+  const warningId = useId();
+
+  useEffect(() => {
+    if (confirming) cancelRef.current?.focus();
+  }, [confirming]);
+
+  async function run(action: () => Promise<{ message: string } | null>): Promise<void> {
+    setWorking(true);
+    setError(null);
+    const failure = await action();
+    setWorking(false);
+    if (failure === null) {
+      onDone();
+    } else {
+      setConfirming(false);
+      setError(failure.message);
+    }
+  }
+
+  function cancel(): void {
+    setConfirming(false);
+    // The confirmation's buttons are gone; return focus to the button that opened it.
+    queueMicrotask(() => deleteRef.current?.focus());
+  }
+
+  return (
+    <li className="trash-item">
+      <div className="trash-item-text">
+        <p className="trash-item-name">{item.name}</p>
+        <p className="project-card-meta">
+          {cardDetails(item)}. Moved to the trash {formatUpdatedAt(item.trashedAt)}.
+        </p>
+      </div>
+      {confirming ? (
+        <div
+          role="group"
+          aria-labelledby={questionId}
+          aria-describedby={warningId}
+          className="trash-confirm"
+        >
+          <p id={questionId} className="trash-confirm-question">
+            Delete {item.name} permanently?
+          </p>
+          <p id={warningId}>{deletionWarning(item)}</p>
+          <div className="trash-actions">
+            <button
+              type="button"
+              className="danger-button"
+              disabled={working}
+              aria-busy={working}
+              onClick={() => void run(() => store.deleteProjectPermanently(item.projectId))}
+            >
+              <Icon name="trash" />
+              {working ? "Deleting…" : "Delete permanently"}
+            </button>
+            <button type="button" ref={cancelRef} disabled={working} onClick={cancel}>
+              Cancel
+            </button>
+          </div>
+        </div>
+      ) : (
+        <div className="trash-actions">
+          <button
+            type="button"
+            disabled={working}
+            aria-label={`Restore ${item.name}`}
+            onClick={() => void run(() => store.restoreProject(item.projectId))}
+          >
+            <Icon name="undo" />
+            Restore
+          </button>
+          <button
+            type="button"
+            ref={deleteRef}
+            disabled={working}
+            aria-label={`Delete ${item.name} permanently`}
+            onClick={() => setConfirming(true)}
+          >
+            <Icon name="trash" />
+            Delete permanently
+          </button>
+        </div>
+      )}
+      {error !== null ? (
+        <p role="alert" className="inline-alert">
+          {error}
+        </p>
+      ) : null}
+    </li>
+  );
+}
+
+function TrashSection() {
+  const { store } = useEditor();
+  const trash = useEditorState((state) => state.trash);
+  const [open, setOpen] = useState(false);
+  const toggleRef = useRef<HTMLButtonElement>(null);
+  const listId = useId();
+
+  useEffect(() => {
+    // Loaded with the Project list, so the button can show how many are in the trash.
+    void store.loadTrash();
+  }, [store]);
+
+  const count = trash.items.length;
+  return (
+    <section aria-labelledby={`${listId}-heading`} className="trash-section">
+      <h3 id={`${listId}-heading`} className="visually-hidden">
+        Trash
+      </h3>
+      <button
+        type="button"
+        ref={toggleRef}
+        className="trash-toggle"
+        aria-expanded={open}
+        aria-controls={listId}
+        onClick={() => {
+          if (!open) void store.loadTrash();
+          setOpen(!open);
+        }}
+      >
+        <Icon name="trash" />
+        {count === 0 ? "Trash" : `Trash (${String(count)})`}
+      </button>
+      <div id={listId} hidden={!open}>
+        <p className="hint">
+          Projects in the trash stay here until you restore them or delete them permanently.
+          Deleting a project never deletes your original media files.
+        </p>
+        {trash.status === "error" && trash.error !== null ? (
+          <div role="alert" className="inline-alert">
+            <p>The trash could not be loaded. {trash.error.message}</p>
+            <button type="button" onClick={() => void store.loadTrash()}>
+              Retry loading the trash
+            </button>
+          </div>
+        ) : null}
+        {trash.status === "ready" && count === 0 ? <p>The trash is empty.</p> : null}
+        {count > 0 ? (
+          <ul aria-label="Projects in the trash" className="trash-list">
+            {trash.items.map((item) => (
+              <TrashItem
+                key={item.projectId}
+                item={item}
+                onDone={() => toggleRef.current?.focus()}
+              />
+            ))}
+          </ul>
+        ) : null}
+      </div>
+    </section>
+  );
+}
+
 export function ProjectBrowser() {
   const { store } = useEditor();
   const projects = useEditorState((state) => state.projects);
   const project = useEditorState((state) => state.project);
+  const trashAnnouncement = useEditorState((state) => state.trash.announcement);
   const [name, setName] = useState("");
+  const [trashError, setTrashError] = useState<string | null>(null);
+  const [trashing, setTrashing] = useState<string | null>(null);
   const headingRef = useRef<HTMLHeadingElement>(null);
+  const recentRef = useRef<HTMLHeadingElement>(null);
   const nameId = useId();
   const nameHintId = useId();
   const baseId = useId();
@@ -88,6 +263,19 @@ export function ProjectBrowser() {
     if (store.getState().projects.status !== "loading") void store.loadProjects();
     headingRef.current?.focus();
   }, [store]);
+
+  async function moveToTrash(item: ProjectSummary): Promise<void> {
+    setTrashing(item.projectId);
+    setTrashError(null);
+    const failure = await store.trashProject(item.projectId);
+    setTrashing(null);
+    if (failure === null) {
+      // The card is gone; keep focus in the list's neighbourhood.
+      recentRef.current?.focus();
+    } else {
+      setTrashError(`${item.name} was not moved to the trash. ${failure.message}`);
+    }
+  }
 
   function onCreate(event: FormEvent<HTMLFormElement>): void {
     event.preventDefault();
@@ -151,7 +339,18 @@ export function ProjectBrowser() {
         </div>
       ) : null}
 
-      <h3 id="recent-projects-heading">Recent projects</h3>
+      <p role="status" className="visually-hidden">
+        {trashAnnouncement}
+      </p>
+
+      <h3 id="recent-projects-heading" ref={recentRef} tabIndex={-1}>
+        Recent projects
+      </h3>
+      {trashError !== null ? (
+        <p role="alert" className="inline-alert">
+          {trashError}
+        </p>
+      ) : null}
       {projects.status === "loading" ? <p role="status">Loading projects…</p> : null}
       {projects.status === "error" && projects.error !== null ? (
         <div role="alert" className="inline-alert">
@@ -188,11 +387,23 @@ export function ProjectBrowser() {
                 <p className="project-card-meta" id={detailsId}>
                   {cardDetails(item)}. Updated {formatUpdatedAt(item.updatedAt)}.
                 </p>
+                <button
+                  type="button"
+                  className="project-card-trash"
+                  disabled={busy || trashing !== null}
+                  aria-label={`Move ${item.name} to the trash`}
+                  title="Move to trash"
+                  onClick={() => void moveToTrash(item)}
+                >
+                  <Icon name="trash" />
+                </button>
               </li>
             );
           })}
         </ul>
       ) : null}
+
+      <TrashSection />
     </section>
   );
 }

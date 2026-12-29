@@ -76,7 +76,10 @@ export function requireParam(params: Readonly<Record<string, string>>, name: str
   return value;
 }
 
-/** REST routes for Project creation, loading, asset import, commands, undo, redo, and save. */
+/**
+ * REST routes for Project creation, loading, asset import, commands, undo, redo, save,
+ * and the trash.
+ */
 export function projectRoutes(service: ProjectService): LocalServiceRoute[] {
   const historyRoute = (action: "undo" | "redo"): LocalServiceRoute =>
     defineRoute<LocalServiceContext, HistoryRequestBody>({
@@ -158,6 +161,42 @@ export function projectRoutes(service: ProjectService): LocalServiceRoute[] {
         const key = readIdempotencyKey(request);
         assertKeysMatch(key, body.idempotencyKey, "idempotencyKey");
         return mutationResponse(await service.save(requireParam(params, "projectId"), body));
+      },
+    }),
+
+    // The trash. Moving to and from it repeats safely, so no Idempotency-Key is needed.
+    defineRoute<LocalServiceContext>({
+      method: "GET",
+      path: "/api/trash",
+      handler: async () => ({ status: 200, body: { projects: await service.listTrash() } }),
+    }),
+
+    defineRoute<LocalServiceContext>({
+      method: "POST",
+      path: "/api/projects/:projectId/trash",
+      handler: ({ params }) => {
+        const projectId = requireParam(params, "projectId");
+        service.trashProject(projectId);
+        return { status: 200, body: { projectId, trashed: true } };
+      },
+    }),
+
+    defineRoute<LocalServiceContext>({
+      method: "POST",
+      path: "/api/projects/:projectId/restore",
+      handler: ({ params }) => ({
+        status: 200,
+        body: { project: service.restoreProject(requireParam(params, "projectId")) },
+      }),
+    }),
+
+    defineRoute<LocalServiceContext>({
+      method: "DELETE",
+      path: "/api/projects/:projectId",
+      handler: async ({ params }) => {
+        const projectId = requireParam(params, "projectId");
+        await service.deleteProjectPermanently(projectId);
+        return { status: 200, body: { projectId, deleted: true } };
       },
     }),
   ];

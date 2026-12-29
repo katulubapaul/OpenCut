@@ -2746,3 +2746,124 @@ dl {
 .field-end {
   align-content: end;
 }
+
+/* Project trash */
+.project-card-trash {
+  position: absolute;
+  z-index: 1;
+  top: 8px;
+  right: 8px;
+  display: grid;
+  place-items: center;
+  width: 30px;
+  min-height: 30px;
+  padding: 0;
+  border-color: transparent;
+  background: rgb(0 0 0 / 60%);
+  color: #fff;
+  opacity: 0;
+  transition: opacity 120ms ease;
+}
+
+.project-card:hover .project-card-trash,
+.project-card:focus-within .project-card-trash,
+.project-card-trash:focus-visible {
+  opacity: 1;
+}
+
+.project-card-trash:hover:not(:disabled) {
+  background: var(--danger-strong);
+  color: #fff;
+}
+
+@media (hover: none) {
+  .project-card-trash {
+    opacity: 1;
+  }
+}
+
+.trash-section {
+  margin-top: 32px;
+}
+
+.trash-section .hint {
+  margin: 10px 0 0;
+}
+
+.trash-toggle {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+}
+
+.trash-list {
+  display: grid;
+  gap: 10px;
+  max-width: 720px;
+  margin: 12px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.trash-item {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px 16px;
+  align-items: center;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--surface-1);
+}
+
+.trash-item-name {
+  margin: 0 0 2px;
+  overflow: hidden;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.trash-item .project-card-meta {
+  padding: 0;
+}
+
+.trash-item .inline-alert,
+.trash-confirm {
+  grid-column: 1 / -1;
+  margin: 0;
+}
+
+.trash-confirm {
+  padding: 12px 14px;
+  border: 1px solid var(--danger-border);
+  border-radius: var(--radius);
+  background: var(--danger-bg);
+}
+
+.trash-confirm p {
+  margin: 0 0 10px;
+}
+
+.trash-confirm-question {
+  font-weight: 600;
+}
+
+.trash-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.trash-actions button {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+}
+
+.danger-button,
+.danger-button:hover:not(:disabled) {
+  border-color: var(--danger-strong);
+  background: var(--danger-strong);
+  color: #fff;
+}
