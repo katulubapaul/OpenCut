@@ -82,7 +82,7 @@ format, lint, typecheck, and tests passing.
 
 ### 5. Editor
 
-- [ ] 5.1 Transitions tab: grouped, searchable picker with animated thumbnails and recent
+- [x] 5.1 Transitions tab: grouped, searchable picker with animated thumbnails and recent
   kinds. Drop on a Cut, Timeline transition markers with draggable edges, and duration,
   Easing, and crossfade controls.
   - _Requirements: 1.2, 1.3, 1.4, 2.1, 2.3, 2.6, 2.9, 3.2, 10.4_

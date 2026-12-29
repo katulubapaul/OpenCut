@@ -125,7 +125,9 @@ describe.skipIf(browserPath === null)("Transitions in a real browser", () => {
       type: "module",
       content: [
         'import { browserPreviewEnvironment } from "/src/preview/preview-environment.ts";',
+        'import { thumbnailPixels } from "/src/test-support/thumbnail-page.ts";',
         "window.openCutTransitions = browserPreviewEnvironment().transitions;",
+        "window.openCutThumbnail = thumbnailPixels;",
       ].join("\n"),
     });
     await page.waitForFunction(() => "openCutTransitions" in window);
@@ -210,6 +212,40 @@ describe.skipIf(browserPath === null)("Transitions in a real browser", () => {
       const alpha = samples["middle"]?.[3] ?? 0;
       expect(alpha).toBeGreaterThan(180);
       expect(alpha).toBeLessThan(200);
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  it(
+    "draws picker thumbnails with the transitions themselves",
+    async () => {
+      const result = await page.evaluate(() => {
+        const draw = (
+          window as unknown as {
+            openCutThumbnail: (kind: string, progress: number) => number[];
+          }
+        ).openCutThumbnail;
+        const sum = (pixels: number[]) => pixels.reduce((total, value) => total + value, 0);
+        const differ = (a: number[], b: number[]) =>
+          a.reduce((count, value, index) => count + (value === b[index] ? 0 : 1), 0);
+        const start = draw("wipe_left", 0);
+        const middle = draw("wipe_left", 0.5);
+        const end = draw("wipe_left", 1);
+        const circle = draw("circle_open", 0.5);
+        return {
+          drawn: sum(middle) > 0,
+          startToMiddle: differ(start, middle),
+          middleToEnd: differ(middle, end),
+          wipeToCircle: differ(middle, circle),
+          // Wipe left at half way: the left half shows the start picture.
+          leftIsStart: differ(start.slice(0, 4 * 20), middle.slice(0, 4 * 20)) === 0,
+        };
+      });
+      expect(result.drawn).toBe(true);
+      expect(result.startToMiddle).toBeGreaterThan(1000);
+      expect(result.middleToEnd).toBeGreaterThan(1000);
+      expect(result.wipeToCircle).toBeGreaterThan(1000);
+      expect(result.leftIsStart).toBe(true);
     },
     TEST_TIMEOUT_MS,
   );

@@ -18,7 +18,8 @@ import { useEditorState } from "./editor-context.js";
  * stay mounted, so a half-filled form keeps its contents when the Creator switches tabs.
  */
 
-export type InspectorTabId = "transcript" | "caption" | "layout" | "export" | "plan" | "mcp";
+export type InspectorTabId =
+  "transcript" | "caption" | "transitions" | "layout" | "export" | "plan" | "mcp";
 
 export interface InspectorTab {
   readonly id: InspectorTabId;
@@ -30,6 +31,7 @@ export interface InspectorTab {
 export const INSPECTOR_TABS: readonly InspectorTab[] = [
   { id: "transcript", label: "Transcript", headingId: "transcript-heading" },
   { id: "caption", label: "Captions", headingId: "caption-inspector-heading" },
+  { id: "transitions", label: "Transitions", headingId: "transitions-heading" },
   { id: "layout", label: "Layout", headingId: "layout-heading" },
   { id: "plan", label: "AI plan", headingId: "plan-heading" },
   { id: "mcp", label: "MCP", headingId: "mcp-heading" },
