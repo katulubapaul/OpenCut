@@ -1,7 +1,7 @@
 import type { MediaJobV1, SourceAssetV1 } from "@opencut/contracts";
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 
-import { buildAddAsset } from "../timeline/timeline-edits.js";
+import { buildAddAssetCommands } from "../timeline/timeline-edits.js";
 import { useEditor, useEditorState } from "./editor-context.js";
 import { FilePicker } from "./FilePicker.js";
 import { Icon } from "./icons.js";
@@ -166,16 +166,24 @@ function AssetItem({ asset }: { asset: SourceAssetV1 }) {
   if (snapshot === null) return null;
   const name = assetDisplayName(asset);
   // The ID is only a placeholder for the check; adding generates a fresh one.
-  const check = buildAddAsset(snapshot, asset.id, playheadUs, "clip-check");
+  const check = buildAddAssetCommands(snapshot, asset.id, playheadUs, {
+    clipId: "clip-check",
+    trackId: "track-check",
+  });
 
   async function add(): Promise<void> {
     const current = store.getState();
     if (current.project.snapshot === null) return;
     const clipId = store.newId();
-    const result = buildAddAsset(current.project.snapshot, asset.id, current.playheadUs, clipId);
-    if (!result.ok || result.command.type !== "add_clip") return;
-    const { trackId } = result.command;
-    if (await store.dispatchCommand(result.command)) store.setSelection([{ trackId, clipId }]);
+    const result = buildAddAssetCommands(current.project.snapshot, asset.id, current.playheadUs, {
+      clipId,
+      trackId: store.newId(),
+    });
+    if (!result.ok) return;
+    for (const command of result.commands) {
+      if (!(await store.dispatchCommand(command))) return;
+    }
+    store.setSelection([{ trackId: result.trackId, clipId }]);
   }
 
   return (

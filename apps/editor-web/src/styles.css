@@ -2867,3 +2867,60 @@ dl {
   background: var(--danger-strong);
   color: #fff;
 }
+
+/* Clip sound on the timeline: fade ramps and a muted marker */
+.timeline-fade {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  pointer-events: none;
+  background: rgb(0 0 0 / 35%);
+}
+
+.timeline-fade[data-edge="in"] {
+  left: 0;
+  clip-path: polygon(0 0, 100% 0, 0 100%);
+}
+
+.timeline-fade[data-edge="out"] {
+  right: 0;
+  clip-path: polygon(0 0, 100% 0, 100% 100%);
+}
+
+.timeline-clip-muted {
+  position: absolute;
+  top: 2px;
+  right: 8px;
+  display: inline-flex;
+  padding: 1px 3px;
+  border-radius: var(--radius-sm);
+  background: rgb(0 0 0 / 60%);
+  color: #fff;
+  pointer-events: none;
+}
+
+.timeline-clip-muted svg {
+  width: 12px;
+  height: 12px;
+}
+
+.audio-clip-name {
+  margin: 0 0 12px;
+  overflow: hidden;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.audio-volume {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) 3.5em;
+  gap: 10px;
+  align-items: center;
+}
+
+.audio-volume output {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  text-align: right;
+}

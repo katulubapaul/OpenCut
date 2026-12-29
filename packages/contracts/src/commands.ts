@@ -1,5 +1,7 @@
 import { z } from "zod";
 
+import { MAX_CLIP_GAIN } from "./audio.js";
+
 import {
   IdSchema,
   IsoDateTimeSchema,
@@ -209,6 +211,19 @@ export const EditCommandV1Schema = z.discriminatedUnion("type", [
       clipId: IdSchema,
       transform: VisualTransformSchema,
       opacity: z.number().min(0).max(1),
+    })
+    .strict(),
+  z
+    .object({
+      /** A Clip's sound: volume, mute, and fades. Timing and picture are unchanged. */
+      type: z.literal("set_clip_audio"),
+      ...commandTargetSchema,
+      trackId: IdSchema,
+      clipId: IdSchema,
+      gain: z.number().min(0).max(MAX_CLIP_GAIN),
+      muted: z.boolean(),
+      fadeInUs: z.number().int().nonnegative().safe(),
+      fadeOutUs: z.number().int().nonnegative().safe(),
     })
     .strict(),
   z

@@ -199,6 +199,14 @@ export function createPreviewInvalidations(
           ? []
           : [fromClip(command.variantId, clip, ["composition"], command.type)];
       });
+    case "set_clip_audio": {
+      // Only the sound changes; the picture is redrawn as before.
+      const clip = findClip(
+        findTrack(snapshot, command.variantId, command.trackId),
+        command.clipId,
+      );
+      return clip === undefined ? [] : [fromClip(command.variantId, clip, ["audio"], command.type)];
+    }
     case "set_clip_transform":
     case "update_text":
     case "set_clip_animation":

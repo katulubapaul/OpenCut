@@ -13,6 +13,12 @@ import {
   reduceOverlayCommand,
   validateOverlayCommand,
 } from "./overlay-commands.js";
+import {
+  pruneClipFades,
+  reduceClipAudioCommand,
+  splitClipFades,
+  validateClipAudioCommand,
+} from "./audio-commands.js";
 
 export interface CommandValidationSuccess {
   readonly valid: true;
@@ -406,6 +412,9 @@ function validateVariantCommand(
     case "set_aspect_ratio":
     case "select_variant":
       return;
+    case "set_clip_audio":
+      validateClipAudioCommand(snapshot, variant, command, errors);
+      return;
     default:
       validateOverlayCommand(snapshot, variant, command, errors);
       return;
@@ -540,6 +549,7 @@ export function reduceEditCommand(
       };
       clip.timelineDurationUs = leftTimelineDurationUs;
       clip.sourceDurationUs = leftSourceDurationUs;
+      splitClipFades(clip, rightClip);
       track.clips.push(rightClip);
       // The Clip's end is now the right piece's end, so its outgoing Transition moves.
       if (track.transitions !== undefined) {
@@ -624,12 +634,16 @@ export function reduceEditCommand(
       variant.aspectRatio = command.aspectRatio;
       variant.safeZonePreset = command.aspectRatio === "16:9" ? "youtube" : "tiktok";
       break;
+    case "set_clip_audio":
+      reduceClipAudioCommand(variant, command);
+      break;
     default:
       reduceOverlayCommand(snapshot, variant, command);
       break;
   }
 
   recalculateDuration(variant);
+  pruneClipFades(variant);
   pruneReframes(variant);
   pruneTransitions(variant, snapshot.assets);
   return cloned.snapshot;

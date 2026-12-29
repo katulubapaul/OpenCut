@@ -193,7 +193,8 @@ const Node = z.discriminatedUnion("type", [
             })
             .strict(),
         )
-        .max(2),
+        // A Transition's crossfade and the Clip's own fade, at each end.
+        .max(4),
     })
     .strict(),
   z.object({ id: Id, type: z.literal("mix"), inputs: z.array(Id), durationUs: Us }).strict(),

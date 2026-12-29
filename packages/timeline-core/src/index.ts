@@ -15,3 +15,4 @@ export * from "./reframing.js";
 export * from "./overlay-invariants.js";
 export * from "./title-presets.js";
 export * from "./overlay-commands.js";
+export * from "./audio-commands.js";

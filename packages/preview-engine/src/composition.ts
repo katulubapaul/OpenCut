@@ -1,3 +1,4 @@
+import { clipAudioLevelAt, isClipAudible } from "@opencut/contracts";
 import { ease, evaluateMotion, type MotionState } from "@opencut/motion";
 import { transitionKind } from "@opencut/transitions";
 
@@ -312,10 +313,10 @@ export function composeAt(
           motion: clipMotionAt(clip, at),
         };
       }
+      // A muted Clip is silent; during a fade it keeps playing at a lower level, so its
+      // media is not restarted when the fade ends.
       const audible =
-        clip.gain !== null &&
-        clip.gain > 0 &&
-        (asset === undefined || (asset.kind !== "image" && hasAudio(asset)));
+        isClipAudible(clip) && (asset === undefined || (asset.kind !== "image" && hasAudio(asset)));
       const voice: AudioVoice | null = audible
         ? {
             trackId: track.id,
@@ -324,7 +325,7 @@ export function composeAt(
             sourceTimeUs,
             speed,
             timelineEndUs: clipEndUs(clip),
-            gain: clip.gain ?? 0,
+            gain: clipAudioLevelAt(clip, at - clip.timelineStartUs),
             available,
           }
         : null;

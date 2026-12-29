@@ -103,6 +103,10 @@ export class ProjectBuilder {
       transform: overrides.transform ?? null,
       gain: overrides.gain ?? (track.kind === "audio" ? 1 : null),
       generatedContent: overrides.generatedContent ?? null,
+      // Sound settings appear only when a test sets them, as in real Projects.
+      ...(overrides.muted === undefined ? {} : { muted: overrides.muted }),
+      ...(overrides.fadeInUs === undefined ? {} : { fadeInUs: overrides.fadeInUs }),
+      ...(overrides.fadeOutUs === undefined ? {} : { fadeOutUs: overrides.fadeOutUs }),
     };
     this.assertClip(clip, asset);
     track.clips.push(clone(clip));

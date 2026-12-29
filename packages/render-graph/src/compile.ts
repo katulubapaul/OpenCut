@@ -1,4 +1,9 @@
-import type { ClipV1, ProjectSnapshotV1, TrackV1 } from "@opencut/contracts";
+import {
+  isClipAudible,
+  type ClipV1,
+  type ProjectSnapshotV1,
+  type TrackV1,
+} from "@opencut/contracts";
 import {
   bottomPictureTrackIndex,
   compositionTrackOrder,
@@ -39,7 +44,8 @@ import { validateRenderGraph } from "./validate.js";
  *   time then ID; later layers cover earlier ones. Text keeps its place in that order.
  * - A visual Clip is cropped, contained in the canvas, scaled, rotated, and offset with
  *   the compositor's own placement function.
- * - Video and audio Clips with a positive gain are heard when the asset has sound.
+ * - Video and audio Clips with a positive gain that are not muted are heard when the asset
+ *   has sound, at their volume and with their fades.
  * - Captions, titles, and emphasis use Preview's default styles; chapter markers are
  *   Timeline metadata and are not drawn.
  * - Text Overlays and pictures with an animation or opacity are drawn by the Render Worker
@@ -374,8 +380,7 @@ export function compileRenderGraph(
       }
       const visual = track.kind !== "audio" && (asset.kind === "video" || asset.kind === "image");
       const audible =
-        clip.gain !== null &&
-        clip.gain > 0 &&
+        isClipAudible(clip) &&
         asset.kind !== "image" &&
         asset.probe.streams.some((stream) => stream.kind === "audio");
       if (!visual && !audible) continue;
@@ -463,6 +468,13 @@ export function compileRenderGraph(
             if (window.to !== null) audioEndUs = window.endUs;
             fades.push({ type: "out", startUs: window.startUs, durationUs });
           }
+        }
+        // The Clip's own fades, as the Preview plays them (clipAudioLevelAt).
+        const fadeInUs = clip.fadeInUs ?? 0;
+        const fadeOutUs = clip.fadeOutUs ?? 0;
+        if (fadeInUs > 0) fades.push({ type: "in", startUs, durationUs: fadeInUs });
+        if (fadeOutUs > 0) {
+          fades.push({ type: "out", startUs: endUs - fadeOutUs, durationUs: fadeOutUs });
         }
         let audioTrim = trimId;
         if (audioStartUs !== startUs || audioEndUs !== endUs) {

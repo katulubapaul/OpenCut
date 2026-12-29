@@ -239,6 +239,12 @@ const ICONS: Readonly<Record<string, ReactNode>> = {
       <circle cx="16.5" cy="16" r="2.5" />
     </>
   ),
+  mute: (
+    <>
+      <path d="M4 9h4l5-4v14l-5-4H4z" />
+      <path d="M17 9l4 6M21 9l-4 6" />
+    </>
+  ),
   snapping: (
     <>
       <path d="M6 4v8a6 6 0 0 0 12 0V4" />

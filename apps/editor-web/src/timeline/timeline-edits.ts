@@ -116,6 +116,60 @@ export function buildAddAsset(
   return failure(`The timeline has no track that accepts a ${asset.kind} clip.`);
 }
 
+/**
+ * Adds a Source Asset at `atUs` like `buildAddAsset`, except that an audio file goes on
+ * the first audio Track that is free for its whole length, or on a new audio Track when
+ * none is, so it plays over the video and the other sound (music under a lesson, a
+ * voice-over) without covering another Clip. Returns the commands in order (a new Track
+ * first, when one is needed).
+ */
+export function buildAddAssetCommands(
+  snapshot: ProjectSnapshotV1,
+  assetId: string,
+  atUs: number,
+  ids: { readonly clipId: string; readonly trackId: string },
+): { ok: true; commands: EditCommandV1[]; trackId: string } | { ok: false; reason: string } {
+  const placed = buildAddAsset(snapshot, assetId, atUs, ids.clipId);
+  if (!placed.ok) return placed;
+  const variant = activeVariantOf(snapshot);
+  const asset = snapshot.assets[assetId];
+  const command = placed.command;
+  if (variant === undefined || asset?.kind !== "audio" || command.type !== "add_clip") {
+    return {
+      ok: true,
+      commands: [command],
+      trackId: command.type === "add_clip" ? command.trackId : "",
+    };
+  }
+  const clip = command.clip;
+  const endUs = clip.timelineStartUs + clip.timelineDurationUs;
+  const free = orderedTracks(variant).find(
+    (track) =>
+      track.kind === "audio" &&
+      track.clips.every(
+        (other) =>
+          other.timelineStartUs >= endUs ||
+          other.timelineStartUs + other.timelineDurationUs <= clip.timelineStartUs,
+      ),
+  );
+  if (free !== undefined) {
+    return { ok: true, commands: [{ ...command, trackId: free.id }], trackId: free.id };
+  }
+  const order = variant.tracks.reduce((highest, track) => Math.max(highest, track.order), -1) + 1;
+  return {
+    ok: true,
+    trackId: ids.trackId,
+    commands: [
+      {
+        type: "add_track",
+        variantId: variant.id,
+        track: { id: ids.trackId, kind: "audio", order, rippleEnabled: false },
+      },
+      { ...command, trackId: ids.trackId },
+    ],
+  };
+}
+
 /** The latest a Clip's end can extend to without running past its Source Asset. */
 function maxEndUs(snapshot: ProjectSnapshotV1, clip: ClipV1): number {
   if (clip.assetId === null) return Number.MAX_SAFE_INTEGER;
