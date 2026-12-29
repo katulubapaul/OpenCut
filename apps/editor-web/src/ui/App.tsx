@@ -1,13 +1,21 @@
+import { lazy, Suspense, useEffect } from "react";
+
 import type { CommandRegistry } from "../commands/command-registry.js";
 import type { CommandContext } from "../commands/core-commands.js";
 import type { PreviewEnvironment } from "../preview/preview-environment.js";
 import type { EditorStore } from "../store/editor-store.js";
 import { EditorProvider, useEditorState } from "./editor-context.js";
-import { EditorShell } from "./EditorShell.js";
 import { ErrorBanner } from "./ErrorBanner.js";
 import { ProjectBrowser } from "./ProjectBrowser.js";
 import { ThemeToggle } from "./theme.js";
 import { useKeyboardShortcuts } from "./use-keyboard-shortcuts.js";
+
+/*
+ * The editor is a separate download: the project list shows without it, and it is
+ * fetched in the background as soon as the list is up, so opening a project rarely waits.
+ */
+const loadEditorShell = () => import("./EditorShell.js");
+const EditorShell = lazy(async () => ({ default: (await loadEditorShell()).EditorShell }));
 
 export interface AppProps {
   store: EditorStore;
@@ -24,11 +32,22 @@ function AppShell({
 }: Pick<AppProps, "keyboardTarget" | "previewEnvironment">) {
   useKeyboardShortcuts(keyboardTarget);
   const projectReady = useEditorState((state) => state.project.status === "ready");
+  useEffect(() => {
+    void loadEditorShell();
+  }, []);
 
   return (
     <div className="app-shell" data-view={projectReady ? "editor" : "projects"}>
       {projectReady ? (
-        <EditorShell previewEnvironment={previewEnvironment} />
+        <Suspense
+          fallback={
+            <p role="status" className="editor-loading">
+              Opening the editor…
+            </p>
+          }
+        >
+          <EditorShell previewEnvironment={previewEnvironment} />
+        </Suspense>
       ) : (
         <>
           <header className="topbar">

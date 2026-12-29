@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
-import type { ProjectSnapshotV1 } from "@opencut/contracts";
+import type { ClipV1, ProjectSnapshotV1 } from "@opencut/contracts";
 import { ProjectBuilder } from "@opencut/test-fixtures/builders";
 import { MEDIA_FIXTURES } from "@opencut/test-fixtures/media";
+import { BASE_TEXT_STYLE } from "@opencut/timeline-core";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 
@@ -55,18 +56,25 @@ function lessonSnapshot(): ProjectSnapshotV1 {
   return builder.build();
 }
 
-async function openPreview(snapshot = lessonSnapshot()) {
+async function openPreview(snapshot = lessonSnapshot(), fontRequests: string[][] = []) {
   const client = new FakeServiceClient(snapshot);
   client.applyEdits = true;
   const store = createEditorStore({ client, createId: sequentialIds("p") });
   const fake = fakePreviewEnvironment();
+  const environment = {
+    ...fake.environment,
+    loadFonts: (files?: readonly string[]) => {
+      fontRequests.push([...(files ?? ["(all)"])]);
+      return Promise.resolve();
+    },
+  };
   render(
     <App
       store={store}
       registry={createCoreCommandRegistry()}
       isApple={false}
       keyboardTarget={window}
-      previewEnvironment={fake.environment}
+      previewEnvironment={environment}
     />,
   );
   await act(() => store.openProject(snapshot.projectId));
@@ -233,5 +241,45 @@ describe("PreviewMonitor", () => {
           .at(-1),
       ).toBe("Quarters"),
     );
+  });
+
+  it("fetches only the fonts the text uses, each once, when it is first needed", async () => {
+    // Captions draw with the browser's fonts, so no Bundled Font is fetched for them.
+    const none: string[][] = [];
+    await openPreview(lessonSnapshot(), none);
+    await flush();
+    expect(none).toEqual([]);
+    cleanup();
+
+    const builder = new ProjectBuilder("preview-fonts").named("Titles");
+    builder.withTrack("graphic", { id: "g" });
+    for (const id of ["title", "subtitle"]) {
+      builder.withClip("g", null, {
+        id,
+        timelineStartUs: id === "title" ? 0 : 1_000_000,
+        timelineDurationUs: 1_000_000,
+        generatedContent: {
+          type: "text",
+          text: "Halves",
+          style: {
+            fontFamily: "sans-serif",
+            fontSizePx: 40,
+            color: "#fff",
+            backgroundColor: null,
+            align: "center",
+          },
+          textStyle: { ...BASE_TEXT_STYLE, fontId: "lora", italic: true },
+        },
+      } as Partial<ClipV1>);
+    }
+    const requests: string[][] = [];
+    const { store } = await openPreview(builder.build(), requests);
+    await waitFor(() => expect(requests).toEqual([["Lora-Italic.ttf"]]));
+
+    // Later edits that use the same font do not fetch it again.
+    act(() => store.setPlayhead(1_500_000));
+    await act(() => store.resync("revision_gap"));
+    await flush();
+    expect(requests).toEqual([["Lora-Italic.ttf"]]);
   });
 });

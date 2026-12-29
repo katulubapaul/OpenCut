@@ -38,10 +38,11 @@ export interface PreviewEnvironment {
   /** Draws Transitions with WebGL; without it the Preview shows them as dissolves. */
   readonly transitions?: TransitionDrawing;
   /**
-   * Loads the Bundled Fonts for Text Overlays (the files export uses too). Resolves when
+   * Loads Bundled Font files for Text Overlays (the files export uses too): the given
+   * files, or every file when none are given. Each file is fetched once. Resolves when
    * they are ready, so the Preview can redraw text that was drawn before them.
    */
-  loadFonts?(): Promise<void>;
+  loadFonts?(files?: readonly string[]): Promise<void>;
   readonly clock: MonotonicClock;
   /** Called on Play, before playback starts. */
   prepareClock(): Promise<void>;
@@ -101,26 +102,42 @@ function withImageDecoding(
   };
 }
 
-/** Loads each Bundled Font once per document, from the Local Service. */
-const loadedFonts = new WeakMap<Document, Promise<void>>();
+/** Each Bundled Font file is loaded at most once per document, from the Local Service. */
+const loadedFonts = new WeakMap<Document, Map<string, Promise<void>>>();
 
-function loadBundledFonts(scope: Window & typeof globalThis): Promise<void> {
-  const existing = loadedFonts.get(scope.document);
-  if (existing !== undefined) return existing;
-  const loading = Promise.all(
-    fontRegistrations().map(async ({ file, family, weights }) => {
+function loadBundledFonts(
+  scope: Window & typeof globalThis,
+  files: readonly string[] | undefined,
+): Promise<void> {
+  let loaded = loadedFonts.get(scope.document);
+  if (loaded === undefined) {
+    loaded = new Map();
+    loadedFonts.set(scope.document, loaded);
+  }
+  const cache = loaded;
+  const wanted =
+    files === undefined
+      ? fontRegistrations()
+      : fontRegistrations().filter((item) => files.includes(item.file));
+  return Promise.all(
+    wanted.map(({ file, family, weights }) => {
+      const existing = cache.get(file);
+      if (existing !== undefined) return existing;
       const face = new scope.FontFace(family, `url("/api/fonts/${encodeURIComponent(file)}")`, {
         weight: weights,
       });
-      try {
-        scope.document.fonts.add(await face.load());
-      } catch {
-        // A font that cannot load falls back to the browser's sans serif; the rest still load.
-      }
+      const loading = face.load().then(
+        (ready) => {
+          scope.document.fonts.add(ready);
+        },
+        () => {
+          // A font that cannot load falls back to the browser's sans serif; the rest still load.
+        },
+      );
+      cache.set(file, loading);
+      return loading;
     }),
   ).then(() => undefined);
-  loadedFonts.set(scope.document, loading);
-  return loading;
 }
 
 export function browserPreviewEnvironment(
@@ -145,8 +162,8 @@ export function browserPreviewEnvironment(
         return canvas;
       },
     }),
-    loadFonts: () =>
-      typeof scope.FontFace === "function" ? loadBundledFonts(scope) : Promise.resolve(),
+    loadFonts: (files) =>
+      typeof scope.FontFace === "function" ? loadBundledFonts(scope, files) : Promise.resolve(),
     async prepareClock() {
       // Nothing to prepare. The Web Audio clock is not used: all sound plays through the
       // media elements, which lead Timeline time while playing, and an AudioContext's

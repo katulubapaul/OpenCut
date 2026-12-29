@@ -4,5 +4,6 @@ export default defineConfig({
   test: {
     include: ["{apps,workers,packages}/**/*.test.{ts,tsx}"],
     watch: false,
+    setupFiles: ["apps/editor-web/src/test-support/vitest-setup.ts"],
   },
 });

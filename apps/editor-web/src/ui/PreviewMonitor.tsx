@@ -1,3 +1,4 @@
+import type { ProjectSnapshotV1 } from "@opencut/contracts";
 import { PreviewEngine, type FrameStatsSnapshot } from "@opencut/preview-engine";
 import { flaggedRanges, SAFE_ZONES } from "@opencut/timeline-core";
 import { useEffect, useId, useRef, useState, type RefObject } from "react";
@@ -6,6 +7,7 @@ import {
   browserPreviewEnvironment,
   type PreviewEnvironment,
 } from "../preview/preview-environment.js";
+import { fontFilesUsed } from "../export/glyph-warnings.js";
 import { OverlayHandles } from "./OverlayHandles.js";
 import {
   activeVariant,
@@ -132,14 +134,26 @@ export function PreviewMonitor({ environment }: { environment?: PreviewEnvironme
       },
     });
 
-    // Text drawn before the fonts arrived used a fallback font; draw it again.
-    void env.loadFonts?.().then(() => {
-      if (!disposed) engine.invalidate();
-    });
+    // Only the fonts the Text Overlays use are fetched (all of them are 4.5 MB), when
+    // they are first needed. Text drawn before its font arrived used a fallback font, so
+    // it is drawn again.
+    const requestedFonts = new Set<string>();
+    const loadFontsFor = (next: ProjectSnapshotV1): void => {
+      const variant = activeVariant(next);
+      if (variant === undefined || env.loadFonts === undefined) return;
+      const files = fontFilesUsed(variant).filter((file) => !requestedFonts.has(file));
+      if (files.length === 0) return;
+      for (const file of files) requestedFonts.add(file);
+      void env.loadFonts(files).then(() => {
+        if (!disposed) engine.invalidate();
+      });
+    };
 
     let previous = store.getState();
     if (previous.project.snapshot !== null) {
-      engine.setSnapshot(withOverlayDraft(previous.project.snapshot, previous.overlayDraft));
+      const drafted = withOverlayDraft(previous.project.snapshot, previous.overlayDraft);
+      loadFontsFor(drafted);
+      engine.setSnapshot(drafted);
     }
     engine.seek(previous.playheadUs);
 
@@ -159,7 +173,9 @@ export function PreviewMonitor({ environment }: { environment?: PreviewEnvironme
         (nextSnapshot !== last.project.snapshot || current.overlayDraft !== last.overlayDraft)
       ) {
         // An overlay being dragged shows at its new place before the edit is made.
-        engine.setSnapshot(withOverlayDraft(nextSnapshot, current.overlayDraft));
+        const drafted = withOverlayDraft(nextSnapshot, current.overlayDraft);
+        loadFontsFor(drafted);
+        engine.setSnapshot(drafted);
       } else if (current.previewEpoch !== last.previewEpoch) {
         engine.invalidate();
       }

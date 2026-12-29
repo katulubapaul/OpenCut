@@ -86,6 +86,14 @@ const OUTCOME: Readonly<
   denied: { tool: "publish_post", status: "denied", code: null },
 };
 
+function hasProtoKey(value: unknown): boolean {
+  if (typeof value !== "object" || value === null) return false;
+  if (Array.isArray(value)) return value.some(hasProtoKey);
+  return Object.keys(value).some(
+    (key) => key === "__proto__" || hasProtoKey((value as Record<string, unknown>)[key]),
+  );
+}
+
 const scenario = fc.integer({ min: 2, max: 5 }).chain((count) =>
   fc.record({
     count: fc.constant(count),
@@ -94,13 +102,13 @@ const scenario = fc.integer({ min: 2, max: 5 }).chain((count) =>
       { minLength: 1 },
     ),
     mode: fc.constantFrom<Mode>(...(Object.keys(OUTCOME) as Mode[])),
-    inputs: fc.dictionary(
-      fc.string({ minLength: 1, maxLength: 8 }),
-      fc.jsonValue({ maxDepth: 2 }),
-      {
+    // OpenCut refuses inputs with a "__proto__" key at any depth (a separate rule with its
+    // own tests), so they are not generated here: this property is about failed calls.
+    inputs: fc
+      .dictionary(fc.string({ minLength: 1, maxLength: 8 }), fc.jsonValue({ maxDepth: 2 }), {
         maxKeys: 3,
-      },
-    ),
+      })
+      .filter((value) => !hasProtoKey(value)),
   }),
 );
 
