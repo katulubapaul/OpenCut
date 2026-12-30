@@ -1,15 +1,16 @@
 import type { TimelineVariantV1 } from "@opencut/contracts";
 
 /*
- * YouTube and TikTok MP4 Export Presets (Requirements 8.1, 8.7, 8.8).
+ * YouTube (1080p and 4K) and TikTok MP4 Export Presets (Requirements 8.1, 8.7, 8.8).
  *
  * Both use H.264 (High profile, yuv420p) and AAC-LC stereo at 48 kHz in an MP4 with the
  * index at the front ("faststart"), which both platforms accept and recommend. YouTube is
  * 1920x1080 (16:9); TikTok is 1080x1920 (9:16). 30 frames per second suits lecture and
- * screen recordings and keeps files small.
+ * screen recordings and keeps files small. YouTube 4K is 3840x2160 with a higher bitrate
+ * limit; the Timeline is laid out on the same 1920x1080 canvas and scaled up.
  */
 
-export type ExportPresetId = "youtube" | "tiktok";
+export type ExportPresetId = "youtube" | "youtube_4k" | "tiktok";
 
 export interface ExportPreset {
   readonly id: ExportPresetId;
@@ -61,6 +62,17 @@ export const EXPORT_PRESETS: Readonly<Record<ExportPresetId, ExportPreset>> = {
     width: 1920,
     height: 1080,
     summary: "Horizontal 16:9, 1920 x 1080, 30 fps, MP4 (H.264 video, AAC audio)",
+  },
+  youtube_4k: {
+    ...shared,
+    video: { ...shared.video, maxBitrateKbps: 45_000 },
+    id: "youtube_4k",
+    name: "YouTube 4K",
+    aspectRatio: "16:9",
+    width: 3840,
+    height: 2160,
+    summary:
+      "Horizontal 16:9, 3840 x 2160 (4K), 30 fps, MP4 (H.264 video, AAC audio). Takes about four times as long as 1080p.",
   },
   tiktok: {
     ...shared,

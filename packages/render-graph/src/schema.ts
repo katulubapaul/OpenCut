@@ -37,7 +37,7 @@ const Transform = z
 
 const Preset = z
   .object({
-    id: z.enum(["youtube", "tiktok"]),
+    id: z.enum(["youtube", "youtube_4k", "tiktok"]),
     name: z.string().min(1),
     aspectRatio: z.enum(["16:9", "9:16"]),
     width: z.number().int().positive(),

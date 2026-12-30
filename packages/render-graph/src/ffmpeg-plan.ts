@@ -1,7 +1,8 @@
 import { fileURLToPath } from "node:url";
 
+import { PREVIEW_CANVAS_SIZES, transitionProgress } from "@opencut/preview-engine";
+
 import { assScript } from "./ass.js";
-import { transitionProgress } from "@opencut/preview-engine";
 
 import type {
   AudioDucking,
@@ -344,7 +345,9 @@ export function buildFfmpegPlan(graph: RenderGraph, options: FfmpegPlanOptions):
         textBatch += 1;
         scripts.push({
           path,
-          content: assScript({ width: preset.width, height: preset.height }, node.items),
+          // Laid out on the Timeline's canvas (1920x1080 or 1080x1920); libass scales it to
+          // the output, so captions keep their size in a 4K export.
+          content: assScript(PREVIEW_CANVAS_SIZES[preset.aspectRatio], node.items),
         });
         const fonts =
           options.fontsDir === undefined ? "" : `:fontsdir=${escapeFilterValue(options.fontsDir)}`;

@@ -11,6 +11,9 @@ import {
 
 export const AspectRatioSchema = z.enum(["16:9", "9:16"]);
 export const SafeZonePresetSchema = z.enum(["youtube", "tiktok"]);
+/** Export Presets: YouTube in 1080p or 4K, and TikTok. */
+export const ExportPresetIdSchema = z.enum(["youtube", "youtube_4k", "tiktok"]);
+export type ExportPresetId = z.infer<typeof ExportPresetIdSchema>;
 export const TrackKindSchema = z.enum(["video", "audio", "caption", "graphic"]);
 export const AssetKindSchema = z.enum(["video", "audio", "image", "document"]);
 export const AssetAvailabilitySchema = z.enum(["available", "missing", "unsupported"]);

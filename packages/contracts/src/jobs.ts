@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { ExportPresetIdSchema } from "./timeline.js";
 
 import {
   ContractSchemaVersionSchema,
@@ -86,7 +87,7 @@ export const RenderJobV1Schema = z
     projectId: IdSchema,
     projectRevision: ProjectRevisionSchema,
     variantId: IdSchema,
-    preset: z.enum(["youtube", "tiktok"]),
+    preset: ExportPresetIdSchema,
     status: z.enum([
       "queued",
       "preparing",

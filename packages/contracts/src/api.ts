@@ -27,7 +27,7 @@ import {
 } from "./transcripts.js";
 import { MediaJobV1Schema, RenderJobV1Schema } from "./jobs.js";
 import { ToolCallRecordV1Schema } from "./mcp.js";
-import { SourceAssetV1Schema, SourcePointSchema } from "./timeline.js";
+import { SourceAssetV1Schema, SourcePointSchema, ExportPresetIdSchema } from "./timeline.js";
 
 const versionedRequest = {
   schemaVersion: ContractSchemaVersionSchema,
@@ -443,7 +443,7 @@ export const CreateRenderRequestV1Schema = z
     ...versionedRequest,
     projectRevision: ProjectRevisionSchema,
     variantId: IdSchema,
-    preset: z.enum(["youtube", "tiktok"]),
+    preset: ExportPresetIdSchema,
     /**
      * File name in the project's export folder, without folders; ".mp4" is added when
      * missing. Null picks a name from the project, preset, and revision.
@@ -466,7 +466,7 @@ export const CreateRenderRequestV1Schema = z
 /** An Export Preset as shown before rendering (Requirement 8.1). */
 export const ExportPresetInfoV1Schema = z
   .object({
-    id: z.enum(["youtube", "tiktok"]),
+    id: ExportPresetIdSchema,
     name: z.string().min(1),
     aspectRatio: z.enum(["16:9", "9:16"]),
     width: z.number().int().positive(),

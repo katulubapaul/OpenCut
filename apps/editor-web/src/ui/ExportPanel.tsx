@@ -1,3 +1,4 @@
+import type { ExportPresetId } from "@opencut/contracts";
 import {
   defaultRenderFileName,
   type RenderJobV1,
@@ -84,7 +85,7 @@ function RenderItem({
       data-testid={`render-${job.id}`}
       aria-describedby={statusId}
     >
-      <strong>{job.fileName}</strong> ({job.preset === "youtube" ? "YouTube" : "TikTok"}
+      <strong>{job.fileName}</strong> ({PRESET_NAMES[job.preset]}
       {variant === undefined ? "" : `, ${variantLabel(variant)}`}, revision {job.projectRevision})
       <p
         ref={statusRef}
@@ -229,6 +230,12 @@ function GlyphWarnings({ warnings }: { warnings: readonly GlyphWarning[] }) {
   );
 }
 
+const PRESET_NAMES: Readonly<Record<ExportPresetId, string>> = {
+  youtube: "YouTube",
+  youtube_4k: "YouTube 4K",
+  tiktok: "TikTok",
+};
+
 export function ExportPanel() {
   const { store } = useEditor();
   const snapshot = useEditorState((state) => state.project.snapshot);
@@ -236,7 +243,7 @@ export function ExportPanel() {
   const jobs = useEditorState((state) => state.renders.jobs);
   const pendingEdits = useEditorState((state) => state.pendingEdits);
   const [variantId, setVariantId] = useState("");
-  const [presetId, setPresetId] = useState<"youtube" | "tiktok" | "">("");
+  const [presetId, setPresetId] = useState<ExportPresetId | "">("");
   const [fileName, setFileName] = useState("");
   const [focusJobId, setFocusJobId] = useState<string | null>(null);
   const ids = { variant: useId(), preset: useId(), file: useId() };
@@ -314,7 +321,7 @@ export function ExportPanel() {
               <select
                 id={ids.preset}
                 value={preset.id}
-                onChange={(event) => setPresetId(event.target.value as "youtube" | "tiktok")}
+                onChange={(event) => setPresetId(event.target.value as ExportPresetId)}
               >
                 {presets.map((item) => (
                   <option key={item.id} value={item.id}>
