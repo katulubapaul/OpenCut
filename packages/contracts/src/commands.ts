@@ -23,6 +23,8 @@ import {
   ClipV1Schema,
   MarkerV1Schema,
   ColorAdjustmentsV1Schema,
+  CanvasRegionSchema,
+  MAX_BLUR_STRENGTH_PX,
   DuckingV1Schema,
   TrackKindSchema,
   VisualTransformSchema,
@@ -225,6 +227,18 @@ export const EditCommandV1Schema = z.discriminatedUnion("type", [
       trackId: IdSchema,
       clipId: IdSchema,
       color: ColorAdjustmentsV1Schema.nullable(),
+    })
+    .strict(),
+  z
+    .object({
+      /** Changes a Blur clip: its shape, the part of the canvas it covers, and strength. */
+      type: z.literal("update_blur"),
+      ...commandTargetSchema,
+      trackId: IdSchema,
+      clipId: IdSchema,
+      shape: z.enum(["rectangle", "ellipse"]),
+      region: CanvasRegionSchema,
+      strengthPx: z.number().min(1).max(MAX_BLUR_STRENGTH_PX),
     })
     .strict(),
   z

@@ -21,3 +21,4 @@ export * from "./freeze-frame.js";
 export * from "./marker-commands.js";
 export * from "./ducking-commands.js";
 export * from "./color-commands.js";
+export * from "./blur-commands.js";

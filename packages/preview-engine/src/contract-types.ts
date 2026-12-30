@@ -10,6 +10,7 @@ export type {
   TrackV1,
   TransitionV1,
   ColorAdjustmentsV1,
+  CanvasRegion,
 } from "@opencut/contracts";
 
 export type AspectRatio = TimelineVariantV1["aspectRatio"];

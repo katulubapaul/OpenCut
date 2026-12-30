@@ -157,6 +157,32 @@ export interface TextNode {
   readonly items: readonly TextItem[];
 }
 
+/**
+ * Blurs `base` inside a region of the canvas while `startUs <= t < endUs` (a Blur clip).
+ * The region is in output pixels, inside the canvas; `padding` more pixels around it are
+ * blurred with it, so its edges are blurred with what is around them, as in the Preview.
+ */
+export interface BlurNode {
+  readonly id: string;
+  readonly type: "blur";
+  readonly base: string;
+  readonly shape: "rectangle" | "ellipse";
+  readonly x: number;
+  readonly y: number;
+  readonly width: number;
+  readonly height: number;
+  readonly padding: {
+    readonly left: number;
+    readonly top: number;
+    readonly right: number;
+    readonly bottom: number;
+  };
+  /** Gaussian standard deviation in output pixels. */
+  readonly sigma: number;
+  readonly startUs: number;
+  readonly endUs: number;
+}
+
 /** One Clip's sound: gain, then placed at its Timeline start, then faded by Transitions. */
 export interface AudioNode {
   readonly id: string;
@@ -204,6 +230,7 @@ export type RenderNode =
   | OverlayNode
   | TransitionNode
   | TextNode
+  | BlurNode
   | AudioNode
   | MixNode
   | EncodeNode;
@@ -235,6 +262,7 @@ export function nodeInputs(node: RenderNode): readonly string[] {
     case "transition":
       return [node.base, ...[node.from, node.to].filter((id): id is string => id !== null)];
     case "text":
+    case "blur":
       return [node.base];
     case "mix":
       return node.inputs;

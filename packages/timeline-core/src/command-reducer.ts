@@ -23,6 +23,7 @@ import { reduceClipSpeedCommand, validateClipSpeedCommand } from "./speed-comman
 import { reduceMarkerCommand, validateMarkerCommand } from "./marker-commands.js";
 import { reduceDuckingCommand, validateDuckingCommand } from "./ducking-commands.js";
 import { reduceClipColorCommand, validateClipColorCommand } from "./color-commands.js";
+import { reduceBlurCommand, validateBlurCommand } from "./blur-commands.js";
 import {
   freezeSplitsClip,
   placeFreezeFrame,
@@ -85,6 +86,7 @@ function generatedTrackKind(clip: ClipV1): TrackV1["kind"] | null {
     case "text":
     case "chapter_marker":
     case "emphasis":
+    case "blur":
       return "graphic";
     case undefined:
       return null;
@@ -438,6 +440,9 @@ function validateVariantCommand(
     case "set_clip_color":
       validateClipColorCommand(snapshot, variant, command, errors);
       return;
+    case "update_blur":
+      validateBlurCommand(variant, command, errors);
+      return;
     case "insert_freeze_frame": {
       validateFreezeFrame(snapshot, variant, command, errors);
       const track = findTrack(variant, command.trackId);
@@ -719,6 +724,9 @@ export function reduceEditCommand(
       break;
     case "set_clip_color":
       reduceClipColorCommand(variant, command);
+      break;
+    case "update_blur":
+      reduceBlurCommand(variant, command);
       break;
     default:
       reduceOverlayCommand(snapshot, variant, command);

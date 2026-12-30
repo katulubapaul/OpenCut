@@ -217,6 +217,29 @@ const Node = z.discriminatedUnion("type", [
         .optional(),
     })
     .strict(),
+  z
+    .object({
+      id: Id,
+      type: z.literal("blur"),
+      base: Id,
+      shape: z.enum(["rectangle", "ellipse"]),
+      x: z.number().int().nonnegative(),
+      y: z.number().int().nonnegative(),
+      width: z.number().int().min(2),
+      height: z.number().int().min(2),
+      padding: z
+        .object({
+          left: z.number().int().nonnegative(),
+          top: z.number().int().nonnegative(),
+          right: z.number().int().nonnegative(),
+          bottom: z.number().int().nonnegative(),
+        })
+        .strict(),
+      sigma: z.number().positive().max(400),
+      startUs: Us,
+      endUs: Us,
+    })
+    .strict(),
   z.object({ id: Id, type: z.literal("mix"), inputs: z.array(Id), durationUs: Us }).strict(),
   z
     .object({

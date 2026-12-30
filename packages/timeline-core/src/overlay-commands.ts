@@ -267,7 +267,12 @@ export function reduceOverlayCommand(
       return;
     case "apply_transition_to_track": {
       let transitions = transitionsOf(track);
+      const blurs = new Set(
+        track.clips.filter((item) => item.generatedContent?.type === "blur").map((item) => item.id),
+      );
       for (const cut of cutsOf(track)) {
+        // Blurs take no part in Transitions.
+        if (blurs.has(cut.fromClipId) || blurs.has(cut.toClipId)) continue;
         const max = maxTransitionUs(track, cut, snapshot.assets) ?? 0;
         if (max < 2) continue;
         const id = `${command.idPrefix}~${cut.fromClipId}`.slice(0, 256);

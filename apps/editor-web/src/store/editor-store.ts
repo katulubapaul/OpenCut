@@ -593,6 +593,7 @@ const COMMAND_LABELS: Readonly<Record<EditCommandV1["type"], string>> = {
   remove_marker: "marker removal",
   set_ducking: "ducking change",
   set_clip_color: "colour change",
+  update_blur: "blur change",
 };
 
 /**

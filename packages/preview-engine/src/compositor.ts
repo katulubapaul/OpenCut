@@ -5,6 +5,7 @@ import { drawTextOverlay, type TextCanvasContext } from "@opencut/text-render";
 import type { CaptionStyle, VisualTransform } from "./contract-types.js";
 import {
   isMediaLayer,
+  type BlurLayer,
   type MediaLayer,
   type PreviewComposition,
   type TextLayer,
@@ -71,6 +72,17 @@ export interface Canvas2DLike {
   beginPath?(): void;
   rect?(x: number, y: number, width: number, height: number): void;
   clip?(): void;
+  ellipse?(
+    x: number,
+    y: number,
+    radiusX: number,
+    radiusY: number,
+    rotation: number,
+    startAngle: number,
+    endAngle: number,
+  ): void;
+  /** The canvas drawn on; a blur reads it back. */
+  readonly canvas?: unknown;
 }
 
 /** True when `context` can run the text renderer (a real canvas context). */
@@ -385,6 +397,48 @@ function applyImageMotion(
   }
 }
 
+/**
+ * Blurs what is already drawn inside the layer's region, as the export's gblur does: a
+ * Gaussian blur with the same strength (standard deviation), clipped to the rectangle or
+ * oval. Only the region and the reach of the blur around it are read back.
+ */
+function drawBlur(
+  context: Canvas2DLike,
+  layer: BlurLayer,
+  canvas: { width: number; height: number },
+  options: DrawOptions,
+): void {
+  if (context.canvas === undefined || context.filter === undefined || context.clip === undefined) {
+    return;
+  }
+  const scale = options.scale;
+  const deviceWidth = canvas.width * scale;
+  const deviceHeight = canvas.height * scale;
+  const x0 = Math.max(0, layer.region.x * deviceWidth);
+  const y0 = Math.max(0, layer.region.y * deviceHeight);
+  const x1 = Math.min(deviceWidth, (layer.region.x + layer.region.width) * deviceWidth);
+  const y1 = Math.min(deviceHeight, (layer.region.y + layer.region.height) * deviceHeight);
+  if (x1 - x0 < 1 || y1 - y0 < 1) return;
+  const sigma = layer.strengthPx * scale;
+  const reach = Math.ceil(sigma * 3);
+  const sx = Math.max(0, Math.floor(x0 - reach));
+  const sy = Math.max(0, Math.floor(y0 - reach));
+  const sw = Math.min(deviceWidth, Math.ceil(x1 + reach)) - sx;
+  const sh = Math.min(deviceHeight, Math.ceil(y1 + reach)) - sy;
+  context.save();
+  context.setTransform(1, 0, 0, 1, 0, 0);
+  context.beginPath?.();
+  if (layer.shape === "ellipse" && context.ellipse !== undefined) {
+    context.ellipse((x0 + x1) / 2, (y0 + y1) / 2, (x1 - x0) / 2, (y1 - y0) / 2, 0, 0, Math.PI * 2);
+  } else {
+    context.rect?.(x0, y0, x1 - x0, y1 - y0);
+  }
+  context.clip();
+  context.filter = `blur(${sigma.toFixed(2)}px)`;
+  context.drawImage(context.canvas, sx, sy, sw, sh, sx, sy, sw, sh);
+  context.restore();
+}
+
 /** Draws one layer (not a Transition) onto a context already scaled to the canvas. */
 function drawSingle(
   context: Canvas2DLike,
@@ -514,6 +568,10 @@ export function drawComposition(
       missingFrames += result.missing;
       placeholders += result.placeholders;
       if (result.simplified) simplifiedTransitions += 1;
+      continue;
+    }
+    if (layer.kind === "blur") {
+      drawBlur(context, layer, canvas, options);
       continue;
     }
     const outcome = drawSingle(context, layer, canvas, options);

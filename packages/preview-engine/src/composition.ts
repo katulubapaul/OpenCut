@@ -10,6 +10,7 @@ import { transitionKind } from "@opencut/transitions";
 
 import type {
   AspectRatio,
+  CanvasRegion,
   CaptionStyle,
   ColorAdjustmentsV1,
   ClipV1,
@@ -108,7 +109,15 @@ export interface TransitionLayer extends LayerBase {
   readonly background: "black" | "transparent";
 }
 
-export type PreviewLayer = MediaLayer | TextLayer | TransitionLayer;
+/** Blurs what is below it inside a region of the canvas (a Blur clip). */
+export interface BlurLayer extends LayerBase {
+  readonly kind: "blur";
+  readonly shape: "rectangle" | "ellipse";
+  readonly region: CanvasRegion;
+  readonly strengthPx: number;
+}
+
+export type PreviewLayer = MediaLayer | TextLayer | TransitionLayer | BlurLayer;
 
 /** Media layers of a composition, including both sides of Transitions. */
 export function mediaLayersOf(composition: Pick<PreviewComposition, "layers">): MediaLayer[] {
@@ -296,7 +305,7 @@ export function composeAt(
     clip: ClipV1,
     at: number,
     index: number,
-  ): { layer: MediaLayer | TextLayer | null; voice: AudioVoice | null } => {
+  ): { layer: MediaLayer | TextLayer | BlurLayer | null; voice: AudioVoice | null } => {
     const base = { trackId: track.id, clipId: clip.id, index };
     if (clip.assetId !== null) {
       const asset = snapshot.assets[clip.assetId];
@@ -382,6 +391,17 @@ export function composeAt(
           },
           voice: null,
         };
+      case "blur":
+        return {
+          layer: {
+            ...base,
+            kind: "blur",
+            shape: content.shape,
+            region: content.region,
+            strengthPx: content.strengthPx,
+          },
+          voice: null,
+        };
       case "chapter_marker":
       case undefined:
         // Chapter markers are Timeline metadata and are not drawn.
@@ -417,8 +437,9 @@ export function composeAt(
           transitionId: window.transition.id,
           xfade: transitionKind(window.transition.kind)?.xfade ?? "fade",
           progress: transitionProgress(window.transition.easing, linear),
-          from: from?.layer ?? null,
-          to: to?.layer ?? null,
+          // A blur is not a picture, so it takes no part in a Transition.
+          from: from?.layer?.kind === "blur" ? null : (from?.layer ?? null),
+          to: to?.layer?.kind === "blur" ? null : (to?.layer ?? null),
           background: trackIndex === bottomPictureTrack ? "black" : "transparent",
         });
         // Sound blends linearly, as FFmpeg's acrossfade and afade do.

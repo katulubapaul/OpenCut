@@ -8,6 +8,7 @@ import {
   type PreviewEnvironment,
 } from "../preview/preview-environment.js";
 import { fontFilesUsed } from "../export/glyph-warnings.js";
+import { BlurOutline } from "./BlurPanel.js";
 import { OverlayHandles } from "./OverlayHandles.js";
 import {
   activeVariant,
@@ -271,6 +272,7 @@ export function PreviewMonitor({ environment }: { environment?: PreviewEnvironme
               ))}
             </div>
           ) : null}
+          <BlurOutline />
           <OverlayHandles />
         </div>
       ) : (

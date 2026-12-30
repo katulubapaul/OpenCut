@@ -331,6 +331,28 @@ export function buildFfmpegPlan(graph: RenderGraph, options: FfmpegPlanOptions):
         );
         break;
       }
+      case "blur": {
+        // Blur the region with its padding, keep the region, and lay it over the frame.
+        const { padding: pad } = node;
+        const split = `${node.id}_split`;
+        const region = [
+          `crop=${String(node.width + pad.left + pad.right)}:${String(node.height + pad.top + pad.bottom)}:${String(node.x - pad.left)}:${String(node.y - pad.top)}`,
+          `gblur=sigma=${node.sigma.toFixed(3)}`,
+          `crop=${String(node.width)}:${String(node.height)}:${String(pad.left)}:${String(pad.top)}`,
+          ...(node.shape === "ellipse"
+            ? [
+                "format=rgba",
+                "geq=r='r(X,Y)':g='g(X,Y)':b='b(X,Y)':a='255*lte(pow((X+0.5-W/2)/(W/2),2)+pow((Y+0.5-H/2)/(H/2),2),1)'",
+              ]
+            : []),
+        ].join(",");
+        filters.push(
+          `${label(node.base)}split=2${label(`${split}_a`)}${label(`${split}_b`)}`,
+          `${label(`${split}_b`)}${region}${label(`${split}_blurred`)}`,
+          `${label(`${split}_a`)}${label(`${split}_blurred`)}overlay=x=${String(node.x)}:y=${String(node.y)}:enable='gte(t,${secondsOf(node.startUs)})*lt(t,${secondsOf(node.endUs)})'${label(node.id)}`,
+        );
+        break;
+      }
       case "transition":
         filters.push(...transitionFilters(node, transitionCount));
         transitionCount += 1;
