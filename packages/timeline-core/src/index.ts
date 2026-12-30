@@ -16,3 +16,4 @@ export * from "./overlay-invariants.js";
 export * from "./title-presets.js";
 export * from "./overlay-commands.js";
 export * from "./audio-commands.js";
+export * from "./speed-commands.js";

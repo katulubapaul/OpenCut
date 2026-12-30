@@ -19,6 +19,7 @@ import { PlanDrawer } from "./PlanDrawer.js";
 import { PreviewMonitor } from "./PreviewMonitor.js";
 import { Timeline } from "./Timeline.js";
 import { AudioPanel } from "./AudioPanel.js";
+import { ClipPanel } from "./ClipPanel.js";
 import { TextPanel } from "./TextPanel.js";
 import { TranscriptPanel } from "./TranscriptPanel.js";
 import { TransitionsPanel } from "./TransitionsPanel.js";
@@ -152,6 +153,7 @@ export function EditorShell({
               caption: <CaptionInspector />,
               text: <TextPanel />,
               audio: <AudioPanel />,
+              clip: <ClipPanel />,
               transitions: <TransitionsPanel />,
               layout: <LayoutPanel />,
               plan: <PlanDrawer />,

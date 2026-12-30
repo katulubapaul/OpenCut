@@ -1,5 +1,7 @@
 import {
   isClipAudible,
+  MAX_CLIP_SPEED,
+  MIN_CLIP_SPEED,
   type ClipV1,
   type ProjectSnapshotV1,
   type TrackV1,
@@ -65,9 +67,12 @@ export interface CompileRenderGraphOptions {
   readonly renderRoot: string;
 }
 
-/** Playback speeds the encoder pipeline supports (Timeline duration / source duration). */
-export const MIN_SPEED = 0.5;
-export const MAX_SPEED = 2;
+/**
+ * Timeline duration / source duration the encoder pipeline supports: the inverse of the
+ * Clip speeds the editor offers (25% to 400%), with a little room for rounding.
+ */
+export const MIN_SPEED = 1 / MAX_CLIP_SPEED - 1e-6;
+export const MAX_SPEED = 1 / MIN_CLIP_SPEED + 1e-6;
 
 const EMPHASIS_STYLE: CaptionStyleV1 = {
   ...DEFAULT_CAPTION_STYLE,
@@ -409,7 +414,7 @@ export function compileRenderGraph(
         issues.push({
           code: CODES.speedUnsupported,
           clipId: clip.id,
-          message: `The clip at ${seconds(startUs)} plays at a speed exports do not support yet (between 0.5x and 2x).`,
+          message: `The clip at ${seconds(startUs)} plays at a speed exports do not support yet (between 25% and 400%).`,
         });
         continue;
       }

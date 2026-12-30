@@ -60,6 +60,22 @@ export const MANY_INPUTS = 12;
 
 const secondsOf = (us: number) => (us / 1_000_000).toFixed(6);
 
+/**
+ * Tempo filters for a sound played `factor` times as fast, keeping its pitch. One
+ * `atempo` goes from 0.5 to 100, so slower speeds are reached in steps of 0.5.
+ */
+export function atempoChain(factor: number): string[] {
+  if (Math.abs(factor - 1) < 1e-9) return [];
+  const steps: string[] = [];
+  let rest = factor;
+  while (rest < 0.5) {
+    steps.push("atempo=0.5");
+    rest /= 0.5;
+  }
+  if (Math.abs(rest - 1) >= 1e-9) steps.push(`atempo=${rest.toFixed(6)}`);
+  return steps;
+}
+
 export function buildFfmpegPlan(graph: RenderGraph, options: FfmpegPlanOptions): FfmpegRenderPlan {
   const byId = new Map<string, RenderNode>(graph.nodes.map((node) => [node.id, node]));
   const { preset } = graph;
@@ -301,7 +317,7 @@ export function buildFfmpegPlan(graph: RenderGraph, options: FfmpegPlanOptions):
         filters.push(
           `[${String(index)}:a]${[
             "atrim=start=0",
-            ...(Math.abs(rate - 1) < 1e-9 ? [] : [`atempo=${(1 / rate).toFixed(6)}`]),
+            ...atempoChain(1 / rate),
             `asetpts=PTS-STARTPTS+${secondsOf(node.delayUs)}/TB`,
             `aresample=${String(preset.audio.sampleRate)}:async=1:first_pts=0`,
             "aformat=sample_fmts=fltp:channel_layouts=stereo",

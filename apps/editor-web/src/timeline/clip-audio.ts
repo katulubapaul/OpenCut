@@ -1,4 +1,4 @@
-import type { ClipV1, ProjectSnapshotV1 } from "@opencut/contracts";
+import { clipSpeed, type ClipV1, type ProjectSnapshotV1 } from "@opencut/contracts";
 
 /* How a Clip's sound is described in the editor. */
 
@@ -25,4 +25,12 @@ export function describeClipAudio(clip: ClipV1): string {
     (clip.fadeOutUs ?? 0) > 0 ? "fades out" : null,
   ].filter((part) => part !== null);
   return parts.length === 0 ? "" : `, ${parts.join(", ")}`;
+}
+
+/** ", speed 200%" for a Clip not at normal speed, for its spoken label. */
+export function describeClipSpeed(snapshot: ProjectSnapshotV1, clip: ClipV1): string {
+  const asset = clip.assetId === null ? undefined : snapshot.assets[clip.assetId];
+  if (asset?.kind !== "video" && asset?.kind !== "audio") return "";
+  const percent = Math.round(clipSpeed(clip) * 100);
+  return percent === 100 ? "" : `, speed ${String(percent)}%`;
 }

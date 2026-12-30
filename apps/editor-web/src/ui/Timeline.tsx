@@ -1,4 +1,10 @@
-import type { ClipV1, ProjectSnapshotV1, TrackV1, TransitionV1 } from "@opencut/contracts";
+import {
+  clipSpeed as clipSpeedOf,
+  type ClipV1,
+  type ProjectSnapshotV1,
+  type TrackV1,
+  type TransitionV1,
+} from "@opencut/contracts";
 import { EMPHASIS_NAMES, ENTRANCE_NAMES } from "@opencut/motion";
 import { transitionWindows } from "@opencut/preview-engine";
 import { flaggedRanges, maxTransitionUs } from "@opencut/timeline-core";
@@ -44,7 +50,7 @@ import {
   TRANSITION_DRAG_TYPE,
   type TransitionPlaceRef,
 } from "../transitions/transition-places.js";
-import { describeClipAudio } from "../timeline/clip-audio.js";
+import { describeClipAudio, describeClipSpeed } from "../timeline/clip-audio.js";
 import { ClipFilmstrip, ClipWaveform } from "./ClipVisuals.js";
 import { CommandBar } from "./CommandBar.js";
 import { useEditor, useEditorState } from "./editor-context.js";
@@ -658,7 +664,7 @@ export function Timeline() {
                       data-dragging={dragging}
                       data-missing={missing}
                       aria-pressed={selected}
-                      aria-label={`${name}, ${track.kind} clip, ${spokenTime(clip.timelineStartUs)} to ${spokenTime(clipEndUs(clip))}${describeAnimation(clip)}${describeClipAudio(clip)}${problem === undefined ? "" : `, ${UNAVAILABLE_TEXT[problem.reason]}`}`}
+                      aria-label={`${name}, ${track.kind} clip, ${spokenTime(clip.timelineStartUs)} to ${spokenTime(clipEndUs(clip))}${describeAnimation(clip)}${describeClipSpeed(snapshot, clip)}${describeClipAudio(clip)}${problem === undefined ? "" : `, ${UNAVAILABLE_TEXT[problem.reason]}`}`}
                       style={{
                         position: "absolute",
                         left: usToPx(clip.timelineStartUs, pxPerSecond),
@@ -687,6 +693,11 @@ export function Timeline() {
                         <ClipFilmstrip clip={clip} />
                       ) : null}
                       <span className="timeline-clip-name">{name}</span>
+                      {describeClipSpeed(snapshot, clip) === "" ? null : (
+                        <span className="timeline-clip-speed" aria-hidden="true">
+                          {Math.round(clipSpeedOf(clip) * 100)}%
+                        </span>
+                      )}
                       {clip.muted === true ? (
                         <span className="timeline-clip-muted" aria-hidden="true" title="Muted">
                           <Icon name="mute" />
