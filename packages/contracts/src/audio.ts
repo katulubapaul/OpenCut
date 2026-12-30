@@ -5,8 +5,8 @@ import type { ClipV1 } from "./timeline.js";
  * volume, mute, and fades. Fades are linear, like the crossfades of Transitions.
  */
 
-/** Loudest a Clip's volume can be set: its source level (100%). */
-export const MAX_CLIP_GAIN = 1;
+/** Loudest a Clip's volume can be set: 400%, about 12 dB above its source level. */
+export const MAX_CLIP_GAIN = 4;
 
 type AudioFields = Pick<ClipV1, "gain" | "muted" | "fadeInUs" | "fadeOutUs" | "timelineDurationUs">;
 

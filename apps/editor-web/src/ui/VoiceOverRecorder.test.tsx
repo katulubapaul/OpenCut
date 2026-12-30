@@ -109,6 +109,8 @@ async function open(microphone: MicrophoneAccess) {
 }
 
 const panel = () => screen.getByRole("region", { name: "Audio" });
+/** The Voice-over section; the Audio tab has other status messages too. */
+const recorder = () => within(panel()).getByRole("group", { name: "Voice-over" });
 
 describe("voice-over recorder", () => {
   it("records at the playhead while the timeline plays, then places the recording there", async () => {
@@ -121,11 +123,11 @@ describe("voice-over recorder", () => {
     expect(document.activeElement).toBe(stop);
     expect(store.getState().preview.status).toBe("playing");
     expect(panel().querySelector(".voice-over-status")?.textContent).toContain("from 00:01.500");
-    expect(within(panel()).getByRole("status").textContent).toBe("Recording from 00:01.500.");
+    expect(within(recorder()).getByRole("status").textContent).toBe("Recording from 00:01.500.");
 
     fireEvent.click(stop);
     await waitFor(() =>
-      expect(within(panel()).getByRole("status").textContent).toBe(
+      expect(within(recorder()).getByRole("status").textContent).toBe(
         "Voice-over added at 00:01.500.",
       ),
     );
@@ -176,7 +178,7 @@ describe("voice-over recorder", () => {
     await within(panel()).findByRole("button", { name: /^Record at / });
     expect(microphone.calls.cancelled).toBe(1);
     expect(client.callsTo("uploadRecording")).toHaveLength(0);
-    expect(within(panel()).getByRole("status").textContent).toBe("The recording was discarded.");
+    expect(within(recorder()).getByRole("status").textContent).toBe("The recording was discarded.");
     expect(store.getState().playheadUs).toBe(2_000_000);
   });
 

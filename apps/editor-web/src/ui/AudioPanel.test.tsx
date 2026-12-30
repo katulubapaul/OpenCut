@@ -174,6 +174,43 @@ describe("Audio tab", () => {
   });
 });
 
+describe("Audio tab levelling", () => {
+  it("measures the clip and sets its volume to the levelled one, as one edit", async () => {
+    const { client, store } = await open();
+    client.loudness = { integratedLufs: -22, truePeakDb: -12 };
+    act(() => store.setSelection([{ trackId: "audio-1", clipId: "song" }]));
+    fireEvent.click(within(panel()).getByRole("button", { name: "Level volume" }));
+    await waitFor(() => expect(audioCommands(client)).toHaveLength(1));
+    expect(client.callsTo("measureLoudness")[0]?.args.slice(1)).toEqual(["music", 0, 4_000_000]);
+    expect(audioCommands(client)[0]).toMatchObject({ gain: 2, muted: false });
+    expect(screen.getByTestId("levelling-result").textContent).toBe(
+      "Volume set to 200% (+6.0 dB). The clip now plays at about -16 LUFS.",
+    );
+    // Above 100% the volume field and slider show the boost.
+    await waitFor(() =>
+      expect(within(panel()).getByLabelText("Volume (%)")).toHaveProperty("value", "200"),
+    );
+  });
+
+  it("says when the clip is silent or cannot be measured", async () => {
+    const { client, store } = await open();
+    act(() => store.setSelection([{ trackId: "audio-1", clipId: "song" }]));
+    client.loudness = { integratedLufs: null, truePeakDb: null };
+    fireEvent.click(within(panel()).getByRole("button", { name: "Level volume" }));
+    expect((await within(panel()).findByRole("alert")).textContent).toBe(
+      "This clip is silent, so there is nothing to level.",
+    );
+    client.loudness = null;
+    fireEvent.click(within(panel()).getByRole("button", { name: "Level volume" }));
+    await waitFor(() =>
+      expect(within(panel()).getByRole("alert").textContent).toMatch(
+        /^The volume was not levelled\./,
+      ),
+    );
+    expect(audioCommands(client)).toHaveLength(0);
+  });
+});
+
 describe("Audio tab ducking", () => {
   it("marks a track as music and lowers it under speech, each change one edit", async () => {
     const { client } = await open();

@@ -65,9 +65,13 @@ export async function runRenderJob(
   options: RunRenderJobOptions,
 ): Promise<RenderOutput> {
   const { graph, directories, workDirectory } = job;
+  // Progress never goes back: FFmpeg can send a block without a time (counted as 0)
+  // after later ones, which would make the progress bar jump backwards.
+  let highestPercent = 0;
   const report = (progress: RenderWorkerProgress) => {
+    highestPercent = Math.max(highestPercent, progress.percent);
     try {
-      options.onProgress?.(progress);
+      options.onProgress?.({ ...progress, percent: highestPercent });
     } catch {
       // Progress observers must not affect the job.
     }

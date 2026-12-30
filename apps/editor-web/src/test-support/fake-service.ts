@@ -19,6 +19,7 @@ import type {
   RenderJobV1,
   MediaJobV1,
   SourceAssetV1,
+  LoudnessV1,
 } from "@opencut/contracts";
 import { ProjectBuilder } from "@opencut/test-fixtures/builders";
 import {
@@ -246,6 +247,20 @@ export class FakeServiceClient implements ServiceClient {
     for (const { asset } of result.accepted) assets[asset.id] = asset;
     this.snapshot = { ...this.snapshot, revision: result.revision, assets };
     return structuredClone(result);
+  }
+
+  /** Result of measureLoudness(); null fails the call. */
+  public loudness: LoudnessV1 | null = null;
+
+  public async measureLoudness(
+    projectId: string,
+    assetId: string,
+    sourceStartUs: number,
+    sourceDurationUs: number,
+  ): Promise<LoudnessV1> {
+    this.record("measureLoudness", [projectId, assetId, sourceStartUs, sourceDurationUs]);
+    if (this.loudness === null) throw new Error("No loudness is set");
+    return { ...this.loudness };
   }
 
   /** Picture returned by captureFrame(); added to the snapshot. Null fails the call. */
