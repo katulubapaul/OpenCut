@@ -23,6 +23,7 @@ import type {
   ClipAnimationV1,
   VisualTransform,
   WebSocketEventV1,
+  SourceAssetV1,
 } from "@opencut/contracts";
 
 import {
@@ -321,6 +322,13 @@ export interface EditorStore {
   dispatchCommand(command: EditCommandV1): Promise<boolean>;
   /** Imports local files by absolute path or file: URI, then reloads the Project. */
   importAssets(sourceUris: readonly string[]): Promise<ImportAssetsResponseV1 | null>;
+  /**
+   * Saves a voice-over recording in the Project and imports it, then reloads the Project.
+   * Resolves with the new asset, or the failure for the recorder to show.
+   */
+  saveRecording(
+    recording: Blob,
+  ): Promise<{ ok: true; asset: SourceAssetV1 } | { ok: false; error: StructuredError | null }>;
   /** A same-origin URL media elements can load for an asset, or null when unavailable. */
   mediaUrl(assetId: string): Promise<string | null>;
   /** A new unique ID, for Clips created by Timeline edits. */
@@ -1269,6 +1277,29 @@ export function createEditorStore(options: EditorStoreOptions): EditorStore {
           setState((current) => ({ ...current, media: { ...current.media, importing: false } }));
           reportError(error);
           return null;
+        } finally {
+          endOperation(operationId);
+        }
+      });
+    },
+
+    saveRecording(recording) {
+      return enqueueMutation(async () => {
+        const snapshot = state.project.snapshot;
+        if (snapshot === null) return { ok: false as const, error: null };
+        const generation = sessionGeneration;
+        const operationId = beginOperation("import_assets", "Saving the recording");
+        try {
+          const result = deepFreeze(await client.uploadRecording(snapshot.projectId, recording));
+          const asset = result.accepted[0]?.asset;
+          if (generation !== sessionGeneration || asset === undefined) {
+            return { ok: false as const, error: null };
+          }
+          const latest = await client.loadProject(snapshot.projectId);
+          if (generation === sessionGeneration) acceptSnapshot(latest);
+          return { ok: true as const, asset };
+        } catch (error) {
+          return { ok: false as const, error: toServiceError(error).toStructured() };
         } finally {
           endOperation(operationId);
         }

@@ -47,6 +47,11 @@ export interface RouteDefinition<TBody, TServices> {
   readonly path: string;
   readonly auth?: RouteAuth;
   readonly bodySchema?: RequestSchema<TBody>;
+  /**
+   * The handler reads the request body itself from `request` (for uploaded files), with
+   * its own size limit. Only for session routes; `bodySchema` must not be set.
+   */
+  readonly rawBody?: boolean;
   readonly handler: (
     context: RouteRequestContext<TBody, TServices>,
   ) => RouteResponse | Promise<RouteResponse>;
@@ -58,6 +63,7 @@ export interface AnyRoute<TServices> {
   readonly path: string;
   readonly auth: RouteAuth;
   readonly bodySchema: RequestSchema<unknown> | undefined;
+  readonly rawBody: boolean;
   readonly handler: (
     context: RouteRequestContext<unknown, TServices>,
   ) => RouteResponse | Promise<RouteResponse>;
@@ -78,11 +84,18 @@ export function defineRoute<TServices, TBody = undefined>(
     );
   }
 
+  if (route.rawBody === true && (auth !== "session" || route.bodySchema !== undefined)) {
+    throw new TypeError(
+      `Raw-body route ${route.method} ${route.path} must require the session token and have no body schema.`,
+    );
+  }
+
   return {
     method: route.method,
     path: route.path,
     auth,
     bodySchema: route.bodySchema as RequestSchema<unknown> | undefined,
+    rawBody: route.rawBody === true,
     handler: route.handler as AnyRoute<TServices>["handler"],
   };
 }

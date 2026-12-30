@@ -102,6 +102,7 @@ describe("project trash", () => {
           ...summary("project-c", "Old Lesson"),
           trashedAt: "2025-01-01T00:00:00.000Z",
           exportCount: 0,
+          recordingCount: 0,
         },
       ];
     });
@@ -125,6 +126,7 @@ describe("project trash", () => {
           ...summary("project-c", "Old Lesson"),
           trashedAt: "2025-01-01T00:00:00.000Z",
           exportCount: 2,
+          recordingCount: 0,
         },
       ];
     });
@@ -134,7 +136,7 @@ describe("project trash", () => {
     fireEvent.click(screen.getByRole("button", { name: "Delete Old Lesson permanently" }));
     const confirm = screen.getByRole("group", { name: "Delete Old Lesson permanently?" });
     expect(confirm.getAttribute("aria-describedby")).not.toBeNull();
-    expect(confirm.textContent).toContain("2 exported videos saved by OpenCut will be deleted");
+    expect(confirm.textContent).toContain("and 2 exported videos saved by OpenCut will be deleted");
     expect(confirm.textContent).toContain("Your original media files are kept.");
     // Focus starts on the safe choice.
     expect(document.activeElement).toBe(within(confirm).getByRole("button", { name: "Cancel" }));
@@ -168,9 +170,13 @@ describe("project trash", () => {
       ...summary("project-c", "Old Lesson"),
       trashedAt: "2025-01-01T00:00:00.000Z",
       exportCount: 1,
+      recordingCount: 0,
     };
     expect(deletionWarning(item)).toBe(
-      "Its edits, history, and preview copies and 1 exported video saved by OpenCut will be deleted. Your original media files are kept. This cannot be undone.",
+      "Its edits, history, and preview copies, and 1 exported video saved by OpenCut will be deleted. Your original media files are kept. This cannot be undone.",
+    );
+    expect(deletionWarning({ ...item, recordingCount: 2 })).toBe(
+      "Its edits, history, and preview copies, and 1 exported video saved by OpenCut and 2 voice-over recordings will be deleted. Your original media files are kept. This cannot be undone.",
     );
     expect(deletionWarning({ ...item, exportCount: 0 })).toBe(
       "Its edits, history, and preview copies will be deleted. Your original media files are kept. This cannot be undone.",

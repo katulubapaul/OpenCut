@@ -71,11 +71,19 @@ function ProjectCover({ item }: { item: ProjectSummary }) {
 
 /** What deleting a trashed Project removes, for its confirmation. */
 export function deletionWarning(item: TrashedProjectSummary): string {
-  const exports =
+  const plural = (count: number, word: string) =>
+    `${String(count)} ${word}${count === 1 ? "" : "s"}`;
+  const extras = [
     item.exportCount === 0
-      ? ""
-      : ` and ${String(item.exportCount)} exported video${item.exportCount === 1 ? "" : "s"} saved by OpenCut`;
-  return `Its edits, history, and preview copies${exports} will be deleted. Your original media files are kept. This cannot be undone.`;
+      ? null
+      : `${plural(item.exportCount, "exported video")} saved by OpenCut`,
+    item.recordingCount === 0 ? null : plural(item.recordingCount, "voice-over recording"),
+  ].filter((part) => part !== null);
+  const deleted =
+    extras.length === 0
+      ? "Its edits, history, and preview copies"
+      : `Its edits, history, and preview copies, and ${extras.join(" and ")}`;
+  return `${deleted} will be deleted. Your original media files are kept. This cannot be undone.`;
 }
 
 function TrashItem({ item, onDone }: { item: TrashedProjectSummary; onDone: () => void }) {

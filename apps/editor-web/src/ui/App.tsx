@@ -2,6 +2,7 @@ import { lazy, Suspense, useEffect } from "react";
 
 import type { CommandRegistry } from "../commands/command-registry.js";
 import type { CommandContext } from "../commands/core-commands.js";
+import type { MicrophoneAccess } from "../audio/microphone.js";
 import type { PreviewEnvironment } from "../preview/preview-environment.js";
 import type { EditorStore } from "../store/editor-store.js";
 import { EditorProvider, useEditorState } from "./editor-context.js";
@@ -24,12 +25,15 @@ export interface AppProps {
   keyboardTarget: Pick<Window, "addEventListener" | "removeEventListener">;
   /** Browser services for Preview. Defaults to the real browser. */
   previewEnvironment?: PreviewEnvironment | undefined;
+  /** The microphone for voice-overs. Defaults to the browser's. */
+  microphone?: MicrophoneAccess | undefined;
 }
 
 function AppShell({
   keyboardTarget,
   previewEnvironment,
-}: Pick<AppProps, "keyboardTarget" | "previewEnvironment">) {
+  microphone,
+}: Pick<AppProps, "keyboardTarget" | "previewEnvironment" | "microphone">) {
   useKeyboardShortcuts(keyboardTarget);
   const projectReady = useEditorState((state) => state.project.status === "ready");
   useEffect(() => {
@@ -46,7 +50,7 @@ function AppShell({
             </p>
           }
         >
-          <EditorShell previewEnvironment={previewEnvironment} />
+          <EditorShell previewEnvironment={previewEnvironment} microphone={microphone} />
         </Suspense>
       ) : (
         <>
@@ -69,10 +73,21 @@ function AppShell({
   );
 }
 
-export function App({ store, registry, isApple, keyboardTarget, previewEnvironment }: AppProps) {
+export function App({
+  store,
+  registry,
+  isApple,
+  keyboardTarget,
+  previewEnvironment,
+  microphone,
+}: AppProps) {
   return (
     <EditorProvider store={store} registry={registry} isApple={isApple}>
-      <AppShell keyboardTarget={keyboardTarget} previewEnvironment={previewEnvironment} />
+      <AppShell
+        keyboardTarget={keyboardTarget}
+        previewEnvironment={previewEnvironment}
+        microphone={microphone}
+      />
     </EditorProvider>
   );
 }

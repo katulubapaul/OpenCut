@@ -45,10 +45,15 @@ describe("window policy", () => {
     expect(externalLink("smb://server/share", ORIGIN)).toBeNull();
   });
 
-  it("allows only fullscreen and copying, and only for OpenCut's pages", () => {
+  it("allows only fullscreen, copying, and the microphone, and only for OpenCut's pages", () => {
     expect(allowPermission("fullscreen", `${ORIGIN}/`, ORIGIN)).toBe(true);
     expect(allowPermission("clipboard-sanitized-write", `${ORIGIN}/`, ORIGIN)).toBe(true);
     expect(allowPermission("media", `${ORIGIN}/`, ORIGIN)).toBe(false);
+    // The microphone, for voice-overs, but never the camera.
+    expect(allowPermission("media", `${ORIGIN}/`, ORIGIN, ["audio"])).toBe(true);
+    expect(allowPermission("media", `${ORIGIN}/`, ORIGIN, ["audio", "video"])).toBe(false);
+    expect(allowPermission("media", `${ORIGIN}/`, ORIGIN, ["video"])).toBe(false);
+    expect(allowPermission("media", "https://example.com/", ORIGIN, ["audio"])).toBe(false);
     expect(allowPermission("geolocation", `${ORIGIN}/`, ORIGIN)).toBe(false);
     expect(allowPermission("fullscreen", "https://example.com/", ORIGIN)).toBe(false);
   });

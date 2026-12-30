@@ -97,6 +97,9 @@ export const EVENTS_PROTOCOL = "opencut.events.v1";
  */
 export const SESSION_PROTOCOL_PREFIX = "opencut.session.";
 
+/** How long saving a voice-over recording may take. */
+const RECORDING_UPLOAD_TIMEOUT_MS = 120_000;
+
 export interface ServiceClientOptions {
   /** Absolute loopback origin of the local service, e.g. `http://127.0.0.1:4310`. */
   baseUrl: string;
@@ -193,6 +196,11 @@ export interface ServiceClient {
   loadProject(projectId: string): Promise<ProjectSnapshotV1>;
   /** Per-file results; rejected files do not fail the request. */
   importAssets(projectId: string, input: ImportAssetsInput): Promise<ImportAssetsResponseV1>;
+  /**
+   * Saves a voice-over recording (audio/webm or audio/ogg) in the Project and imports it.
+   * Answers like an import, with the new asset accepted.
+   */
+  uploadRecording(projectId: string, recording: Blob): Promise<ImportAssetsResponseV1>;
   /** A short-lived, same-origin link that media elements can load for one asset. */
   getMediaUrl(projectId: string, assetId: string): Promise<MediaUrlResponseV1>;
   /** A signed link to the asset's generated thumbnail; fails with 404 before it exists. */
@@ -317,22 +325,26 @@ export function createServiceClient(options: ServiceClientOptions): ServiceClien
     responseSchema: S,
     body?: unknown,
     idempotencyKey?: string,
+    requestTimeoutMs: number = timeoutMs,
   ): Promise<z.infer<S>> {
     const headers: Record<string, string> = {
       Accept: "application/json",
       Authorization: `Bearer ${options.sessionToken}`,
     };
-    if (body !== undefined) headers["Content-Type"] = "application/json";
+    // A Blob (an uploaded recording) is sent as it is, with its own type.
+    const upload = body instanceof Blob ? body : null;
+    if (upload !== null) headers["Content-Type"] = upload.type || "application/octet-stream";
+    else if (body !== undefined) headers["Content-Type"] = "application/json";
     if (method !== "GET") headers["Idempotency-Key"] = idempotencyKey ?? createId();
 
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    const timer = setTimeout(() => controller.abort(), requestTimeoutMs);
     let response: Response;
     try {
       response = await fetchImpl(new URL(path, baseUrl).toString(), {
         method,
         headers,
-        body: body === undefined ? null : JSON.stringify(body),
+        body: upload ?? (body === undefined ? null : JSON.stringify(body)),
         credentials: "omit",
         cache: "no-store",
         signal: controller.signal,
@@ -341,7 +353,7 @@ export function createServiceClient(options: ServiceClientOptions): ServiceClien
       if (controller.signal.aborted) {
         throw clientError(
           CLIENT_ERROR_CODES.requestTimeout,
-          `The local service did not respond within ${Math.round(timeoutMs / 1000)} seconds.`,
+          `The local service did not respond within ${Math.round(requestTimeoutMs / 1000)} seconds.`,
         );
       }
       if (error instanceof ServiceError) throw error;
@@ -590,6 +602,18 @@ export function createServiceClient(options: ServiceClientOptions): ServiceClien
         ImportAssetsResponseV1Schema,
         body,
         input.idempotencyKey,
+      );
+    },
+
+    async uploadRecording(projectId, recording) {
+      // Saving copies the sound once with FFmpeg, so long recordings get more time.
+      return request(
+        "POST",
+        projectPath(projectId, "/recordings"),
+        ImportAssetsResponseV1Schema,
+        recording,
+        undefined,
+        Math.max(timeoutMs, RECORDING_UPLOAD_TIMEOUT_MS),
       );
     },
 
