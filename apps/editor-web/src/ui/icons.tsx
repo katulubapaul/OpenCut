@@ -239,6 +239,19 @@ const ICONS: Readonly<Record<string, ReactNode>> = {
       <circle cx="16.5" cy="16" r="2.5" />
     </>
   ),
+  marker: <path d="M6 3h12v11l-6 6-6-6z" />,
+  markerNext: (
+    <>
+      <path d="M4 4h9v8l-4.5 4.5L4 12z" />
+      <path d="M16 8l4 4-4 4" />
+    </>
+  ),
+  markerPrevious: (
+    <>
+      <path d="M11 4h9v8l-4.5 4.5L11 12z" />
+      <path d="M8 8l-4 4 4 4" />
+    </>
+  ),
   mute: (
     <>
       <path d="M4 9h4l5-4v14l-5-4H4z" />
@@ -281,6 +294,9 @@ const COMMAND_ICONS: Readonly<Record<string, string>> = {
   "view.zoomIn": "zoomIn",
   "view.zoomOut": "zoomOut",
   "view.toggleSnapping": "snapping",
+  "markers.add": "marker",
+  "markers.next": "markerNext",
+  "markers.previous": "markerPrevious",
 };
 
 export function Icon({ name }: { name: string }) {

@@ -170,6 +170,26 @@ export const ClipReframeV1Schema = z
   })
   .strict();
 
+/** Colours a Marker can have, for grouping (for example, chapters and things to fix). */
+export const MarkerColorSchema = z.enum(["blue", "green", "yellow", "red", "purple"]);
+
+/**
+ * A named point on the Timeline, such as a chapter start or a note. Markers stay at their
+ * time when Clips move.
+ */
+export const MarkerV1Schema = z
+  .object({
+    id: IdSchema,
+    atUs: TimeUsSchema,
+    /** May be empty: an unnamed marker. */
+    label: z.string().max(200),
+    color: MarkerColorSchema,
+  })
+  .strict();
+
+export type MarkerV1 = z.infer<typeof MarkerV1Schema>;
+export type MarkerColor = z.infer<typeof MarkerColorSchema>;
+
 export const TimelineVariantV1Schema = z
   .object({
     id: IdSchema,
@@ -180,6 +200,8 @@ export const TimelineVariantV1Schema = z
     durationUs: TimeUsSchema,
     tracks: z.array(TrackV1Schema),
     safeZonePreset: SafeZonePresetSchema,
+    /** Markers of this version, in any order. Versions made before markers have none. */
+    markers: z.array(MarkerV1Schema).max(1_000).optional(),
     /** Reframing by Clip ID. Projects made before reframing have none. */
     reframes: z.record(IdSchema, ClipReframeV1Schema).optional(),
   })

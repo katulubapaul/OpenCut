@@ -21,6 +21,7 @@ import {
   CaptionStyleSchema,
   ClipReframeV1Schema,
   ClipV1Schema,
+  MarkerV1Schema,
   TrackKindSchema,
   VisualTransformSchema,
 } from "./timeline.js";
@@ -212,6 +213,21 @@ export const EditCommandV1Schema = z.discriminatedUnion("type", [
       clipId: IdSchema,
       transform: VisualTransformSchema,
       opacity: z.number().min(0).max(1),
+    })
+    .strict(),
+  z
+    .object({
+      /** Adds a Marker, or changes the one with the same id. */
+      type: z.literal("set_marker"),
+      ...commandTargetSchema,
+      marker: MarkerV1Schema,
+    })
+    .strict(),
+  z
+    .object({
+      type: z.literal("remove_marker"),
+      ...commandTargetSchema,
+      markerId: IdSchema,
     })
     .strict(),
   z

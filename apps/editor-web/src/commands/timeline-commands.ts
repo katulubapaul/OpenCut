@@ -1,4 +1,5 @@
 import type { ProjectSnapshotV1 } from "@opencut/contracts";
+import { markersOf } from "@opencut/timeline-core";
 
 import type { ClipRef, EditorStore } from "../store/editor-store.js";
 import {
@@ -44,6 +45,9 @@ export const TIMELINE_COMMAND_IDS = {
   zoomIn: "view.zoomIn",
   zoomOut: "view.zoomOut",
   toggleSnapping: "view.toggleSnapping",
+  addMarker: "markers.add",
+  nextMarker: "markers.next",
+  previousMarker: "markers.previous",
 } as const;
 
 function openSnapshot(store: EditorStore): ProjectSnapshotV1 | null {
@@ -342,4 +346,56 @@ export const TIMELINE_COMMANDS: readonly CommandDefinition<TimelineCommandContex
     isEnabled: ({ store }) => openSnapshot(store) !== null,
     run: ({ store }) => store.setSnapping(!store.getState().timelineView.snapping),
   },
+  {
+    id: TIMELINE_COMMAND_IDS.addMarker,
+    label: "Add marker at playhead",
+    group: "timeline",
+    shortcuts: ["M"],
+    isEnabled: ({ store }) => openSnapshot(store) !== null,
+    run: async ({ store }) => {
+      const snapshot = openSnapshot(store);
+      if (snapshot === null) return;
+      await store.dispatchCommand({
+        type: "set_marker",
+        variantId: snapshot.activeVariantId,
+        marker: { id: store.newId(), atUs: store.getState().playheadUs, label: "", color: "blue" },
+      });
+    },
+  },
+  {
+    id: TIMELINE_COMMAND_IDS.nextMarker,
+    label: "Go to next marker",
+    group: "playback",
+    shortcuts: ["Shift+M"],
+    isEnabled: ({ store }) => adjacentMarkerUs(store, 1) !== null,
+    run: ({ store }) => {
+      const atUs = adjacentMarkerUs(store, 1);
+      if (atUs !== null) store.setPlayhead(atUs);
+    },
+  },
+  {
+    id: TIMELINE_COMMAND_IDS.previousMarker,
+    label: "Go to previous marker",
+    group: "playback",
+    shortcuts: ["Mod+Shift+M"],
+    isEnabled: ({ store }) => adjacentMarkerUs(store, -1) !== null,
+    run: ({ store }) => {
+      const atUs = adjacentMarkerUs(store, -1);
+      if (atUs !== null) store.setPlayhead(atUs);
+    },
+  },
 ];
+
+/** The time of the nearest Marker after (1) or before (-1) the playhead, or null. */
+function adjacentMarkerUs(store: EditorStore, direction: 1 | -1): number | null {
+  const snapshot = openSnapshot(store);
+  const variant = snapshot === null ? undefined : activeVariantOf(snapshot);
+  if (variant === undefined) return null;
+  const playheadUs = store.getState().playheadUs;
+  const times = markersOf(variant).map((marker) => marker.atUs);
+  const found =
+    direction === 1
+      ? times.find((atUs) => atUs > playheadUs)
+      : times.reverse().find((atUs) => atUs < playheadUs);
+  return found ?? null;
+}
