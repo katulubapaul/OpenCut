@@ -289,6 +289,11 @@ describe.skipIf(!available)("Preview in a real browser", () => {
       const media = (window as unknown as { __media: HTMLMediaElement[] }).__media;
       return {
         timeUs: Number(canvas.dataset["timeUs"] ?? "NaN"),
+        // Time since that frame was drawn; media keeps playing meanwhile.
+        sinceDrawUs: Math.max(
+          0,
+          Math.round((performance.now() - Number(canvas.dataset["drawnAtMs"] ?? "NaN")) * 1_000),
+        ),
         caption:
           pixel !== undefined &&
           (pixel[0] ?? 0) > 200 &&
@@ -352,9 +357,10 @@ describe.skipIf(!available)("Preview in a real browser", () => {
           if (element.muted) continue;
           const isVoice = element.durationUs < 3_000_000;
           const clipStartUs = isVoice ? 1_000_000 : 800_000;
-          const offset = Math.abs(
-            element.timeUs - (isVoice ? item.timeUs - 1_000_000 : item.timeUs),
-          );
+          // Where the media should be now: the drawn time plus the time since the draw,
+          // so a busy machine that samples late does not count as drift.
+          const nowUs = item.timeUs + (Number.isFinite(item.sinceDrawUs) ? item.sinceDrawUs : 0);
+          const offset = Math.abs(element.timeUs - (isVoice ? nowUs - 1_000_000 : nowUs));
           if (item.timeUs < clipStartUs + 200_000) continue;
           (item.timeUs < clipStartUs + 1_000_000 ? startup : steady).push(offset);
         }
@@ -365,8 +371,8 @@ describe.skipIf(!available)("Preview in a real browser", () => {
       // but leaves room for a busy machine, where the full suite runs alongside this test
       // and elements take longer to catch up.
       expect(Math.max(...startup, 0)).toBeLessThanOrEqual(250_000);
-      // Steady state: 90 % within the 40 ms tolerance plus one display frame of sampling
-      // skew (the sample reads media time up to a frame after the canvas was drawn).
+      // Steady state: 90 % within the 40 ms tolerance plus one display frame (the media's
+      // reported time moves in steps).
       expect(steady[Math.floor(steady.length * 0.9)]).toBeLessThanOrEqual(60_000);
       expect((page as Page & { errors?: string[] }).errors).toEqual([]);
       await page.close();

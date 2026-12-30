@@ -22,6 +22,7 @@ import {
   ClipReframeV1Schema,
   ClipV1Schema,
   MarkerV1Schema,
+  DuckingV1Schema,
   TrackKindSchema,
   VisualTransformSchema,
 } from "./timeline.js";
@@ -213,6 +214,14 @@ export const EditCommandV1Schema = z.discriminatedUnion("type", [
       clipId: IdSchema,
       transform: VisualTransformSchema,
       opacity: z.number().min(0).max(1),
+    })
+    .strict(),
+  z
+    .object({
+      /** Sets how music is lowered under speech; null turns ducking off. */
+      type: z.literal("set_ducking"),
+      ...commandTargetSchema,
+      ducking: DuckingV1Schema.nullable(),
     })
     .strict(),
   z

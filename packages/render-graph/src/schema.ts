@@ -195,6 +195,17 @@ const Node = z.discriminatedUnion("type", [
         )
         // A Transition's crossfade and the Clip's own fade, at each end.
         .max(4),
+      ducking: z
+        .object({
+          level: z.number().min(0).max(1),
+          fadeUs: Us.max(2_000_000),
+          ranges: z
+            .array(z.object({ startUs: Us, endUs: Us }).strict())
+            .min(1)
+            .max(2_000),
+        })
+        .strict()
+        .optional(),
     })
     .strict(),
   z.object({ id: Id, type: z.literal("mix"), inputs: z.array(Id), durationUs: Us }).strict(),

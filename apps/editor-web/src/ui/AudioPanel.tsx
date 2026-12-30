@@ -1,4 +1,11 @@
-import { MAX_CLIP_GAIN, type ClipV1, type ProjectSnapshotV1 } from "@opencut/contracts";
+import {
+  DEFAULT_DUCKING_FADE_US,
+  DEFAULT_DUCKING_LEVEL,
+  MAX_CLIP_GAIN,
+  type ClipV1,
+  type ProjectSnapshotV1,
+  type TimelineVariantV1,
+} from "@opencut/contracts";
 import { useId, useState } from "react";
 
 import { LEVELLING_TARGET_LUFS, levellingGain, toDb } from "../audio/levelling.js";
@@ -7,7 +14,8 @@ import { activeVariant } from "../store/editor-store.js";
 import { clipHasSound } from "../timeline/clip-audio.js";
 import { useEditor, useEditorState } from "./editor-context.js";
 import { NumberField, Toggle } from "./fields.js";
-import { clipName } from "./Timeline.js";
+import { orderedTracks } from "../timeline/timeline-geometry.js";
+import { clipName, trackLabels } from "./Timeline.js";
 import { VoiceOverRecorder } from "./VoiceOverRecorder.js";
 
 /*
@@ -196,6 +204,76 @@ function ClipAudioEditor({
   );
 }
 
+function DuckingEditor({ variant }: { variant: TimelineVariantV1 }) {
+  const { store } = useEditor();
+  const audioTracks = orderedTracks(variant).filter((track) => track.kind === "audio");
+  const labels = trackLabels(orderedTracks(variant));
+  const ducking = variant.ducking;
+  const music = new Set(ducking?.musicTrackIds ?? []);
+  const level = ducking?.level ?? DEFAULT_DUCKING_LEVEL;
+  const fadeUs = ducking?.fadeUs ?? DEFAULT_DUCKING_FADE_US;
+  const apply = (change: { musicTrackIds?: string[]; level?: number; fadeUs?: number }) => {
+    const musicTrackIds = change.musicTrackIds ?? [...music];
+    void store.dispatchCommand({
+      type: "set_ducking",
+      variantId: variant.id,
+      ducking:
+        musicTrackIds.length === 0
+          ? null
+          : { musicTrackIds, level: change.level ?? level, fadeUs: change.fadeUs ?? fadeUs },
+    });
+  };
+  if (audioTracks.length === 0) return null;
+  return (
+    <fieldset className="text-style-group">
+      <legend>Ducking</legend>
+      <p className="hint">
+        Lowers the music while anything else can be heard (the lesson&rsquo;s own sound, a
+        voice-over), so speech stays clear. Tick the tracks that hold music.
+      </p>
+      {audioTracks.map((track) => (
+        <Toggle
+          key={track.id}
+          label={`${labels.get(track.id) ?? track.id} is music`}
+          checked={music.has(track.id)}
+          onChange={(checked) =>
+            apply({
+              musicTrackIds: checked
+                ? [...music, track.id]
+                : [...music].filter((id) => id !== track.id),
+            })
+          }
+        />
+      ))}
+      <div className="field-row">
+        <NumberField
+          label="Music under speech (%)"
+          value={Math.round(level * 100)}
+          min={0}
+          max={100}
+          disabled={ducking === undefined}
+          onCommit={(percent) => apply({ level: Math.round(percent) / 100 })}
+        />
+        <NumberField
+          label="Fade (seconds)"
+          value={Math.round(fadeUs / 10_000) / 100}
+          min={0}
+          max={2}
+          step={0.1}
+          disabled={ducking === undefined}
+          onCommit={(seconds) => apply({ fadeUs: Math.round(seconds * 1_000_000) })}
+        />
+      </div>
+      {ducking === undefined ? null : (
+        <p className="hint" data-testid="ducking-summary">
+          Music goes down to {Math.round(level * 100)}% while others speak, fading over{" "}
+          {Math.round(fadeUs / 10_000) / 100} s, and comes back up in pauses longer than a second.
+        </p>
+      )}
+    </fieldset>
+  );
+}
+
 export function AudioPanel({ microphone }: { microphone?: MicrophoneAccess | undefined }) {
   const snapshot = useEditorState((state) => state.project.snapshot);
   const selection = useEditorState((state) => state.selection.clips);
@@ -209,6 +287,7 @@ export function AudioPanel({ microphone }: { microphone?: MicrophoneAccess | und
     <section aria-labelledby="audio-heading" className="audio-panel">
       <h3 id="audio-heading">Audio</h3>
       <VoiceOverRecorder microphone={microphone} />
+      <DuckingEditor variant={variant} />
       {track !== undefined && clip !== undefined && withSound ? (
         <ClipAudioEditor
           key={`${track.id}:${clip.id}`}

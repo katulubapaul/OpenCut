@@ -208,5 +208,38 @@ describe("Audio tab levelling", () => {
       ),
     );
     expect(audioCommands(client)).toHaveLength(0);
+
+describe("Audio tab ducking", () => {
+  it("marks a track as music and lowers it under speech, each change one edit", async () => {
+    const { client } = await open();
+    const ducking = () =>
+      client
+        .callsTo("applyCommand")
+        .map((call) => (call.args[1] as { command: EditCommandV1 }).command)
+        .filter((command) => command.type === "set_ducking");
+    expect(within(panel()).getByLabelText("Music under speech (%)")).toHaveProperty(
+      "disabled",
+      true,
+    );
+
+    fireEvent.click(within(panel()).getByLabelText("Audio 1 is music"));
+    await waitFor(() => expect(ducking()).toHaveLength(1));
+    expect(ducking()[0]).toMatchObject({
+      ducking: { musicTrackIds: ["audio-1"], level: 0.25, fadeUs: 300_000 },
+    });
+    expect((await screen.findByTestId("ducking-summary")).textContent).toContain(
+      "Music goes down to 25%",
+    );
+    expect(
+      screen.getByRole("group", { name: "Audio 1 track, music lowered under speech" }),
+    ).toBeTruthy();
+
+    commit("Music under speech (%)", "10");
+    await waitFor(() => expect(ducking()).toHaveLength(2));
+    expect(ducking()[1]).toMatchObject({ ducking: { level: 0.1 } });
+
+    fireEvent.click(within(panel()).getByLabelText("Audio 1 is music"));
+    await waitFor(() => expect(ducking()).toHaveLength(3));
+    expect(ducking()[2]).toMatchObject({ ducking: null });
   });
 });

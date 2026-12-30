@@ -1,4 +1,4 @@
-import { clipAudioLevelAt, isClipAudible } from "@opencut/contracts";
+import { clipAudioLevelAt, duckingGainAt, isClipAudible, speechRanges } from "@opencut/contracts";
 import { ease, evaluateMotion, type MotionState } from "@opencut/motion";
 import { transitionKind } from "@opencut/transitions";
 
@@ -272,6 +272,14 @@ export function composeAt(
   const audio: AudioVoice[] = [];
   const tracks = compositionTrackOrder(variant.tracks);
   const bottomPictureTrack = bottomPictureTrackIndex(tracks);
+  // Music under speech is lowered at the same times as in the export.
+  const ducking = variant.ducking;
+  const musicTracks = new Set(ducking?.musicTrackIds ?? []);
+  const speech = ducking === undefined ? [] : speechRanges(snapshot, variant, ducking);
+  const duckFor = (track: TrackV1): number =>
+    ducking === undefined || !musicTracks.has(track.id)
+      ? 1
+      : duckingGainAt(ducking, speech, timeUs);
 
   /** The picture and sound of a Clip at `at`, which may lie in its Handles. */
   const clipParts = (
@@ -325,7 +333,7 @@ export function composeAt(
             sourceTimeUs,
             speed,
             timelineEndUs: clipEndUs(clip),
-            gain: clipAudioLevelAt(clip, at - clip.timelineStartUs),
+            gain: clipAudioLevelAt(clip, at - clip.timelineStartUs) * duckFor(track),
             available,
           }
         : null;

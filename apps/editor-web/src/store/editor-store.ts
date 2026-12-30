@@ -591,6 +591,7 @@ const COMMAND_LABELS: Readonly<Record<EditCommandV1["type"], string>> = {
   insert_freeze_frame: "freeze frame",
   set_marker: "marker",
   remove_marker: "marker removal",
+  set_ducking: "ducking change",
 };
 
 /**
