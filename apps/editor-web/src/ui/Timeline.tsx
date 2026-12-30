@@ -7,7 +7,7 @@ import {
 } from "@opencut/contracts";
 import { EMPHASIS_NAMES, ENTRANCE_NAMES } from "@opencut/motion";
 import { transitionWindows } from "@opencut/preview-engine";
-import { flaggedRanges, maxTransitionUs } from "@opencut/timeline-core";
+import { flaggedRanges, markersOf, maxTransitionUs } from "@opencut/timeline-core";
 import { fitDuration } from "@opencut/transitions";
 import {
   useEffect,
@@ -581,6 +581,19 @@ export function Timeline() {
             playheadUs={playheadUs}
             onScrub={(timeUs) => store.setPlayhead(timeUs)}
           />
+          {markersOf(variant).map((marker) => (
+            <button
+              key={marker.id}
+              type="button"
+              className="timeline-marker"
+              data-color={marker.color}
+              data-marker-id={marker.id}
+              aria-label={`Marker${marker.label === "" ? "" : ` ${marker.label}`}, ${spokenTime(marker.atUs)}. Go to marker`}
+              title={`${marker.label === "" ? "Marker" : marker.label} (${formatTimecode(marker.atUs)})`}
+              style={{ left: usToPx(marker.atUs, pxPerSecond) }}
+              onClick={() => store.setPlayhead(marker.atUs)}
+            />
+          ))}
           {flaggedRanges(variant).map((range) => (
             <button
               key={`${range.clipId}-${String(range.startUs)}`}

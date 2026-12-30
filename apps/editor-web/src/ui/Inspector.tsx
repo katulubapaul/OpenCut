@@ -24,6 +24,7 @@ export type InspectorTabId =
   | "text"
   | "audio"
   | "clip"
+  | "markers"
   | "transitions"
   | "layout"
   | "export"
@@ -43,6 +44,7 @@ export const INSPECTOR_TABS: readonly InspectorTab[] = [
   { id: "text", label: "Text", headingId: "text-heading" },
   { id: "audio", label: "Audio", headingId: "audio-heading" },
   { id: "clip", label: "Clip", headingId: "clip-heading" },
+  { id: "markers", label: "Markers", headingId: "markers-heading" },
   { id: "transitions", label: "Transitions", headingId: "transitions-heading" },
   { id: "layout", label: "Layout", headingId: "layout-heading" },
   { id: "plan", label: "AI plan", headingId: "plan-heading" },

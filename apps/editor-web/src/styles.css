@@ -3020,3 +3020,94 @@ dl {
   background: var(--accent, #4caf50);
   transition: width 60ms linear;
 }
+
+/* Timeline markers: a flag on the ruler, coloured by the marker's colour */
+.timeline-marker {
+  --marker-color: #4b8cf5;
+  position: absolute;
+  z-index: 3;
+  top: 0;
+  width: 12px;
+  min-height: 0;
+  height: 14px;
+  margin-left: -6px;
+  padding: 0;
+  border: 0;
+  border-radius: 2px 2px 0 0;
+  background: var(--marker-color);
+  clip-path: polygon(0 0, 100% 0, 100% 60%, 50% 100%, 0 60%);
+  cursor: pointer;
+}
+
+.timeline-marker:hover:not(:disabled) {
+  border: 0;
+  background: var(--marker-color);
+  filter: brightness(1.2);
+}
+
+.timeline-marker:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+  clip-path: none;
+}
+
+.timeline-marker[data-color="green"],
+.marker-swatch[data-color="green"] {
+  --marker-color: #3fb950;
+}
+
+.timeline-marker[data-color="yellow"],
+.marker-swatch[data-color="yellow"] {
+  --marker-color: #e3b341;
+}
+
+.timeline-marker[data-color="red"],
+.marker-swatch[data-color="red"] {
+  --marker-color: #f85149;
+}
+
+.timeline-marker[data-color="purple"],
+.marker-swatch[data-color="purple"] {
+  --marker-color: #a371f7;
+}
+
+/* Markers tab */
+.marker-list {
+  display: grid;
+  gap: 8px;
+  margin: 12px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.marker-row {
+  display: grid;
+  grid-template-columns: auto auto minmax(0, 1fr) auto auto;
+  gap: 6px;
+  align-items: center;
+}
+
+.marker-swatch {
+  --marker-color: #4b8cf5;
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
+  background: var(--marker-color);
+}
+
+.marker-row .marker-time {
+  font-family: var(--font-mono);
+  font-size: 12px;
+}
+
+.marker-row input {
+  min-width: 0;
+}
+
+.marker-chapters {
+  width: 100%;
+  min-height: 90px;
+  font-family: var(--font-mono);
+  font-size: 12px;
+}

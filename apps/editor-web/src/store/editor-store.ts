@@ -584,6 +584,8 @@ const COMMAND_LABELS: Readonly<Record<EditCommandV1["type"], string>> = {
   set_clip_audio: "audio change",
   set_clip_speed: "speed change",
   insert_freeze_frame: "freeze frame",
+  set_marker: "marker",
+  remove_marker: "marker removal",
 };
 
 /**
