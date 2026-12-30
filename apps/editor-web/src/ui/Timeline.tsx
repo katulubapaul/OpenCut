@@ -173,6 +173,8 @@ export function clipName(snapshot: ProjectSnapshotV1, clip: ClipV1): string {
       return `Chapter: ${clip.generatedContent.title}`;
     case "emphasis":
       return `Emphasis: ${clip.generatedContent.label}`;
+    case "blur":
+      return clip.generatedContent.shape === "ellipse" ? "Blur (oval)" : "Blur";
     case undefined:
       return "Clip";
   }

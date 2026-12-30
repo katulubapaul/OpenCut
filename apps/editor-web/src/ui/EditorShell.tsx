@@ -22,6 +22,7 @@ import { Timeline } from "./Timeline.js";
 import { AudioPanel } from "./AudioPanel.js";
 import { ClipPanel } from "./ClipPanel.js";
 import { MarkersPanel } from "./MarkersPanel.js";
+import { BlurPanel } from "./BlurPanel.js";
 import { TextPanel } from "./TextPanel.js";
 import { TranscriptPanel } from "./TranscriptPanel.js";
 import { TransitionsPanel } from "./TransitionsPanel.js";
@@ -159,6 +160,7 @@ export function EditorShell({
               audio: <AudioPanel microphone={microphone} />,
               clip: <ClipPanel />,
               markers: <MarkersPanel />,
+              blur: <BlurPanel />,
               transitions: <TransitionsPanel />,
               layout: <LayoutPanel />,
               plan: <PlanDrawer />,
