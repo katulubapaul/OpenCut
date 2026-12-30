@@ -208,6 +208,8 @@ describe("Audio tab levelling", () => {
       ),
     );
     expect(audioCommands(client)).toHaveLength(0);
+  });
+});
 
 describe("Audio tab ducking", () => {
   it("marks a track as music and lowers it under speech, each change one edit", async () => {
