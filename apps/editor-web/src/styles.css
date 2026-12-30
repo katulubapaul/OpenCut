@@ -3111,3 +3111,17 @@ dl {
   font-family: var(--font-mono);
   font-size: 12px;
 }
+
+/* Blur: the selected blur's area on the Preview */
+.blur-outline {
+  position: absolute;
+  z-index: 2;
+  box-sizing: border-box;
+  border: 2px dashed rgb(255 255 255 / 90%);
+  box-shadow: 0 0 0 1px rgb(0 0 0 / 60%);
+  pointer-events: none;
+}
+
+.blur-outline[data-shape="ellipse"] {
+  border-radius: 50%;
+}

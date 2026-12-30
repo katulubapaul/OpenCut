@@ -356,13 +356,6 @@ export function buildAddText(
   atUs: number,
   ids: { readonly clipId: string; readonly trackId: string },
 ): { ok: true; commands: EditCommandV1[]; trackId: string } | { ok: false; reason: string } {
-  const variant = activeVariantOf(snapshot);
-  if (variant === undefined) return { ok: false, reason: "The project has no active timeline." };
-  const tracks = orderedTracks(variant);
-  const lastVideo = tracks.reduce(
-    (found, track, index) => (track.kind === "video" ? index : found),
-    -1,
-  );
   const clip: ClipV1 = {
     id: ids.clipId,
     assetId: null,
@@ -385,6 +378,22 @@ export function buildAddText(
       textStyle: BASE_TEXT_STYLE,
     },
   };
+  return placeOverlay(snapshot, clip, ids.trackId);
+}
+
+/** Puts an overlay Clip on the lowest graphics Track above the video that has room, or on a new one at the top. */
+function placeOverlay(
+  snapshot: ProjectSnapshotV1,
+  clip: ClipV1,
+  newTrackId: string,
+): { ok: true; commands: EditCommandV1[]; trackId: string } | { ok: false; reason: string } {
+  const variant = activeVariantOf(snapshot);
+  if (variant === undefined) return { ok: false, reason: "The project has no active timeline." };
+  const tracks = orderedTracks(variant);
+  const lastVideo = tracks.reduce(
+    (found, track, index) => (track.kind === "video" ? index : found),
+    -1,
+  );
   for (const track of tracks.slice(lastVideo + 1)) {
     if (track.kind !== "graphic") continue;
     const command: EditCommandV1 = {
@@ -400,14 +409,48 @@ export function buildAddText(
   const order = tracks.reduce((highest, track) => Math.max(highest, track.order), -1) + 1;
   return {
     ok: true,
-    trackId: ids.trackId,
+    trackId: newTrackId,
     commands: [
       {
         type: "add_track",
         variantId: variant.id,
-        track: { id: ids.trackId, kind: "graphic", order, rippleEnabled: false },
+        track: { id: newTrackId, kind: "graphic", order, rippleEnabled: false },
       },
-      { type: "add_clip", variantId: variant.id, trackId: ids.trackId, clip },
+      { type: "add_clip", variantId: variant.id, trackId: newTrackId, clip },
     ],
   };
+}
+
+/** Length of a new blur. */
+export const NEW_BLUR_DURATION_US = 3_000_000;
+
+/**
+ * Adds a blur at `atUs` for 3 seconds over the middle of the picture, on the lowest
+ * graphics Track above the video that has room (as text is placed).
+ */
+export function buildAddBlur(
+  snapshot: ProjectSnapshotV1,
+  atUs: number,
+  ids: { readonly clipId: string; readonly trackId: string },
+): { ok: true; commands: EditCommandV1[]; trackId: string } | { ok: false; reason: string } {
+  return placeOverlay(
+    snapshot,
+    {
+      id: ids.clipId,
+      assetId: null,
+      timelineStartUs: Math.max(0, Math.round(atUs)),
+      timelineDurationUs: NEW_BLUR_DURATION_US,
+      sourceStartUs: 0,
+      sourceDurationUs: NEW_BLUR_DURATION_US,
+      transform: null,
+      gain: null,
+      generatedContent: {
+        type: "blur",
+        shape: "rectangle",
+        region: { x: 0.35, y: 0.35, width: 0.3, height: 0.3 },
+        strengthPx: 24,
+      },
+    },
+    ids.trackId,
+  );
 }

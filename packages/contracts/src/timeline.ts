@@ -83,6 +83,24 @@ export const CaptionStyleSchema = z
   })
   .strict();
 
+/** Strongest blur, in pixels of the full-resolution canvas (Gaussian sigma). */
+export const MAX_BLUR_STRENGTH_PX = 100;
+
+/**
+ * Part of the canvas, as fractions of its width and height from the top-left corner. A
+ * region may reach past the edges; only the part on the canvas has an effect.
+ */
+export const CanvasRegionSchema = z
+  .object({
+    x: z.number().min(-1).max(1),
+    y: z.number().min(-1).max(1),
+    width: z.number().min(0.01).max(2),
+    height: z.number().min(0.01).max(2),
+  })
+  .strict();
+
+export type CanvasRegion = z.infer<typeof CanvasRegionSchema>;
+
 export const GeneratedContentSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("caption"), text: z.string(), style: CaptionStyleSchema }).strict(),
   z
@@ -96,6 +114,15 @@ export const GeneratedContentSchema = z.discriminatedUnion("type", [
     .strict(),
   z.object({ type: z.literal("chapter_marker"), title: z.string().min(1) }).strict(),
   z.object({ type: z.literal("emphasis"), label: z.string().min(1) }).strict(),
+  z
+    .object({
+      /** Blurs everything below it inside `region`, to hide a face, a name, or a screen. */
+      type: z.literal("blur"),
+      shape: z.enum(["rectangle", "ellipse"]),
+      region: CanvasRegionSchema,
+      strengthPx: z.number().min(1).max(MAX_BLUR_STRENGTH_PX),
+    })
+    .strict(),
 ]);
 
 export const ClipV1Schema = z

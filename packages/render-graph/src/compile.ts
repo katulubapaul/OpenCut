@@ -27,6 +27,7 @@ import {
 import type {
   AudioFade,
   AudioNode,
+  BlurNode,
   CanvasNode,
   EncodeNode,
   MixNode,
@@ -268,6 +269,42 @@ export function compileRenderGraph(
     };
   };
 
+  /** A Blur clip's node (without its base), or null when its region is off the canvas. */
+  const blurNode = (
+    clipId: string,
+    content: Extract<NonNullable<ClipV1["generatedContent"]>, { type: "blur" }>,
+    startUs: number,
+    endUs: number,
+  ): Omit<BlurNode, "base"> | null => {
+    const { width: W, height: H } = preset;
+    const toPx = W / canvas.width;
+    const x0 = Math.max(0, Math.round(content.region.x * W));
+    const y0 = Math.max(0, Math.round(content.region.y * H));
+    const x1 = Math.min(W, Math.round((content.region.x + content.region.width) * W));
+    const y1 = Math.min(H, Math.round((content.region.y + content.region.height) * H));
+    if (x1 - x0 < 2 || y1 - y0 < 2) return null;
+    const sigma = content.strengthPx * toPx;
+    const reach = Math.ceil(sigma * 3);
+    return {
+      id: `blur:${clipId}`,
+      type: "blur",
+      shape: content.shape,
+      x: x0,
+      y: y0,
+      width: x1 - x0,
+      height: y1 - y0,
+      padding: {
+        left: Math.min(reach, x0),
+        top: Math.min(reach, y0),
+        right: Math.min(reach, W - x1),
+        bottom: Math.min(reach, H - y1),
+      },
+      sigma,
+      startUs,
+      endUs,
+    };
+  };
+
   tracks.forEach((track, trackIndex) => {
     const windows = transitionWindows(track);
     const clipsById = new Map(track.clips.map((clip) => [clip.id, clip]));
@@ -343,6 +380,17 @@ export function compileRenderGraph(
           );
           nodes.push(trim);
           pushSolo(clip, trim.id, drawnPicture);
+          continue;
+        }
+        if (content?.type === "blur") {
+          const blur = blurNode(clip.id, content, startUs, endUs);
+          if (blur !== null) {
+            // Text below it in the order is drawn first, so the blur covers it too.
+            flushText();
+            const node: BlurNode = { ...blur, base: video };
+            nodes.push(node);
+            video = blur.id;
+          }
           continue;
         }
         if (content?.type === "caption" || content?.type === "text") {
