@@ -5,14 +5,17 @@ import {
   MAX_CLIP_SPEED,
   MIN_CLIP_SPEED,
   timelineDurationAtSpeed,
+  isNeutralColor,
+  NO_COLOR_ADJUSTMENTS,
   type ClipV1,
+  type ColorAdjustmentsV1,
   type ProjectSnapshotV1,
 } from "@opencut/contracts";
 import { useId, useState } from "react";
 
 import { activeVariant } from "../store/editor-store.js";
 import { useEditor, useEditorState } from "./editor-context.js";
-import { NumberField } from "./fields.js";
+import { NumberField, SettledSlider } from "./fields.js";
 import { clipName } from "./Timeline.js";
 import { formatTimecode } from "./timecode.js";
 
@@ -216,6 +219,68 @@ function FreezeFrameEditor({
   );
 }
 
+const COLOR_FIELDS: readonly {
+  readonly key: keyof ColorAdjustmentsV1;
+  readonly label: string;
+}[] = [
+  { key: "brightness", label: "Brightness" },
+  { key: "contrast", label: "Contrast" },
+  { key: "saturation", label: "Saturation" },
+  { key: "temperature", label: "Temperature (cool to warm)" },
+];
+
+/** True when the Clip shows a picture, so its colours can be corrected. */
+export function clipHasColor(snapshot: ProjectSnapshotV1, clip: ClipV1): boolean {
+  const asset = clip.assetId === null ? undefined : snapshot.assets[clip.assetId];
+  return asset?.kind === "video" || asset?.kind === "image";
+}
+
+function ColorEditor({
+  variantId,
+  trackId,
+  clip,
+}: {
+  variantId: string;
+  trackId: string;
+  clip: ClipV1;
+}) {
+  const { store } = useEditor();
+  const color = clip.color ?? NO_COLOR_ADJUSTMENTS;
+  const apply = (next: ColorAdjustmentsV1 | null) =>
+    void store.dispatchCommand({
+      type: "set_clip_color",
+      variantId,
+      trackId,
+      clipId: clip.id,
+      color: next,
+    });
+  return (
+    <fieldset className="text-style-group">
+      <legend>Colour</legend>
+      {COLOR_FIELDS.map((field) => (
+        <SettledSlider
+          key={field.key}
+          label={field.label}
+          value={color[field.key]}
+          min={-100}
+          max={100}
+          format={(value) => (value > 0 ? `+${String(value)}` : String(value))}
+          onCommit={(value) => apply({ ...color, [field.key]: value })}
+        />
+      ))}
+      <div className="actions">
+        <button type="button" disabled={isNeutralColor(clip.color)} onClick={() => apply(null)}>
+          Reset colour
+        </button>
+      </div>
+      <p className="hint">
+        Each runs from -100 to 100; 0 leaves the clip&rsquo;s own colours. The export shows the same
+        colours as the Preview.
+      </p>
+    </fieldset>
+  );
+}
+
 export function ClipPanel() {
   const [announcement, setAnnouncement] = useState("");
   const snapshot = useEditorState((state) => state.project.snapshot);
@@ -226,9 +291,18 @@ export function ClipPanel() {
   const track = variant.tracks.find((item) => item.id === ref?.trackId);
   const clip = track?.clips.find((item) => item.id === ref?.clipId);
   const editable = clip !== undefined && clipHasSpeed(snapshot, clip);
+  const colorable = clip !== undefined && clipHasColor(snapshot, clip);
   return (
     <section aria-labelledby="clip-heading" className="clip-panel">
       <h3 id="clip-heading">Clip</h3>
+      {track !== undefined && clip !== undefined && colorable ? (
+        <ColorEditor
+          key={`color:${track.id}:${clip.id}`}
+          variantId={variant.id}
+          trackId={track.id}
+          clip={clip}
+        />
+      ) : null}
       {track !== undefined && clip !== undefined && editable ? (
         <>
           <SpeedEditor
@@ -248,9 +322,11 @@ export function ClipPanel() {
         </>
       ) : (
         <p className="hint" data-testid="clip-selection-hint">
-          {clip !== undefined
-            ? "Pictures and text have no speed. Select a video or audio clip to play it faster or slower."
-            : "Select a video or audio clip on the timeline to play it faster or slower."}
+          {clip !== undefined && colorable
+            ? "Pictures have no speed; select a video or audio clip to play it faster or slower."
+            : clip !== undefined
+              ? "Text has no speed or colour correction. Select a video, audio, or picture clip."
+              : "Select a clip on the timeline to correct its colour (video and pictures) or play it faster or slower (video and audio)."}
         </p>
       )}
       <p role="status" className="visually-hidden">

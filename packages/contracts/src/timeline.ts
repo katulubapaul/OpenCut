@@ -125,6 +125,19 @@ export const GeneratedContentSchema = z.discriminatedUnion("type", [
     .strict(),
 ]);
 
+/** A Clip's colour correction. Each value runs from -100 to 100; 0 changes nothing. */
+export const ColorAdjustmentsV1Schema = z
+  .object({
+    brightness: z.number().min(-100).max(100),
+    contrast: z.number().min(-100).max(100),
+    saturation: z.number().min(-100).max(100),
+    /** Negative is cooler (bluer), positive warmer (more orange). */
+    temperature: z.number().min(-100).max(100),
+  })
+  .strict();
+
+export type ColorAdjustmentsV1 = z.infer<typeof ColorAdjustmentsV1Schema>;
+
 export const ClipV1Schema = z
   .object({
     id: IdSchema,
@@ -145,6 +158,8 @@ export const ClipV1Schema = z
     generatedContent: GeneratedContentSchema.nullable(),
     /** 0 (invisible) to 1. Clips made before overlay opacity existed have none: 1. */
     opacity: z.number().min(0).max(1).optional(),
+    /** Colour correction of a video or picture. None: its own colours. */
+    color: ColorAdjustmentsV1Schema.optional(),
     /** In, Out, Emphasis and Keyframes of an overlay. None when absent. */
     animation: ClipAnimationV1Schema.nullable().optional(),
   })

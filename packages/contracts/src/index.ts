@@ -1,6 +1,7 @@
 export * from "./api.js";
 export * from "./audio.js";
 export * from "./ducking.js";
+export * from "./color.js";
 export * from "./speed.js";
 export * from "./commands.js";
 export * from "./common.js";

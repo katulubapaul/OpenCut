@@ -9,6 +9,7 @@ export type {
   TextStyleV1,
   TrackV1,
   TransitionV1,
+  ColorAdjustmentsV1,
   CanvasRegion,
 } from "@opencut/contracts";
 

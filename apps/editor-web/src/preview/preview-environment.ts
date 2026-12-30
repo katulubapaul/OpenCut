@@ -1,3 +1,4 @@
+import type { ColorMatrix } from "@opencut/contracts";
 import { fontRegistrations } from "@opencut/fonts";
 import {
   chooseDecodePath,
@@ -35,6 +36,8 @@ export interface PreviewRuntime {
 export interface PreviewEnvironment {
   readonly decodePath: DecodePath | null;
   getContext(canvas: HTMLCanvasElement): Canvas2DLike | null;
+  /** Applies a colour matrix while drawing; without it, colour correction is not shown. */
+  readonly colorFilter?: (matrix: ColorMatrix) => string | null;
   /** Draws Transitions with WebGL; without it the Preview shows them as dissolves. */
   readonly transitions?: TransitionDrawing;
   /**
@@ -182,15 +185,66 @@ export function createVolumeBoost(scope: Window & typeof globalThis) {
   };
 }
 
+/**
+ * Colour matrices as SVG filters for the canvas: each distinct matrix becomes one
+ * `<filter>` with an feColorMatrix working on gamma-encoded values (as FFmpeg's
+ * colorchannelmixer does), and the canvas draws with `filter: url(#id)`. Filters are kept
+ * for reuse, up to a limit.
+ */
+export function createColorFilters(scope: Window & typeof globalThis) {
+  const NS = "http://www.w3.org/2000/svg";
+  const ids = new Map<string, string>();
+  let svg: SVGSVGElement | null = null;
+  return (matrix: ColorMatrix): string | null => {
+    const values = [
+      ...matrix.flatMap((row) => [row[0], row[1], row[2], 0, row[3]]),
+      ...[0, 0, 0, 1, 0],
+    ]
+      .map((value) => value.toFixed(5))
+      .join(" ");
+    const existing = ids.get(values);
+    if (existing !== undefined) return `url(#${existing})`;
+    try {
+      if (svg === null) {
+        svg = scope.document.createElementNS(NS, "svg");
+        svg.setAttribute("width", "0");
+        svg.setAttribute("height", "0");
+        svg.setAttribute("aria-hidden", "true");
+        svg.style.position = "absolute";
+        scope.document.body.appendChild(svg);
+      }
+      if (ids.size >= 256) {
+        ids.clear();
+        svg.replaceChildren();
+      }
+      const id = `opencut-color-${String(ids.size)}`;
+      const filter = scope.document.createElementNS(NS, "filter");
+      filter.id = id;
+      filter.setAttribute("color-interpolation-filters", "sRGB");
+      const fe = scope.document.createElementNS(NS, "feColorMatrix");
+      fe.setAttribute("type", "matrix");
+      fe.setAttribute("values", values);
+      filter.appendChild(fe);
+      svg.appendChild(filter);
+      ids.set(values, id);
+      return `url(#${id})`;
+    } catch {
+      return null;
+    }
+  };
+}
+
 export function browserPreviewEnvironment(
   scope: Window & typeof globalThis = window,
 ): PreviewEnvironment {
   const capabilities = detectPreviewCapabilities(scope as unknown as Record<string, unknown>);
   const clock = new SwitchableClock(performanceClock(scope.performance));
   const boost = createVolumeBoost(scope);
+  const colorFilter = createColorFilters(scope);
   return {
     decodePath: chooseDecodePath(capabilities, { preferWebCodecs: false }),
     clock,
+    colorFilter,
     getContext(canvas) {
       return canvas.getContext("2d") as unknown as Canvas2DLike | null;
     },

@@ -85,6 +85,7 @@ export function PreviewMonitor({ environment }: { environment?: PreviewEnvironme
       cancelFrame: (handle) => env.cancelFrame(handle),
       quality: store.getState().preview.quality,
       ...(env.transitions === undefined ? {} : { transitions: env.transitions }),
+      ...(env.colorFilter === undefined ? {} : { colorFilter: env.colorFilter }),
       onTimeUpdate: (timeUs, playbackState) => {
         // The time of the frame on screen, for diagnostics and browser tests.
         canvas.dataset["timeUs"] = String(Math.round(timeUs));

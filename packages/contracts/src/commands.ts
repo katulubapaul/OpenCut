@@ -22,6 +22,7 @@ import {
   ClipReframeV1Schema,
   ClipV1Schema,
   MarkerV1Schema,
+  ColorAdjustmentsV1Schema,
   CanvasRegionSchema,
   MAX_BLUR_STRENGTH_PX,
   DuckingV1Schema,
@@ -216,6 +217,16 @@ export const EditCommandV1Schema = z.discriminatedUnion("type", [
       clipId: IdSchema,
       transform: VisualTransformSchema,
       opacity: z.number().min(0).max(1),
+    })
+    .strict(),
+  z
+    .object({
+      /** Sets a video or picture Clip's colour correction; null removes it. */
+      type: z.literal("set_clip_color"),
+      ...commandTargetSchema,
+      trackId: IdSchema,
+      clipId: IdSchema,
+      color: ColorAdjustmentsV1Schema.nullable(),
     })
     .strict(),
   z

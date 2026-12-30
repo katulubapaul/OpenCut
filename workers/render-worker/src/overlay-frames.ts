@@ -85,6 +85,9 @@ export function drawnLayerAt(
     speed: 1,
     available: true,
     motion: clipMotionAt(clip, timeUs),
+    // Colour correction is applied by FFmpeg to the drawn overlay (its placed layer), so
+    // it is not drawn here as well.
+    color: null,
   };
 }
 

@@ -3,6 +3,7 @@ import { fileURLToPath } from "node:url";
 import { assScript } from "./ass.js";
 import { transitionProgress } from "@opencut/preview-engine";
 
+import type { ColorMatrix } from "@opencut/contracts";
 import type {
   AudioDucking,
   PlaceNode,
@@ -99,6 +100,19 @@ export function duckingVolume(ducking: AudioDucking): string {
   return `volume=eval=frame:volume='1-${(1 - ducking.level).toFixed(6)}*(${terms.join("+")})'`;
 }
 
+/**
+ * FFmpeg's colorchannelmixer with a colour matrix. Its alpha column (ra, ga, ba) adds the
+ * offsets: the placed layer is opaque, so alpha is 1 there. Values are clamped once.
+ */
+export function colorMixer(matrix: ColorMatrix): string {
+  const options = (["r", "g", "b"] as const).flatMap((out, row) =>
+    (["r", "g", "b", "a"] as const).map(
+      (input, column) => `${out}${input}=${(matrix[row]?.[column] ?? 0).toFixed(6)}`,
+    ),
+  );
+  return `colorchannelmixer=${options.join(":")}`;
+}
+
 export function buildFfmpegPlan(graph: RenderGraph, options: FfmpegPlanOptions): FfmpegRenderPlan {
   const byId = new Map<string, RenderNode>(graph.nodes.map((node) => [node.id, node]));
   const { preset } = graph;
@@ -167,13 +181,17 @@ export function buildFfmpegPlan(graph: RenderGraph, options: FfmpegPlanOptions):
       `setpts=(PTS-STARTPTS)*${rate.toFixed(6)}${offsetUs < 0 ? "-" : "+"}${secondsOf(Math.abs(offsetUs))}/TB`,
       `fps=${fps}`,
     ];
+    const color = node.color === undefined ? [] : [colorMixer(node.color)];
     // Drawn overlays are already the whole canvas, in place.
-    if (source.drawn) return `[${String(index)}:v]${[...timing, "format=rgba"].join(",")}`;
+    if (source.drawn) {
+      return `[${String(index)}:v]${[...timing, "format=rgba", ...color].join(",")}`;
+    }
     const chain = [
       ...timing,
       `crop=${String(node.crop.width)}:${String(node.crop.height)}:${String(node.crop.x)}:${String(node.crop.y)}`,
       `scale=${String(node.width)}:${String(node.height)}:flags=bicubic`,
       "format=rgba",
+      ...color,
       ...(node.opacity === undefined ? [] : [`colorchannelmixer=aa=${node.opacity.toFixed(6)}`]),
       ...(node.rotationDeg === 0
         ? []

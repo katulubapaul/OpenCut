@@ -8,6 +8,14 @@ import type { RenderGraph } from "./graph.js";
  * graph only if it matches this shape, then runs validateRenderGraph on it as well.
  */
 
+/** One row of a colour matrix: [r, g, b, offset]. */
+const ColorRow = z.tuple([
+  z.number().finite().min(-8).max(8),
+  z.number().finite().min(-8).max(8),
+  z.number().finite().min(-8).max(8),
+  z.number().finite().min(-8).max(8),
+]);
+
 const Id = z.string().min(1).max(512);
 const Us = z.number().int().nonnegative().safe();
 const Finite = z.number().finite();
@@ -122,6 +130,7 @@ const Node = z.discriminatedUnion("type", [
       centerY: Finite,
       rotationDeg: Finite,
       opacity: z.number().min(0).max(1).optional(),
+      color: z.tuple([ColorRow, ColorRow, ColorRow]).optional(),
     })
     .strict(),
   z
