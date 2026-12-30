@@ -44,6 +44,25 @@ export const CreateProjectRequestV1Schema = z
 /** Most files accepted by one import request. Larger selections are sent in batches. */
 export const MAX_IMPORT_SOURCES_PER_REQUEST = 100;
 
+/** Longest freeze frame: as long as a still picture can be (5 s). */
+export const MAX_FREEZE_FRAME_US = 5_000_000;
+export const MIN_FREEZE_FRAME_US = 100_000;
+
+/**
+ * Saves one frame of a video Source Asset as a picture in the Project and imports it,
+ * for a freeze frame. `sourceTimeUs` is the time in the video file. Each request saves a
+ * new picture, so no Idempotency-Key is used.
+ */
+export const CaptureFrameRequestV1Schema = z
+  .object({
+    ...versionedRequest,
+    assetId: z.string().min(1).max(256),
+    sourceTimeUs: z.number().int().nonnegative().safe(),
+  })
+  .strict();
+
+export type CaptureFrameRequestV1 = z.infer<typeof CaptureFrameRequestV1Schema>;
+
 export const ImportAssetsRequestV1Schema = z
   .object({
     ...versionedRequest,

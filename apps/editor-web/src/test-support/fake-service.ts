@@ -18,6 +18,7 @@ import type {
   RenderFileUrlResponseV1,
   RenderJobV1,
   MediaJobV1,
+  SourceAssetV1,
 } from "@opencut/contracts";
 import { ProjectBuilder } from "@opencut/test-fixtures/builders";
 import {
@@ -245,6 +246,30 @@ export class FakeServiceClient implements ServiceClient {
     for (const { asset } of result.accepted) assets[asset.id] = asset;
     this.snapshot = { ...this.snapshot, revision: result.revision, assets };
     return structuredClone(result);
+  }
+
+  /** Picture returned by captureFrame(); added to the snapshot. Null fails the call. */
+  public frameAsset: SourceAssetV1 | null = null;
+
+  public async captureFrame(
+    projectId: string,
+    assetId: string,
+    sourceTimeUs: number,
+  ): Promise<ImportAssetsResponseV1> {
+    this.record("captureFrame", [projectId, assetId, sourceTimeUs]);
+    const asset = this.frameAsset;
+    if (asset === null) throw new Error("No frame asset is set");
+    const revision = this.snapshot.revision + 1;
+    this.snapshot = {
+      ...this.snapshot,
+      revision,
+      assets: { ...this.snapshot.assets, [asset.id]: asset },
+    };
+    return structuredClone({
+      revision,
+      accepted: [{ index: 0, displayName: "Frame.png", status: "created" as const, asset }],
+      rejected: [],
+    });
   }
 
   public async importAssets(

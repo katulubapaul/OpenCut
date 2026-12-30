@@ -7,6 +7,7 @@ import type { Readable } from "node:stream";
 import type { MediaUrlResponseV1, SourceAssetV1 } from "@opencut/contracts";
 import type { StoragePaths } from "@opencut/project-store/paths";
 
+import { PROJECT_MEDIA_FOLDERS } from "../projects/project-media-folders.js";
 import { SERVICE_ERROR_CODES, ServiceError } from "../errors.js";
 import { projectDirectoryPathsFor, resolvePathWithinRoots } from "../paths.js";
 
@@ -341,10 +342,15 @@ export class MediaAccess {
       const { proxyRoot } = projectDirectoryPathsFor(this.#options.storagePaths, payload.p);
       return withinRoots([proxyRoot], asset.proxy.uri);
     }
-    if (asset.availability !== "available" || this.#options.mediaRoots.length === 0) {
-      throw unavailable();
-    }
-    return withinRoots(this.#options.mediaRoots, asset.sourceUri);
+    if (asset.availability !== "available") throw unavailable();
+    // Source Assets live in the import folders, or in the project's own folders for media
+    // OpenCut made (voice-over recordings and freeze frames).
+    const { projectRoot } = projectDirectoryPathsFor(this.#options.storagePaths, payload.p);
+    const roots = [
+      ...this.#options.mediaRoots,
+      ...PROJECT_MEDIA_FOLDERS.map((folder) => join(projectRoot, folder)),
+    ];
+    return withinRoots(roots, asset.sourceUri);
   }
 }
 

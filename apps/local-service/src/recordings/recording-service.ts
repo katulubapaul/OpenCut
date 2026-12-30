@@ -16,6 +16,7 @@ import {
 import { getProjectDirectoryPaths, type StoragePaths } from "@opencut/project-store/paths";
 
 import { SERVICE_ERROR_CODES, ServiceError } from "../errors.js";
+import { RECORDINGS_FOLDER } from "../projects/project-media-folders.js";
 import type { ProjectService } from "../projects/project-service.js";
 
 /*
@@ -37,7 +38,7 @@ const FORMATS: Readonly<Record<string, string>> = {
   "audio/ogg": "ogg",
 };
 
-export const RECORDINGS_FOLDER = "recordings";
+export { RECORDINGS_FOLDER } from "../projects/project-media-folders.js";
 
 export type RecordingMedia = Pick<MediaProcessAdapters, "ffmpeg">;
 

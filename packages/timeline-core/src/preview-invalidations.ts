@@ -199,6 +199,7 @@ export function createPreviewInvalidations(
           ? []
           : [fromClip(command.variantId, clip, ["composition"], command.type)];
       });
+    case "insert_freeze_frame":
     case "set_clip_speed":
       // The Clip's length changes, and with ripple everything after it moves.
       return [

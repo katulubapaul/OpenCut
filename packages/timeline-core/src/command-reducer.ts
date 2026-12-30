@@ -20,6 +20,12 @@ import {
   validateClipAudioCommand,
 } from "./audio-commands.js";
 import { reduceClipSpeedCommand, validateClipSpeedCommand } from "./speed-commands.js";
+import {
+  freezeSplitsClip,
+  placeFreezeFrame,
+  validateFreezeFrame,
+  type FreezeFrameCommand,
+} from "./freeze-frame.js";
 
 export interface CommandValidationSuccess {
   readonly valid: true;
@@ -419,6 +425,17 @@ function validateVariantCommand(
     case "set_clip_speed":
       validateClipSpeedCommand(snapshot, variant, command, errors);
       return;
+    case "insert_freeze_frame": {
+      validateFreezeFrame(snapshot, variant, command, errors);
+      const track = findTrack(variant, command.trackId);
+      const clip = track === undefined ? undefined : findClip(track, command.clipId);
+      if (track === undefined || clip === undefined) return;
+      if (freezeSplitsClip(clip, command.atUs)) {
+        validateVariantCommand(snapshot, splitForFreeze(command), errors);
+      }
+      validateClipForTrack(snapshot, track, command.frame, errors);
+      return;
+    }
     default:
       validateOverlayCommand(snapshot, variant, command, errors);
       return;
@@ -488,6 +505,40 @@ function cloneVariantForEdit(
   };
 }
 
+function splitForFreeze(
+  command: FreezeFrameCommand,
+): Extract<EditCommandV1, { type: "split_clip" }> {
+  return {
+    type: "split_clip",
+    variantId: command.variantId,
+    trackId: command.trackId,
+    clipId: command.clipId,
+    splitAtUs: command.atUs,
+    rightClipId: command.rightClipId,
+  };
+}
+
+/** Splits the video (when the freeze is inside it), then makes room and adds the frame. */
+function reduceFreezeFrame(
+  snapshot: ProjectSnapshotV1,
+  command: FreezeFrameCommand,
+): ProjectSnapshotV1 {
+  const clip = findClip(
+    findTrack(snapshot.variants[command.variantId]!, command.trackId)!,
+    command.clipId,
+  )!;
+  const split = freezeSplitsClip(clip, command.atUs)
+    ? reduceEditCommand(snapshot, splitForFreeze(command))
+    : snapshot;
+  const cloned = cloneVariantForEdit(split, command.variantId);
+  placeFreezeFrame(cloned.variant, command);
+  recalculateDuration(cloned.variant);
+  pruneClipFades(cloned.variant);
+  pruneReframes(cloned.variant);
+  pruneTransitions(cloned.variant, split.assets);
+  return cloned.snapshot;
+}
+
 export function reduceEditCommand(
   snapshot: ProjectSnapshotV1,
   command: EditCommandV1,
@@ -520,6 +571,8 @@ export function reduceEditCommand(
   if (command.type === "select_variant") {
     return { ...snapshot, activeVariantId: command.variantId };
   }
+
+  if (command.type === "insert_freeze_frame") return reduceFreezeFrame(snapshot, command);
 
   const cloned = cloneVariantForEdit(snapshot, command.variantId);
   const variant = cloned.variant;
