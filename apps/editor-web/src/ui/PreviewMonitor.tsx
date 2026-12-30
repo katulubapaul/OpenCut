@@ -87,6 +87,8 @@ export function PreviewMonitor({ environment }: { environment?: PreviewEnvironme
       onTimeUpdate: (timeUs, playbackState) => {
         // The time of the frame on screen, for diagnostics and browser tests.
         canvas.dataset["timeUs"] = String(Math.round(timeUs));
+        // When it was drawn, so a reader can tell how long ago that time was shown.
+        canvas.dataset["drawnAtMs"] = String(performance.now());
         const animation = store.getState().animationPreview;
         if (animation !== null) {
           // An animation preview leaves the playhead alone and stops at the Clip's end.
