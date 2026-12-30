@@ -92,12 +92,14 @@ describe("Clip tab speed", () => {
   it("explains what to select, and that pictures have no speed", async () => {
     const { store } = await open();
     expect(screen.getByTestId("clip-selection-hint").textContent).toContain(
-      "Select a video or audio clip",
+      "Select a clip on the timeline",
     );
     act(() => store.setSelection([{ trackId: "video-1", clipId: "picture" }]));
     expect(screen.getByTestId("clip-selection-hint").textContent).toContain(
-      "Pictures and text have no speed",
+      "Pictures have no speed",
     );
+    // A picture's colours can still be corrected.
+    expect(within(panel()).getByRole("slider", { name: "Brightness" })).toBeTruthy();
   });
 
   it("speeds a clip up with a preset, moving the clips after it", async () => {
@@ -248,3 +250,45 @@ function commitField(label: string, value: string): void {
   fireEvent.change(field, { target: { value } });
   fireEvent.blur(field);
 }
+
+describe("Clip tab colour", () => {
+  it("applies each slider when let go, as one edit, and resets", async () => {
+    const { client, store } = await open();
+    act(() => store.setSelection([{ trackId: "video-1", clipId: "shot" }]));
+    const colorCommands = () =>
+      client
+        .callsTo("applyCommand")
+        .map((call) => (call.args[1] as { command: EditCommandV1 }).command)
+        .filter((command) => command.type === "set_clip_color");
+    const reset = within(panel()).getByRole("button", { name: "Reset colour" });
+    expect(reset).toHaveProperty("disabled", true);
+
+    const brightness = within(panel()).getByRole("slider", { name: "Brightness" });
+    fireEvent.change(brightness, { target: { value: "30" } });
+    fireEvent.change(brightness, { target: { value: "25" } });
+    expect(colorCommands()).toHaveLength(0);
+    fireEvent.pointerUp(brightness);
+    await waitFor(() => expect(colorCommands()).toHaveLength(1));
+    expect(colorCommands()[0]).toMatchObject({
+      clipId: "shot",
+      color: { brightness: 25, contrast: 0, saturation: 0, temperature: 0 },
+    });
+
+    const warmth = within(panel()).getByRole("slider", { name: "Temperature (cool to warm)" });
+    // Arrow keys: one edit once the presses pause, not one per step.
+    for (const value of ["-10", "-20", "-30", "-40"]) {
+      fireEvent.change(warmth, { target: { value } });
+      fireEvent.keyUp(warmth, { key: "ArrowLeft" });
+    }
+    expect(colorCommands()).toHaveLength(1);
+    await waitFor(() => expect(colorCommands()).toHaveLength(2), { timeout: 2_000 });
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    expect(colorCommands()).toHaveLength(2);
+    expect(colorCommands()[1]).toMatchObject({ color: { brightness: 25, temperature: -40 } });
+
+    await waitFor(() => expect(reset).toHaveProperty("disabled", false));
+    fireEvent.click(reset);
+    await waitFor(() => expect(colorCommands()).toHaveLength(3));
+    expect(colorCommands()[2]).toMatchObject({ color: null });
+  });
+});

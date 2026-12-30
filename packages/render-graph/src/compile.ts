@@ -1,5 +1,7 @@
 import {
+  colorMatrix,
   isClipAudible,
+  isNeutralColor,
   speechRanges,
   MAX_CLIP_SPEED,
   MIN_CLIP_SPEED,
@@ -230,6 +232,9 @@ export function compileRenderGraph(
       ...(!picture.image && !picture.drawn && clip.opacity !== undefined && clip.opacity < 1
         ? { opacity: clip.opacity }
         : {}),
+      ...(isNeutralColor(clip.color) || clip.color === undefined
+        ? {}
+        : { color: colorMatrix(clip.color) }),
     };
   };
 

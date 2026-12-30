@@ -1,0 +1,54 @@
+import {
+  isNeutralColor,
+  type EditCommandV1,
+  type ProjectSnapshotV1,
+  type TimelineVariantV1,
+} from "@opencut/contracts";
+
+/* `set_clip_color`: a video or picture Clip's colour correction. */
+
+export type ClipColorCommand = Extract<EditCommandV1, { type: "set_clip_color" }>;
+
+function find(variant: TimelineVariantV1, command: ClipColorCommand) {
+  return variant.tracks
+    .find((track) => track.id === command.trackId)
+    ?.clips.find((clip) => clip.id === command.clipId);
+}
+
+export function validateClipColorCommand(
+  snapshot: ProjectSnapshotV1,
+  variant: TimelineVariantV1,
+  command: ClipColorCommand,
+  errors: string[],
+): void {
+  if (!variant.tracks.some((track) => track.id === command.trackId)) {
+    errors.push(`Unknown track ${command.trackId}`);
+    return;
+  }
+  const clip = find(variant, command);
+  if (clip === undefined) {
+    errors.push(`Unknown clip ${command.clipId}`);
+    return;
+  }
+  if (command.color !== null) {
+    const values = Object.values(command.color);
+    if (!values.every((value) => Number.isFinite(value) && value >= -100 && value <= 100)) {
+      errors.push("Colour settings run from -100 to 100");
+    }
+  }
+  const asset = clip.assetId === null ? undefined : snapshot.assets[clip.assetId];
+  if (asset?.kind !== "video" && asset?.kind !== "image") {
+    errors.push(`Clip ${clip.id} is not a video or picture, so it has no colours to correct`);
+  }
+}
+
+export function reduceClipColorCommand(
+  variant: TimelineVariantV1,
+  command: ClipColorCommand,
+): void {
+  const clip = find(variant, command);
+  if (clip === undefined) throw new Error(`Validated clip ${command.clipId} is missing`);
+  // Neutral settings are left out, so a reset clip is as it was before.
+  if (command.color === null || isNeutralColor(command.color)) delete clip.color;
+  else clip.color = { ...command.color };
+}

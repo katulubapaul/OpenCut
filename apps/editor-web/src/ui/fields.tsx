@@ -126,3 +126,81 @@ export function Toggle({
     </div>
   );
 }
+
+/** Waits this long after the last key press on a slider before applying it. */
+const SLIDER_SETTLE_MS = 400;
+
+/**
+ * A slider that makes one edit per change: when it is let go, when it loses focus, or once
+ * arrow-key presses have paused, so holding a key does not make an edit per step. The
+ * value is shown beside it.
+ */
+export function SettledSlider({
+  label,
+  value,
+  min,
+  max,
+  disabled = false,
+  format = String,
+  onCommit,
+}: {
+  label: string;
+  value: number;
+  min: number;
+  max: number;
+  disabled?: boolean;
+  format?: (value: number) => string;
+  onCommit: (value: number) => void;
+}) {
+  const id = useId();
+  const [draft, setDraft] = useState<number | null>(null);
+  const draftRef = useRef<number | null>(null);
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const valueRef = useRef(value);
+  valueRef.current = value;
+  const commitRef = useRef(onCommit);
+  commitRef.current = onCommit;
+  const commit = () => {
+    if (timer.current !== null) clearTimeout(timer.current);
+    timer.current = null;
+    const next = draftRef.current;
+    draftRef.current = null;
+    setDraft(null);
+    if (next !== null && next !== valueRef.current) commitRef.current(next);
+  };
+  useEffect(
+    () => () => {
+      if (timer.current !== null) clearTimeout(timer.current);
+    },
+    [],
+  );
+  const shown = draft ?? value;
+  return (
+    <div className="field audio-volume">
+      <label htmlFor={id}>{label}</label>
+      <input
+        id={id}
+        type="range"
+        min={min}
+        max={max}
+        step={1}
+        value={shown}
+        disabled={disabled}
+        aria-valuetext={format(shown)}
+        onChange={(event) => {
+          draftRef.current = Number(event.target.value);
+          setDraft(draftRef.current);
+        }}
+        onPointerUp={commit}
+        onBlur={commit}
+        onKeyUp={() => {
+          if (timer.current !== null) clearTimeout(timer.current);
+          timer.current = setTimeout(commit, SLIDER_SETTLE_MS);
+        }}
+      />
+      <output htmlFor={id} aria-hidden="true">
+        {format(shown)}
+      </output>
+    </div>
+  );
+}

@@ -10,6 +10,7 @@ import {
 import {
   drawComposition,
   type Canvas2DLike,
+  type DrawOptions,
   type DrawableFrame,
   type TransitionDrawing,
 } from "./compositor.js";
@@ -72,6 +73,8 @@ export interface PreviewEngineOptions {
   readonly unavailableLabel?: (layer: MediaLayer) => string;
   /** Draws Transitions with xfade shaders; without it they are dissolves. */
   readonly transitions?: TransitionDrawing;
+  /** Applies colour correction; without it, it is not shown. */
+  readonly colorFilter?: DrawOptions["colorFilter"];
   /** Called when the frame on screen starts or stops showing a Transition as a dissolve. */
   readonly onSimplified?: (simplified: boolean) => void;
 }
@@ -246,6 +249,9 @@ export class PreviewEngine {
       ...(this.#options.unavailableLabel === undefined
         ? {}
         : { unavailableLabel: this.#options.unavailableLabel }),
+      ...(this.#options.colorFilter === undefined
+        ? {}
+        : { colorFilter: this.#options.colorFilter }),
       ...(this.#options.transitions === undefined
         ? {}
         : { transitions: this.#options.transitions }),
