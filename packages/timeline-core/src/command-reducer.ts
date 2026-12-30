@@ -19,6 +19,7 @@ import {
   splitClipFades,
   validateClipAudioCommand,
 } from "./audio-commands.js";
+import { reduceClipSpeedCommand, validateClipSpeedCommand } from "./speed-commands.js";
 
 export interface CommandValidationSuccess {
   readonly valid: true;
@@ -415,6 +416,9 @@ function validateVariantCommand(
     case "set_clip_audio":
       validateClipAudioCommand(snapshot, variant, command, errors);
       return;
+    case "set_clip_speed":
+      validateClipSpeedCommand(snapshot, variant, command, errors);
+      return;
     default:
       validateOverlayCommand(snapshot, variant, command, errors);
       return;
@@ -636,6 +640,9 @@ export function reduceEditCommand(
       break;
     case "set_clip_audio":
       reduceClipAudioCommand(variant, command);
+      break;
+    case "set_clip_speed":
+      reduceClipSpeedCommand(variant, command);
       break;
     default:
       reduceOverlayCommand(snapshot, variant, command);

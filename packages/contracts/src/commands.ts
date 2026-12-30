@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 import { MAX_CLIP_GAIN } from "./audio.js";
+import { MAX_CLIP_SPEED, MIN_CLIP_SPEED } from "./speed.js";
 
 import {
   IdSchema,
@@ -211,6 +212,20 @@ export const EditCommandV1Schema = z.discriminatedUnion("type", [
       clipId: IdSchema,
       transform: VisualTransformSchema,
       opacity: z.number().min(0).max(1),
+    })
+    .strict(),
+  z
+    .object({
+      /**
+       * Plays a Clip faster or slower. Its source range is kept and its Timeline length
+       * changes. With `ripple`, later Clips on the same Track move by the change in length.
+       */
+      type: z.literal("set_clip_speed"),
+      ...commandTargetSchema,
+      trackId: IdSchema,
+      clipId: IdSchema,
+      speed: z.number().finite().min(MIN_CLIP_SPEED).max(MAX_CLIP_SPEED),
+      ripple: z.boolean(),
     })
     .strict(),
   z

@@ -285,7 +285,8 @@ describe("compileRenderGraph", () => {
     const clip = fast.variants[fast.activeVariantId]!.tracks.find(
       (track) => track.id === "video",
     )!.clips.find((item) => item.id === "b")!;
-    clip.sourceDurationUs = 5 * S;
+    // 2 s of source in 0.4 s is 500%, faster than the 400% exports support.
+    clip.timelineDurationUs = 400_000;
     expect(issuesOf(() => compile(fast)).map((issue) => [issue.code, issue.clipId])).toEqual([
       [CODES.speedUnsupported, "b"],
     ]);

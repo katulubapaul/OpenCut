@@ -2925,6 +2925,42 @@ dl {
   text-align: right;
 }
 
+/* Clip tab: speed */
+.speed-presets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+
+.speed-presets button {
+  min-width: 52px;
+}
+
+.speed-length {
+  display: block;
+  padding: 8px 0;
+  font-family: var(--font-mono);
+}
+
+.field-label {
+  display: block;
+  font-size: 12px;
+}
+
+.timeline-clip-speed {
+  position: absolute;
+  right: 8px;
+  bottom: 2px;
+  padding: 0 4px;
+  border-radius: var(--radius-sm);
+  background: rgb(0 0 0 / 60%);
+  color: #fff;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  pointer-events: none;
+}
+
 /* Voice-over recorder */
 .voice-over-dot {
   display: inline-block;

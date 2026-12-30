@@ -199,6 +199,16 @@ export function createPreviewInvalidations(
           ? []
           : [fromClip(command.variantId, clip, ["composition"], command.type)];
       });
+    case "set_clip_speed":
+      // The Clip's length changes, and with ripple everything after it moves.
+      return [
+        fullInvalidation(
+          command.variantId,
+          fullEndUs,
+          ["composition", "audio", "captions"],
+          command.type,
+        ),
+      ];
     case "set_clip_audio": {
       // Only the sound changes; the picture is redrawn as before.
       const clip = findClip(
