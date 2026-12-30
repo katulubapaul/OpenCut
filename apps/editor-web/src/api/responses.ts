@@ -53,6 +53,8 @@ export const TrashedProjectSummarySchema = ProjectSummarySchema.extend({
   trashedAt: IsoDateTimeSchema,
   /** Exported videos that are deleted with the Project if it is deleted for good. */
   exportCount: z.number().int().nonnegative(),
+  /** Voice-over recordings made in OpenCut, also deleted with it. */
+  recordingCount: z.number().int().nonnegative(),
 }).strict();
 
 /** GET /api/trash */

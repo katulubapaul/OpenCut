@@ -1,3 +1,4 @@
+import { recordingCount } from "../recordings/recording-service.js";
 import { createHash, randomUUID } from "node:crypto";
 import { readdir, rm, stat } from "node:fs/promises";
 import { isAbsolute } from "node:path";
@@ -88,6 +89,8 @@ export interface TrashedProjectSummary extends ProjectSummary {
   readonly trashedAt: string;
   /** Exported videos in the Project's folder, deleted with it if it is deleted for good. */
   readonly exportCount: number;
+  /** Voice-over recordings made in OpenCut, also deleted with it. */
+  readonly recordingCount: number;
 }
 
 function summaryOf(record: ProjectSummaryRecord, snapshot: ProjectSnapshotV1): ProjectSummary {
@@ -295,6 +298,7 @@ export class ProjectService {
           ...base,
           trashedAt: record.trashedAt,
           exportCount: await this.#exportCount(record.projectId),
+          recordingCount: await recordingCount(this.#storage.paths, record.projectId),
         };
       }),
     );

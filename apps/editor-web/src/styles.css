@@ -2960,3 +2960,63 @@ dl {
   font-size: 10px;
   pointer-events: none;
 }
+
+/* Voice-over recorder */
+.voice-over-dot {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--danger-strong);
+}
+
+.voice-over-live .voice-over-dot {
+  animation: voice-over-pulse 1.2s ease-in-out infinite;
+}
+
+@keyframes voice-over-pulse {
+  50% {
+    opacity: 0.35;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .voice-over-live .voice-over-dot {
+    animation: none;
+  }
+}
+
+.voice-over .button-large {
+  display: inline-flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.voice-over-status {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin: 0 0 8px;
+  font-weight: 600;
+}
+
+.voice-over-elapsed {
+  font-family: var(--font-mono);
+}
+
+.voice-over-meter {
+  display: block;
+  height: 6px;
+  margin-bottom: 10px;
+  overflow: hidden;
+  border-radius: 3px;
+  background: var(--surface-3);
+}
+
+.voice-over-meter-level {
+  display: block;
+  width: 0;
+  height: 100%;
+  background: var(--accent, #4caf50);
+  transition: width 60ms linear;
+}

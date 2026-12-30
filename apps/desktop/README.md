@@ -50,8 +50,8 @@ requires. This is a summary, not legal advice; check the licence of the build yo
   private channel; the key is never written to the output or logs.
 - The window shows only OpenCut's own pages. It has no Node.js access, runs in
   Chromium's sandbox, and can reach only the local service. Web links open in your
-  browser. Only fullscreen and copying are allowed; camera, microphone, location and
-  other permissions are refused.
+  browser. Only fullscreen, copying and the microphone (for voice-overs) are allowed; the
+  camera, location and other permissions are refused.
 - Closing the window asks the service to finish saving and to record a clean exit, so the
   next start does not offer crash recovery. If the app itself ends unexpectedly, the
   service stops too.

@@ -1,3 +1,4 @@
+import type { MicrophoneAccess } from "../audio/microphone.js";
 import { Children, useEffect, useRef, type CSSProperties, type ReactNode } from "react";
 
 import type { ConnectionStatus } from "../api/event-client.js";
@@ -73,8 +74,10 @@ const CONNECTION_TEXT: Record<ConnectionStatus, string> = {
 
 export function EditorShell({
   previewEnvironment,
+  microphone,
 }: {
   previewEnvironment?: PreviewEnvironment | undefined;
+  microphone?: MicrophoneAccess | undefined;
 }) {
   const state = useEditorState((current) => current);
   const headingRef = useRef<HTMLHeadingElement>(null);
@@ -152,7 +155,7 @@ export function EditorShell({
               transcript: <TranscriptPanel />,
               caption: <CaptionInspector />,
               text: <TextPanel />,
-              audio: <AudioPanel />,
+              audio: <AudioPanel microphone={microphone} />,
               clip: <ClipPanel />,
               transitions: <TransitionsPanel />,
               layout: <LayoutPanel />,

@@ -1,11 +1,13 @@
 import { MAX_CLIP_GAIN, type ClipV1, type ProjectSnapshotV1 } from "@opencut/contracts";
 import { useId, useState } from "react";
 
+import type { MicrophoneAccess } from "../audio/microphone.js";
 import { activeVariant } from "../store/editor-store.js";
 import { clipHasSound } from "../timeline/clip-audio.js";
 import { useEditor, useEditorState } from "./editor-context.js";
 import { NumberField, Toggle } from "./fields.js";
 import { clipName } from "./Timeline.js";
+import { VoiceOverRecorder } from "./VoiceOverRecorder.js";
 
 /*
  * The Audio tab: a Clip's volume, mute, and fades. Each change is one undoable edit;
@@ -140,7 +142,7 @@ function ClipAudioEditor({
   );
 }
 
-export function AudioPanel() {
+export function AudioPanel({ microphone }: { microphone?: MicrophoneAccess | undefined }) {
   const snapshot = useEditorState((state) => state.project.snapshot);
   const selection = useEditorState((state) => state.selection.clips);
   const variant = activeVariant(snapshot);
@@ -152,6 +154,7 @@ export function AudioPanel() {
   return (
     <section aria-labelledby="audio-heading" className="audio-panel">
       <h3 id="audio-heading">Audio</h3>
+      <VoiceOverRecorder microphone={microphone} />
       {track !== undefined && clip !== undefined && withSound ? (
         <ClipAudioEditor
           key={`${track.id}:${clip.id}`}
@@ -164,8 +167,8 @@ export function AudioPanel() {
           {clip !== undefined
             ? "This clip has no sound. Select a video or audio clip to change its volume, mute it, or fade it."
             : "Select a video or audio clip on the timeline to change its volume, mute it, or fade it in and out."}{" "}
-          To add music or a voice-over, add an audio file from the media bin. When the audio tracks
-          are busy at the playhead, it goes on a new audio track and plays over everything else.
+          To add music or a recorded voice-over file, add it from the media bin. When the audio
+          tracks are busy there, it goes on a new audio track and plays over everything else.
         </p>
       )}
     </section>

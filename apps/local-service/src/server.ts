@@ -408,7 +408,9 @@ export async function startLocalService(options: LocalServiceOptions): Promise<L
         verifySessionToken(sessionToken, request.headers.authorization);
       }
 
-      const body = await readJsonBody(request, match.route.bodySchema, bodyLimitBytes);
+      const body = match.route.rawBody
+        ? undefined
+        : await readJsonBody(request, match.route.bodySchema, bodyLimitBytes);
 
       const result = await match.route.handler({
         request,
