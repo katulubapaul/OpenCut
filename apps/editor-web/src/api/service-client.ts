@@ -5,6 +5,8 @@ import {
   HistoryRequestV1Schema,
   ImportAssetsRequestV1Schema,
   CaptureFrameRequestV1Schema,
+  LoudnessV1Schema,
+  MeasureLoudnessRequestV1Schema,
   ImportAssetsResponseV1Schema,
   MediaUrlResponseV1Schema,
   DerivedMediaUrlResponseV1Schema,
@@ -63,6 +65,7 @@ import {
   SaveProjectRequestV1Schema,
   type CommandEnvelopeV1,
   type ImportAssetsResponseV1,
+  type LoudnessV1,
   type MediaUrlResponseV1,
   type DerivedMediaUrlResponseV1,
   type FileListingResponseV1,
@@ -202,6 +205,13 @@ export interface ServiceClient {
    * Answers like an import, with the new asset accepted.
    */
   uploadRecording(projectId: string, recording: Blob): Promise<ImportAssetsResponseV1>;
+  /** Measures the loudness of part of an asset (its sound), for levelling. */
+  measureLoudness(
+    projectId: string,
+    assetId: string,
+    sourceStartUs: number,
+    sourceDurationUs: number,
+  ): Promise<LoudnessV1>;
   /** Saves one frame of a video asset as a picture in the Project and imports it. */
   captureFrame(
     projectId: string,
@@ -619,6 +629,24 @@ export function createServiceClient(options: ServiceClientOptions): ServiceClien
         projectPath(projectId, "/recordings"),
         ImportAssetsResponseV1Schema,
         recording,
+        undefined,
+        Math.max(timeoutMs, RECORDING_UPLOAD_TIMEOUT_MS),
+      );
+    },
+
+    async measureLoudness(projectId, assetId, sourceStartUs, sourceDurationUs) {
+      const body = validateRequest(MeasureLoudnessRequestV1Schema, {
+        schemaVersion: CONTRACT_SCHEMA_VERSION,
+        assetId,
+        sourceStartUs,
+        sourceDurationUs,
+      });
+      // Measuring reads the whole range once, so long clips get more time.
+      return request(
+        "POST",
+        projectPath(projectId, "/loudness"),
+        LoudnessV1Schema,
+        body,
         undefined,
         Math.max(timeoutMs, RECORDING_UPLOAD_TIMEOUT_MS),
       );

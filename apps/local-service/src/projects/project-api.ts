@@ -1,3 +1,5 @@
+import { LoudnessService } from "../loudness/loudness-service.js";
+import { loudnessRoutes } from "../loudness/loudness-routes.js";
 import { FrameService } from "../frames/frame-service.js";
 import { frameRoutes } from "../frames/frame-routes.js";
 import { RecordingService, type RecordingMedia } from "../recordings/recording-service.js";
@@ -361,6 +363,14 @@ export function createProjectApi(options: ProjectApiOptions = {}): ProjectApi {
         ),
         ...frameRoutes(
           new FrameService({
+            storagePaths: context.storage.paths,
+            projects: projectService,
+            media: options.recordings?.media ?? createMediaProcessAdapters(),
+            mediaRoots: options.assetImport?.mediaRoots ?? [],
+          }),
+        ),
+        ...loudnessRoutes(
+          new LoudnessService({
             storagePaths: context.storage.paths,
             projects: projectService,
             media: options.recordings?.media ?? createMediaProcessAdapters(),

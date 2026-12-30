@@ -57,6 +57,12 @@ export interface MediaElementRuntimeOptions {
   /** Copies the element's current picture; `createImageBitmap` in browsers. */
   readonly capture: (element: VideoElementLike) => Promise<DrawableFrame>;
   readonly releaseFrame?: (frame: DrawableFrame) => void;
+  /**
+   * Sets an element's level, where 1 is the file's own and more is louder. Media elements
+   * stop at 1, so browsers route louder sound through Web Audio. Without it, levels above
+   * 1 play at 1.
+   */
+  readonly setGain?: (element: VideoElementLike, gain: number) => void;
 }
 
 /** HTMLMediaElement.HAVE_CURRENT_DATA */
@@ -245,7 +251,9 @@ export class MediaElementRuntime implements FrameDecoder<DrawableFrame> {
       }
       const element = live.element;
       element.muted = want.voice === null;
-      element.volume = Math.min(1, Math.max(0, want.voice?.gain ?? 0));
+      const gain = Math.max(0, want.voice?.gain ?? 0);
+      if (this.#options.setGain === undefined) element.volume = Math.min(1, gain);
+      else this.#options.setGain(element, gain);
       live.wantedSourceUs = want.sourceTimeUs;
       live.timelineUs = composition.timeUs;
       live.speed = want.speed;

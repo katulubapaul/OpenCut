@@ -140,11 +140,54 @@ function loadBundledFonts(
   ).then(() => undefined);
 }
 
+/**
+ * Plays media louder than its own level (volume boost and loudness levelling). A media
+ * element's volume stops at 1, so an element that needs more is routed once through a
+ * Web Audio gain node. Elements are routed only while the audio context is running:
+ * routed sound plays through the context, so routing while it is suspended (before the
+ * first click or key press) would silence it. Until then the element plays at 1.
+ */
+export function createVolumeBoost(scope: Window & typeof globalThis) {
+  let context: AudioContext | null = null;
+  const routed = new WeakMap<HTMLMediaElement, GainNode>();
+  return {
+    set(element: HTMLMediaElement, gain: number): void {
+      const node = routed.get(element);
+      if (node !== undefined) {
+        const level = Math.min(1, gain);
+        if (element.volume !== level) element.volume = level;
+        const boostBy = Math.max(1, gain);
+        if (node.gain.value !== boostBy) node.gain.value = boostBy;
+        return;
+      }
+      if (gain <= 1 || typeof scope.AudioContext !== "function") {
+        element.volume = Math.min(1, gain);
+        return;
+      }
+      element.volume = 1;
+      try {
+        context ??= new scope.AudioContext();
+        if (context.state !== "running") {
+          void context.resume().catch(() => undefined);
+          return;
+        }
+        const boost = context.createGain();
+        boost.gain.value = gain;
+        context.createMediaElementSource(element).connect(boost).connect(context.destination);
+        routed.set(element, boost);
+      } catch {
+        // Without Web Audio the element plays at its own level.
+      }
+    },
+  };
+}
+
 export function browserPreviewEnvironment(
   scope: Window & typeof globalThis = window,
 ): PreviewEnvironment {
   const capabilities = detectPreviewCapabilities(scope as unknown as Record<string, unknown>);
   const clock = new SwitchableClock(performanceClock(scope.performance));
+  const boost = createVolumeBoost(scope);
   return {
     decodePath: chooseDecodePath(capabilities, { preferWebCodecs: false }),
     clock,
@@ -181,6 +224,7 @@ export function browserPreviewEnvironment(
           return { image: bitmap, width: bitmap.width, height: bitmap.height };
         },
         releaseFrame: (frame) => (frame.image as ImageBitmap).close(),
+        setGain: (element, gain) => boost.set(element as unknown as HTMLMediaElement, gain),
       });
       return { decoder: withImageDecoding(live, options), live, dispose: () => live.dispose() };
     },

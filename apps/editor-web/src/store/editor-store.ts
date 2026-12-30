@@ -24,6 +24,7 @@ import type {
   VisualTransform,
   WebSocketEventV1,
   SourceAssetV1,
+  LoudnessV1,
 } from "@opencut/contracts";
 
 import {
@@ -326,6 +327,10 @@ export interface EditorStore {
    * Saves a voice-over recording in the Project and imports it, then reloads the Project.
    * Resolves with the new asset, or the failure for the recorder to show.
    */
+  /** Measures how loud a Clip's sound is, for levelling. */
+  measureClipLoudness(
+    ref: ClipRef,
+  ): Promise<{ ok: true; loudness: LoudnessV1 } | { ok: false; error: StructuredError | null }>;
   /**
    * Holds the frame at `atUs` of a video Clip for `durationUs`: saves the frame as a
    * picture, then splits the Clip there and puts the picture in between, as one edit.
@@ -1294,6 +1299,28 @@ export function createEditorStore(options: EditorStoreOptions): EditorStore {
           endOperation(operationId);
         }
       });
+    },
+
+    async measureClipLoudness(ref) {
+      const snapshot = state.project.snapshot;
+      const clip = activeVariant(snapshot)
+        ?.tracks.find((track) => track.id === ref.trackId)
+        ?.clips.find((item) => item.id === ref.clipId);
+      if (snapshot === null || clip?.assetId == null) return { ok: false as const, error: null };
+      const operationId = beginOperation("import_assets", "Measuring loudness");
+      try {
+        const loudness = await client.measureLoudness(
+          snapshot.projectId,
+          clip.assetId,
+          clip.sourceStartUs,
+          clip.sourceDurationUs,
+        );
+        return { ok: true as const, loudness };
+      } catch (error) {
+        return { ok: false as const, error: toServiceError(error).toStructured() };
+      } finally {
+        endOperation(operationId);
+      }
     },
 
     insertFreezeFrame(ref, atUs, durationUs) {

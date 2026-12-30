@@ -113,7 +113,7 @@ describe("set_clip_audio", () => {
     expect(clipOf(after, "v1", "lecture")?.gain).toBe(0.5);
   });
 
-  it("refuses clips without sound, volumes above 100%, and fades longer than the clip", () => {
+  it("refuses clips without sound, volumes above 400%, and fades longer than the clip", () => {
     const snapshot = project();
     expect(errorsOf(snapshot, audio(snapshot, { trackId: "v1", clipId: "slide" }))).toContain(
       "Clip slide has no sound",
@@ -121,7 +121,7 @@ describe("set_clip_audio", () => {
     expect(
       errorsOf(snapshot, audio(snapshot, { fadeInUs: 3_000_000, fadeOutUs: 1_500_000 })),
     ).toContain("Fades must fit inside the Clip");
-    expect(validateEditCommand(snapshot, audio(snapshot, { gain: 1.5 })).valid).toBe(false);
+    expect(validateEditCommand(snapshot, audio(snapshot, { gain: 4.5 })).valid).toBe(false);
     expect(errorsOf(snapshot, audio(snapshot, { clipId: "nope" }))).toContain("Unknown clip nope");
   });
 

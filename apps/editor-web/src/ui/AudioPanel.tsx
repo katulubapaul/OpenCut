@@ -1,6 +1,7 @@
 import { MAX_CLIP_GAIN, type ClipV1, type ProjectSnapshotV1 } from "@opencut/contracts";
 import { useId, useState } from "react";
 
+import { LEVELLING_TARGET_LUFS, levellingGain, toDb } from "../audio/levelling.js";
 import type { MicrophoneAccess } from "../audio/microphone.js";
 import { activeVariant } from "../store/editor-store.js";
 import { clipHasSound } from "../timeline/clip-audio.js";
@@ -89,6 +90,36 @@ function ClipAudioEditor({
       ...next,
     });
   };
+  const [levelling, setLevelling] = useState(false);
+  const [levelError, setLevelError] = useState<string | null>(null);
+  const [levelAnnouncement, setLevelAnnouncement] = useState("");
+  async function level(): Promise<void> {
+    setLevelling(true);
+    setLevelError(null);
+    setLevelAnnouncement("");
+    const measured = await store.measureClipLoudness({ trackId, clipId: clip.id });
+    setLevelling(false);
+    if (!measured.ok) {
+      setLevelError(`The volume was not levelled. ${measured.error?.message ?? "Try again."}`);
+      return;
+    }
+    const result = levellingGain(measured.loudness);
+    if (result === null) {
+      setLevelError("This clip is silent, so there is nothing to level.");
+      return;
+    }
+    apply({ gain: result.gain, muted: false });
+    const percent = `${String(Math.round(result.gain * 100))}%`;
+    const db = toDb(result.gain);
+    const change = `${db >= 0 ? "+" : ""}${db.toFixed(1)} dB`;
+    setLevelAnnouncement(
+      result.limitedBy === "target"
+        ? `Volume set to ${percent} (${change}). The clip now plays at about ${String(LEVELLING_TARGET_LUFS)} LUFS.`
+        : result.limitedBy === "peaks"
+          ? `Volume set to ${percent} (${change}). It stops short of ${String(LEVELLING_TARGET_LUFS)} LUFS so its loudest moments do not distort.`
+          : `Volume set to the 400% maximum (${change}). The recording is very quiet; it is still below ${String(LEVELLING_TARGET_LUFS)} LUFS.`,
+    );
+  }
   const seconds = (us: number) => Math.round(us / 10_000) / 100;
   const durationSeconds = clip.timelineDurationUs / US_PER_SECOND;
   return (
@@ -112,7 +143,30 @@ function ClipAudioEditor({
           />
           <Toggle label="Mute" checked={current.muted} onChange={(muted) => apply({ muted })} />
         </div>
-        <p className="hint">100% is the file&rsquo;s own level.</p>
+        <p className="hint">100% is the file&rsquo;s own level; up to 400% makes it louder.</p>
+        <div className="actions">
+          <button
+            type="button"
+            disabled={levelling}
+            aria-busy={levelling}
+            onClick={() => void level()}
+          >
+            {levelling ? "Measuring…" : "Level volume"}
+          </button>
+        </div>
+        <p className="hint">
+          Level volume measures how loud this clip is and sets its volume so it plays at the usual
+          loudness for speech online ({LEVELLING_TARGET_LUFS} LUFS), so quiet and loud recordings
+          sound alike.
+        </p>
+        {levelError !== null ? (
+          <p role="alert" className="inline-alert">
+            {levelError}
+          </p>
+        ) : null}
+        <p role="status" className="hint" data-testid="levelling-result">
+          {levelAnnouncement}
+        </p>
       </fieldset>
       <fieldset className="text-style-group">
         <legend>Fades</legend>

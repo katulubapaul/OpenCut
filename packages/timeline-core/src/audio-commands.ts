@@ -45,7 +45,7 @@ export function validateClipAudioCommand(
     return;
   }
   if (!Number.isFinite(command.gain) || command.gain < 0 || command.gain > MAX_CLIP_GAIN) {
-    errors.push("Volume must be between 0% and 100%");
+    errors.push("Volume must be between 0% and 400%");
   }
   if (command.fadeInUs + command.fadeOutUs > clip.timelineDurationUs) {
     errors.push("Fades must fit inside the Clip");

@@ -63,6 +63,28 @@ export const CaptureFrameRequestV1Schema = z
 
 export type CaptureFrameRequestV1 = z.infer<typeof CaptureFrameRequestV1Schema>;
 
+/** Measures how loud part of an audio or video asset is (EBU R128), for levelling. */
+export const MeasureLoudnessRequestV1Schema = z
+  .object({
+    ...versionedRequest,
+    assetId: z.string().min(1).max(256),
+    sourceStartUs: z.number().int().nonnegative().safe(),
+    sourceDurationUs: z.number().int().positive().safe(),
+  })
+  .strict();
+
+export const LoudnessV1Schema = z
+  .object({
+    /** Integrated loudness in LUFS, or null when the range is (nearly) silent. */
+    integratedLufs: z.number().finite().nullable(),
+    /** Loudest true peak in dBTP, or null when silent. */
+    truePeakDb: z.number().finite().nullable(),
+  })
+  .strict();
+
+export type MeasureLoudnessRequestV1 = z.infer<typeof MeasureLoudnessRequestV1Schema>;
+export type LoudnessV1 = z.infer<typeof LoudnessV1Schema>;
+
 export const ImportAssetsRequestV1Schema = z
   .object({
     ...versionedRequest,
