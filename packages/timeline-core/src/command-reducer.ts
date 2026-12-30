@@ -21,6 +21,7 @@ import {
 } from "./audio-commands.js";
 import { reduceClipSpeedCommand, validateClipSpeedCommand } from "./speed-commands.js";
 import { reduceMarkerCommand, validateMarkerCommand } from "./marker-commands.js";
+import { reduceDuckingCommand, validateDuckingCommand } from "./ducking-commands.js";
 import {
   freezeSplitsClip,
   placeFreezeFrame,
@@ -430,6 +431,9 @@ function validateVariantCommand(
     case "remove_marker":
       validateMarkerCommand(variant, command, errors);
       return;
+    case "set_ducking":
+      validateDuckingCommand(variant, command, errors);
+      return;
     case "insert_freeze_frame": {
       validateFreezeFrame(snapshot, variant, command, errors);
       const track = findTrack(variant, command.trackId);
@@ -705,6 +709,9 @@ export function reduceEditCommand(
     case "set_marker":
     case "remove_marker":
       reduceMarkerCommand(variant, command);
+      break;
+    case "set_ducking":
+      reduceDuckingCommand(variant, command);
       break;
     default:
       reduceOverlayCommand(snapshot, variant, command);

@@ -190,6 +190,23 @@ export const MarkerV1Schema = z
 export type MarkerV1 = z.infer<typeof MarkerV1Schema>;
 export type MarkerColor = z.infer<typeof MarkerColorSchema>;
 
+/**
+ * Ducking: the sound of the music Tracks is lowered while anything else can be heard
+ * (the lesson's own sound, a voice-over), with short fades, so speech stays clear.
+ */
+export const DuckingV1Schema = z
+  .object({
+    /** Audio Tracks holding music. Their sound is the one lowered. */
+    musicTrackIds: z.array(IdSchema).min(1).max(64),
+    /** Music level while others speak, as a multiple of its own volume: 0.25 is 25%. */
+    level: z.number().min(0).max(1),
+    /** How long the music takes to go down before speech, and back up after it. */
+    fadeUs: z.number().int().min(0).max(2_000_000),
+  })
+  .strict();
+
+export type DuckingV1 = z.infer<typeof DuckingV1Schema>;
+
 export const TimelineVariantV1Schema = z
   .object({
     id: IdSchema,
@@ -200,6 +217,8 @@ export const TimelineVariantV1Schema = z
     durationUs: TimeUsSchema,
     tracks: z.array(TrackV1Schema),
     safeZonePreset: SafeZonePresetSchema,
+    /** Lowering of music under speech. None: music plays at its own volume. */
+    ducking: DuckingV1Schema.optional(),
     /** Markers of this version, in any order. Versions made before markers have none. */
     markers: z.array(MarkerV1Schema).max(1_000).optional(),
     /** Reframing by Clip ID. Projects made before reframing have none. */

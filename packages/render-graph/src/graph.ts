@@ -162,6 +162,17 @@ export interface AudioNode {
   readonly gain: number;
   readonly delayUs: number;
   readonly fades: readonly AudioFade[];
+  /**
+   * Lowering under speech (music Tracks only): the level is `level` during each range,
+   * with linear fades of `fadeUs` before and after it. Times are Timeline times.
+   */
+  readonly ducking?: AudioDucking;
+}
+
+export interface AudioDucking {
+  readonly level: number;
+  readonly fadeUs: number;
+  readonly ranges: readonly { readonly startUs: number; readonly endUs: number }[];
 }
 
 /** Sums sounds into one stereo track of exactly `durationUs`; silence when empty. */

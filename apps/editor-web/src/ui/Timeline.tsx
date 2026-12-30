@@ -618,7 +618,7 @@ export function Timeline() {
               <div
                 key={track.id}
                 role="group"
-                aria-label={`${label} track`}
+                aria-label={`${label} track${variant.ducking?.musicTrackIds.includes(track.id) === true ? ", music lowered under speech" : ""}`}
                 className="timeline-track"
                 data-track-id={track.id}
                 data-track-kind={track.kind}
