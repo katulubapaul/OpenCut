@@ -40,3 +40,20 @@ describe("clip sound in the Preview", () => {
     expect(voiceGain(withVoice({ muted: true }), voice.timelineStartUs + 50_000)).toBeUndefined();
   });
 });
+
+describe("ducking in the Preview", () => {
+  it("lowers music tracks while other sound plays, and nothing else", () => {
+    const snapshot = structuredClone(lessonSnapshot());
+    const variant = snapshot.variants[snapshot.activeVariantId]!;
+    const voice = variant.tracks
+      .flatMap((track) => track.clips)
+      .find((clip) => clip.id === "voice")!;
+    const voiceTrack = variant.tracks.find((track) => track.clips.includes(voice))!;
+    // The narration's track is the "music" here; the lecture's sound is the speech.
+    variant.ducking = { musicTrackIds: [voiceTrack.id], level: 0.5, fadeUs: 0 };
+    const at = voice.timelineStartUs + 50_000;
+    const voices = composeAt(snapshot, at).audio;
+    expect(voices.find((item) => item.clipId === "voice")?.gain).toBeCloseTo(0.5);
+    expect(voices.find((item) => item.clipId === "base")?.gain).toBe(0.8);
+  });
+});

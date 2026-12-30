@@ -3,7 +3,14 @@ import { fileURLToPath } from "node:url";
 import { assScript } from "./ass.js";
 import { transitionProgress } from "@opencut/preview-engine";
 
-import type { PlaceNode, RenderGraph, RenderNode, TransitionNode, TrimNode } from "./graph.js";
+import type {
+  AudioDucking,
+  PlaceNode,
+  RenderGraph,
+  RenderNode,
+  TransitionNode,
+  TrimNode,
+} from "./graph.js";
 
 /*
  * Turns a validated render graph into one FFmpeg command: an input per Clip (seeked to
@@ -74,6 +81,22 @@ export function atempoChain(factor: number): string[] {
   }
   if (Math.abs(rest - 1) >= 1e-9) steps.push(`atempo=${rest.toFixed(6)}`);
   return steps;
+}
+
+/**
+ * A volume filter that lowers the sound under speech, evaluated on every audio frame:
+ * 1 - (1 - level) * depth, where depth is 1 during a range and ramps over `fadeUs` on
+ * each side. The ranges' fades never overlap (see speechRanges), so their sum is the
+ * depth. `t` is Timeline time here, as the sound was placed by its timestamps.
+ */
+export function duckingVolume(ducking: AudioDucking): string {
+  const s = (us: number) => (us / 1_000_000).toFixed(6);
+  const terms = ducking.ranges.map((range) =>
+    ducking.fadeUs === 0
+      ? `between(t,${s(range.startUs)},${s(range.endUs)})`
+      : `clip(min((t-${s(range.startUs - ducking.fadeUs)})/${s(ducking.fadeUs)},(${s(range.endUs + ducking.fadeUs)}-t)/${s(ducking.fadeUs)}),0,1)`,
+  );
+  return `volume=eval=frame:volume='1-${(1 - ducking.level).toFixed(6)}*(${terms.join("+")})'`;
 }
 
 export function buildFfmpegPlan(graph: RenderGraph, options: FfmpegPlanOptions): FfmpegRenderPlan {
@@ -326,6 +349,7 @@ export function buildFfmpegPlan(graph: RenderGraph, options: FfmpegPlanOptions):
                 `afade=t=${fade.type}:st=${String(fade.startUs)}us:d=${String(fade.durationUs)}us:curve=tri`,
             ),
             `volume=${node.gain.toFixed(6)}`,
+            ...(node.ducking === undefined ? [] : [duckingVolume(node.ducking)]),
           ].join(",")}${label(node.id)}`,
         );
         break;

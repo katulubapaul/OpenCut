@@ -1,5 +1,6 @@
 import {
   isClipAudible,
+  speechRanges,
   MAX_CLIP_SPEED,
   MIN_CLIP_SPEED,
   type ClipV1,
@@ -141,6 +142,10 @@ export function compileRenderGraph(
   let pendingText: TextItem[] = [];
   let textBatch = 0;
   const audio: AudioNode[] = [];
+  // Music under speech is lowered at the same times as in the Preview.
+  const ducking = variant.ducking;
+  const musicTracks = new Set(ducking?.musicTrackIds ?? []);
+  const speech = ducking === undefined ? [] : speechRanges(snapshot, variant, ducking);
 
   const flushText = () => {
     if (pendingText.length === 0) return;
@@ -494,6 +499,15 @@ export function compileRenderGraph(
           nodes.push(trim);
           audioTrim = trim.id;
         }
+        // The speech ranges whose fades reach into this sound.
+        const lowered =
+          ducking === undefined || !musicTracks.has(track.id)
+            ? []
+            : speech.filter(
+                (range) =>
+                  range.startUs - ducking.fadeUs < audioEndUs &&
+                  range.endUs + ducking.fadeUs > audioStartUs,
+              );
         const node: AudioNode = {
           id: `audio:${clip.id}`,
           type: "audio",
@@ -501,6 +515,9 @@ export function compileRenderGraph(
           gain: clip.gain,
           delayUs: audioStartUs,
           fades,
+          ...(ducking === undefined || lowered.length === 0
+            ? {}
+            : { ducking: { level: ducking.level, fadeUs: ducking.fadeUs, ranges: lowered } }),
         };
         nodes.push(node);
         audio.push(node);
