@@ -106,6 +106,8 @@ async function main(): Promise<void> {
         }),
       },
       // Automatic reframing follows subjects with FFmpeg on this computer.
+      // Voice-over recordings are saved with the same FFmpeg.
+      recordings: { media },
       reframe: { tracker: (request) => trackSubjectWithFfmpeg(media, request) },
       mediaJobs: {
         // Each job runs in its own worker process. Without FFmpeg, jobs fail with

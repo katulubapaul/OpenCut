@@ -187,7 +187,7 @@ export class FakeServiceClient implements ServiceClient {
     }
     this.projects = this.projects.filter((item) => item !== project);
     this.trash = [
-      { ...project, trashedAt: "2025-01-02T00:00:00.000Z", exportCount: 0 },
+      { ...project, trashedAt: "2025-01-02T00:00:00.000Z", exportCount: 0, recordingCount: 0 },
       ...this.trash,
     ];
   }
@@ -229,6 +229,22 @@ export class FakeServiceClient implements ServiceClient {
   public async loadProject(projectId: string): Promise<ProjectSnapshotV1> {
     this.record("loadProject", [projectId]);
     return structuredClone(this.snapshot);
+  }
+
+  /** Result returned by uploadRecording(); its asset is added to the snapshot. */
+  public recordingResult: ImportAssetsResponseV1 | null = null;
+
+  public async uploadRecording(
+    projectId: string,
+    recording: Blob,
+  ): Promise<ImportAssetsResponseV1> {
+    this.record("uploadRecording", [projectId, recording]);
+    const result = this.recordingResult;
+    if (result === null) throw new Error("No recording result is set");
+    const assets = { ...this.snapshot.assets };
+    for (const { asset } of result.accepted) assets[asset.id] = asset;
+    this.snapshot = { ...this.snapshot, revision: result.revision, assets };
+    return structuredClone(result);
   }
 
   public async importAssets(

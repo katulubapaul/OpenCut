@@ -51,17 +51,26 @@ export function externalLink(url: string, serviceOrigin: string): string | null 
 }
 
 /**
- * Browser permissions the editor uses. Everything else (camera, location, notifications,
- * and so on) is refused. The microphone will be added with voice-over recording.
+ * Browser permissions the editor uses: fullscreen, copying, and the microphone (for
+ * voice-overs). The camera, location, notifications, and everything else are refused.
  */
 const ALLOWED_PERMISSIONS = new Set(["fullscreen", "clipboard-sanitized-write"]);
 
+/**
+ * `mediaTypes` are the kinds of device a `media` request asks for. Only sound is allowed:
+ * a request that includes the camera (or does not say) is refused.
+ */
 export function allowPermission(
   permission: string,
   requestingUrl: string,
   serviceOrigin: string,
+  mediaTypes: readonly string[] = [],
 ): boolean {
-  return ALLOWED_PERMISSIONS.has(permission) && isAppUrl(requestingUrl, serviceOrigin);
+  if (!isAppUrl(requestingUrl, serviceOrigin)) return false;
+  if (permission === "media") {
+    return mediaTypes.length > 0 && mediaTypes.every((type) => type === "audio");
+  }
+  return ALLOWED_PERMISSIONS.has(permission);
 }
 
 /** The address that opens the editor with this launch's session. */

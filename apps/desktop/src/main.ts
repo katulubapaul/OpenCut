@@ -103,11 +103,17 @@ async function launch(): Promise<void> {
   }
 
   const defaultSession = session.defaultSession;
-  defaultSession.setPermissionRequestHandler((contents, permission, callback) => {
-    callback(allowPermission(permission, contents.getURL(), ready.origin));
+  defaultSession.setPermissionRequestHandler((contents, permission, callback, details) => {
+    const mediaTypes = "mediaTypes" in details ? (details.mediaTypes ?? []) : [];
+    callback(allowPermission(permission, contents.getURL(), ready.origin, mediaTypes));
   });
-  defaultSession.setPermissionCheckHandler((_contents, permission, requestingOrigin) =>
-    allowPermission(permission, requestingOrigin, ready.origin),
+  defaultSession.setPermissionCheckHandler((_contents, permission, requestingOrigin, details) =>
+    allowPermission(
+      permission,
+      requestingOrigin,
+      ready.origin,
+      details.mediaType === undefined ? [] : [details.mediaType],
+    ),
   );
   // Requests may only go to the Local Service (the page's own CSP says the same).
   defaultSession.webRequest.onBeforeRequest((details, callback) => {
