@@ -326,6 +326,15 @@ export interface EditorStore {
    * Saves a voice-over recording in the Project and imports it, then reloads the Project.
    * Resolves with the new asset, or the failure for the recorder to show.
    */
+  /**
+   * Holds the frame at `atUs` of a video Clip for `durationUs`: saves the frame as a
+   * picture, then splits the Clip there and puts the picture in between, as one edit.
+   */
+  insertFreezeFrame(
+    ref: ClipRef,
+    atUs: number,
+    durationUs: number,
+  ): Promise<{ ok: true } | { ok: false; error: StructuredError | null }>;
   saveRecording(
     recording: Blob,
   ): Promise<{ ok: true; asset: SourceAssetV1 } | { ok: false; error: StructuredError | null }>;
@@ -574,6 +583,7 @@ const COMMAND_LABELS: Readonly<Record<EditCommandV1["type"], string>> = {
   style_text_overlays: "text style",
   set_clip_audio: "audio change",
   set_clip_speed: "speed change",
+  insert_freeze_frame: "freeze frame",
 };
 
 /**
@@ -1281,6 +1291,70 @@ export function createEditorStore(options: EditorStoreOptions): EditorStore {
         } finally {
           endOperation(operationId);
         }
+      });
+    },
+
+    insertFreezeFrame(ref, atUs, durationUs) {
+      return enqueueMutation(async () => {
+        const snapshot = state.project.snapshot;
+        const variant = snapshot === null ? undefined : activeVariant(snapshot);
+        const clip = variant?.tracks
+          .find((track) => track.id === ref.trackId)
+          ?.clips.find((item) => item.id === ref.clipId);
+        if (snapshot === null || variant === undefined || clip?.assetId == null) {
+          return { ok: false as const, error: null };
+        }
+        const generation = sessionGeneration;
+        const operationId = beginOperation("import_assets", "Saving the frame");
+        try {
+          const offsetUs = Math.min(
+            Math.max(0, atUs - clip.timelineStartUs),
+            clip.timelineDurationUs - 1,
+          );
+          const sourceTimeUs =
+            clip.sourceStartUs +
+            Math.floor((clip.sourceDurationUs * offsetUs) / clip.timelineDurationUs);
+          const result = await client.captureFrame(snapshot.projectId, clip.assetId, sourceTimeUs);
+          const picture = result.accepted[0]?.asset;
+          if (generation !== sessionGeneration || picture === undefined) {
+            return { ok: false as const, error: null };
+          }
+          const latest = await client.loadProject(snapshot.projectId);
+          if (generation !== sessionGeneration) return { ok: false as const, error: null };
+          acceptSnapshot(latest);
+          // The picture is placed like the video (crop, position, reframing), so the
+          // freeze looks like the moment it holds.
+          return { ok: true as const, picture: picture.id, transform: clip.transform };
+        } catch (error) {
+          return { ok: false as const, error: toServiceError(error).toStructured() };
+        } finally {
+          endOperation(operationId);
+        }
+      }).then(async (saved) => {
+        if (!saved.ok) return saved;
+        const frameId = createId();
+        const done = await store.dispatchCommand({
+          type: "insert_freeze_frame",
+          variantId: state.project.snapshot?.activeVariantId ?? "",
+          trackId: ref.trackId,
+          clipId: ref.clipId,
+          atUs,
+          rightClipId: createId(),
+          frame: {
+            id: frameId,
+            assetId: saved.picture,
+            timelineStartUs: atUs,
+            timelineDurationUs: durationUs,
+            sourceStartUs: 0,
+            sourceDurationUs: durationUs,
+            transform: saved.transform,
+            gain: null,
+            generatedContent: null,
+          },
+        });
+        if (!done) return { ok: false as const, error: null };
+        store.setSelection([{ trackId: ref.trackId, clipId: frameId }]);
+        return { ok: true as const };
       });
     },
 

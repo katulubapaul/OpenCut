@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import type { EditCommandV1, ProjectSnapshotV1 } from "@opencut/contracts";
+import type { EditCommandV1, ProjectSnapshotV1, SourceAssetV1 } from "@opencut/contracts";
 import { ProjectBuilder } from "@opencut/test-fixtures/builders";
 import { MEDIA_FIXTURES } from "@opencut/test-fixtures/media";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
@@ -159,3 +159,92 @@ describe("Clip tab speed", () => {
     expect(screen.getByTestId("speed-length").textContent).toBe("00:04.000");
   });
 });
+
+const FRAME: SourceAssetV1 = {
+  id: "asset-frame",
+  kind: "image",
+  sourceUri: "file:///data/projects/p/frames/Frame%201.5s%20abcd.png",
+  fingerprint: "e".repeat(64),
+  probe: MEDIA_FIXTURES.youtubeImage.expectedProbe,
+  proxy: null,
+  availability: "available",
+};
+
+describe("Clip tab freeze frame", () => {
+  it("holds the frame at the playhead as one edit, then selects the held picture", async () => {
+    const { client, store } = await open();
+    client.frameAsset = FRAME;
+    act(() => store.setSelection([{ trackId: "video-1", clipId: "shot" }]));
+    act(() => store.setPlayhead(1_500_000));
+
+    commitField("Hold for (seconds)", "3");
+    fireEvent.click(within(panel()).getByRole("button", { name: "Freeze frame at 00:01.500" }));
+
+    await waitFor(() =>
+      expect(within(panel()).getByRole("status").textContent).toContain(
+        "Froze the frame at 00:01.500 for 00:03.000",
+      ),
+    );
+    // The frame 1.5 s into the clip is 1.5 s into its source (it starts at 0).
+    expect(client.callsTo("captureFrame")[0]?.args.slice(1)).toEqual(["lecture", 1_500_000]);
+    const commands = client
+      .callsTo("applyCommand")
+      .map((call) => (call.args[1] as { command: EditCommandV1 }).command);
+    expect(commands).toEqual([
+      expect.objectContaining({
+        type: "insert_freeze_frame",
+        trackId: "video-1",
+        clipId: "shot",
+        atUs: 1_500_000,
+        frame: expect.objectContaining({
+          assetId: "asset-frame",
+          timelineStartUs: 1_500_000,
+          timelineDurationUs: 3 * S,
+          gain: null,
+        }),
+      }),
+    ]);
+    const tracks =
+      store.getState().project.snapshot!.variants[
+        store.getState().project.snapshot!.activeVariantId
+      ]!.tracks;
+    const starts = tracks[0]!.clips
+      .map((clip) => [clip.assetId, clip.timelineStartUs, clip.timelineDurationUs])
+      .sort((a, b) => Number(a[1]) - Number(b[1]));
+    expect(starts).toEqual([
+      ["lecture", 0, 1_500_000],
+      ["asset-frame", 1_500_000, 3 * S],
+      ["lecture", 4_500_000, 2_500_000],
+      ["lecture", 7 * S, 2 * S],
+      ["slide", 9 * S, S],
+    ]);
+    expect(store.getState().selection.clips[0]?.clipId).toBe(
+      (commands[0] as Extract<EditCommandV1, { type: "insert_freeze_frame" }>).frame.id,
+    );
+  });
+
+  it("asks for the playhead on the clip, and says when the frame could not be saved", async () => {
+    const { client, store } = await open();
+    act(() => store.setSelection([{ trackId: "video-1", clipId: "next" }]));
+    act(() => store.setPlayhead(S));
+    expect(within(panel()).getByRole("button", { name: /^Freeze frame at/ })).toHaveProperty(
+      "disabled",
+      true,
+    );
+    expect(within(panel()).getByText(/Move the playhead onto this clip/)).toBeTruthy();
+
+    act(() => store.setPlayhead(5 * S));
+    client.frameAsset = null;
+    fireEvent.click(within(panel()).getByRole("button", { name: "Freeze frame at 00:05.000" }));
+    expect((await within(panel()).findByRole("alert")).textContent).toMatch(
+      /^The frame was not held\./,
+    );
+    expect(client.callsTo("applyCommand")).toHaveLength(0);
+  });
+});
+
+function commitField(label: string, value: string): void {
+  const field = within(panel()).getByLabelText(label);
+  fireEvent.change(field, { target: { value } });
+  fireEvent.blur(field);
+}

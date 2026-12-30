@@ -1,3 +1,5 @@
+import { FrameService } from "../frames/frame-service.js";
+import { frameRoutes } from "../frames/frame-routes.js";
 import { RecordingService, type RecordingMedia } from "../recordings/recording-service.js";
 import { recordingRoutes } from "../recordings/recording-routes.js";
 import { ProjectSnapshotStore, type AtomicWriteFileSystem } from "@opencut/project-store/snapshots";
@@ -61,7 +63,10 @@ export interface ProjectApiOptions {
   readonly autosave?: ProjectAutosaveOptions;
   /** FFprobe adapter and importable directories for Source Asset import. */
   readonly assetImport?: AssetImportOptions;
-  /** FFmpeg for saving voice-over recordings. Defaults to adapters that search PATH. */
+  /**
+   * FFmpeg for saving voice-over recordings and freeze frames. Defaults to adapters that
+   * search PATH.
+   */
   readonly recordings?: { readonly media?: RecordingMedia };
   /** Render Jobs. The launcher defaults to forked Render Workers using FFmpeg on PATH. */
   readonly renders?: { readonly launcher?: RenderWorkerLauncher; readonly timeoutMs?: number };
@@ -352,6 +357,14 @@ export function createProjectApi(options: ProjectApiOptions = {}): ProjectApi {
             projects: projectService,
             media: options.recordings?.media ?? createMediaProcessAdapters(),
             ...(options.now === undefined ? {} : { now: options.now }),
+          }),
+        ),
+        ...frameRoutes(
+          new FrameService({
+            storagePaths: context.storage.paths,
+            projects: projectService,
+            media: options.recordings?.media ?? createMediaProcessAdapters(),
+            mediaRoots: options.assetImport?.mediaRoots ?? [],
           }),
         ),
         ...recoveryRoutes(recoveryService),

@@ -1,5 +1,7 @@
 import {
   clipSpeed,
+  MAX_FREEZE_FRAME_US,
+  MIN_FREEZE_FRAME_US,
   MAX_CLIP_SPEED,
   MIN_CLIP_SPEED,
   timelineDurationAtSpeed,
@@ -140,7 +142,82 @@ function SpeedEditor({
   );
 }
 
+const DEFAULT_FREEZE_US = 2_000_000;
+
+function FreezeFrameEditor({
+  trackId,
+  clip,
+  announce,
+}: {
+  trackId: string;
+  clip: ClipV1;
+  /** Kept by the tab, as the held picture is selected afterwards and this form goes. */
+  announce: (message: string) => void;
+}) {
+  const { store } = useEditor();
+  const playheadUs = useEditorState((state) => state.playheadUs);
+  const [durationUs, setDurationUs] = useState(DEFAULT_FREEZE_US);
+  const [working, setWorking] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const inside =
+    playheadUs >= clip.timelineStartUs &&
+    playheadUs < clip.timelineStartUs + clip.timelineDurationUs;
+
+  async function hold(): Promise<void> {
+    setWorking(true);
+    setError(null);
+    announce("");
+    const atUs = store.getState().playheadUs;
+    const result = await store.insertFreezeFrame({ trackId, clipId: clip.id }, atUs, durationUs);
+    setWorking(false);
+    if (result.ok) {
+      announce(
+        `Froze the frame at ${formatTimecode(atUs)} for ${formatTimecode(durationUs)}. The rest of the clip plays after it.`,
+      );
+    } else {
+      setError(`The frame was not held. ${result.error?.message ?? "Try again."}`);
+    }
+  }
+
+  return (
+    <fieldset className="text-style-group">
+      <legend>Freeze frame</legend>
+      <div className="field-row">
+        <NumberField
+          label="Hold for (seconds)"
+          value={durationUs / 1_000_000}
+          min={MIN_FREEZE_FRAME_US / 1_000_000}
+          max={MAX_FREEZE_FRAME_US / 1_000_000}
+          step={0.1}
+          onCommit={(value) => setDurationUs(Math.round(value * 1_000_000))}
+        />
+      </div>
+      <div className="actions">
+        <button
+          type="button"
+          disabled={!inside || working}
+          aria-busy={working}
+          onClick={() => void hold()}
+        >
+          {working ? "Saving the frame…" : `Freeze frame at ${formatTimecode(playheadUs)}`}
+        </button>
+      </div>
+      <p className="hint">
+        {inside
+          ? "The picture at the playhead is held, and the clip carries on after it. Later clips on this track move along to make room. The sound pauses during the freeze."
+          : "Move the playhead onto this clip to choose the frame to hold."}
+      </p>
+      {error !== null ? (
+        <p role="alert" className="inline-alert">
+          {error}
+        </p>
+      ) : null}
+    </fieldset>
+  );
+}
+
 export function ClipPanel() {
+  const [announcement, setAnnouncement] = useState("");
   const snapshot = useEditorState((state) => state.project.snapshot);
   const selection = useEditorState((state) => state.selection.clips);
   const variant = activeVariant(snapshot);
@@ -153,12 +230,22 @@ export function ClipPanel() {
     <section aria-labelledby="clip-heading" className="clip-panel">
       <h3 id="clip-heading">Clip</h3>
       {track !== undefined && clip !== undefined && editable ? (
-        <SpeedEditor
-          key={`${track.id}:${clip.id}`}
-          snapshot={snapshot}
-          trackId={track.id}
-          clip={clip}
-        />
+        <>
+          <SpeedEditor
+            key={`${track.id}:${clip.id}`}
+            snapshot={snapshot}
+            trackId={track.id}
+            clip={clip}
+          />
+          {track.kind === "video" && snapshot.assets[clip.assetId ?? ""]?.kind === "video" ? (
+            <FreezeFrameEditor
+              key={`freeze:${track.id}:${clip.id}`}
+              trackId={track.id}
+              clip={clip}
+              announce={setAnnouncement}
+            />
+          ) : null}
+        </>
       ) : (
         <p className="hint" data-testid="clip-selection-hint">
           {clip !== undefined
@@ -166,6 +253,9 @@ export function ClipPanel() {
             : "Select a video or audio clip on the timeline to play it faster or slower."}
         </p>
       )}
+      <p role="status" className="visually-hidden">
+        {announcement}
+      </p>
     </section>
   );
 }

@@ -4,6 +4,7 @@ import {
   CreateProjectRequestV1Schema,
   HistoryRequestV1Schema,
   ImportAssetsRequestV1Schema,
+  CaptureFrameRequestV1Schema,
   ImportAssetsResponseV1Schema,
   MediaUrlResponseV1Schema,
   DerivedMediaUrlResponseV1Schema,
@@ -201,6 +202,12 @@ export interface ServiceClient {
    * Answers like an import, with the new asset accepted.
    */
   uploadRecording(projectId: string, recording: Blob): Promise<ImportAssetsResponseV1>;
+  /** Saves one frame of a video asset as a picture in the Project and imports it. */
+  captureFrame(
+    projectId: string,
+    assetId: string,
+    sourceTimeUs: number,
+  ): Promise<ImportAssetsResponseV1>;
   /** A short-lived, same-origin link that media elements can load for one asset. */
   getMediaUrl(projectId: string, assetId: string): Promise<MediaUrlResponseV1>;
   /** A signed link to the asset's generated thumbnail; fails with 404 before it exists. */
@@ -615,6 +622,15 @@ export function createServiceClient(options: ServiceClientOptions): ServiceClien
         undefined,
         Math.max(timeoutMs, RECORDING_UPLOAD_TIMEOUT_MS),
       );
+    },
+
+    async captureFrame(projectId, assetId, sourceTimeUs) {
+      const body = validateRequest(CaptureFrameRequestV1Schema, {
+        schemaVersion: CONTRACT_SCHEMA_VERSION,
+        assetId,
+        sourceTimeUs,
+      });
+      return request("POST", projectPath(projectId, "/frames"), ImportAssetsResponseV1Schema, body);
     },
 
     async listMcpServers(projectId) {

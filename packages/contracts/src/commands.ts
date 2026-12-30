@@ -217,6 +217,22 @@ export const EditCommandV1Schema = z.discriminatedUnion("type", [
   z
     .object({
       /**
+       * Holds a frame: splits the video Clip at `atUs` (when inside it), moves the Clips
+       * after `atUs` on the Track later by the freeze's length, and puts `frame` (a
+       * picture Clip of that frame) in the gap. One edit.
+       */
+      type: z.literal("insert_freeze_frame"),
+      ...commandTargetSchema,
+      trackId: IdSchema,
+      clipId: IdSchema,
+      atUs: z.number().int().nonnegative().safe(),
+      rightClipId: IdSchema,
+      frame: ClipV1Schema,
+    })
+    .strict(),
+  z
+    .object({
+      /**
        * Plays a Clip faster or slower. Its source range is kept and its Timeline length
        * changes. With `ripple`, later Clips on the same Track move by the change in length.
        */

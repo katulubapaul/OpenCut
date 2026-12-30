@@ -24,6 +24,7 @@ export const SERVICE_ERROR_CODES = {
   projectNotFound: "PROJECT_NOT_FOUND",
   projectBusy: "PROJECT_BUSY",
   recordingUnreadable: "RECORDING_UNREADABLE",
+  frameUnavailable: "FRAME_UNAVAILABLE",
   projectDataInvalid: "PROJECT_DATA_INVALID",
   idempotencyKeyRequired: "IDEMPOTENCY_KEY_REQUIRED",
   idempotencyKeyInvalid: "IDEMPOTENCY_KEY_INVALID",
