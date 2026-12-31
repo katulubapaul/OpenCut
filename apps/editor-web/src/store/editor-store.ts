@@ -25,6 +25,7 @@ import type {
   WebSocketEventV1,
   SourceAssetV1,
   LoudnessV1,
+  ExportPresetId,
 } from "@opencut/contracts";
 
 import {
@@ -377,7 +378,7 @@ export interface EditorStore {
   /** Queues an export of the current revision. Rendering never changes the Project. */
   startRender(input: {
     variantId: string;
-    preset: "youtube" | "tiktok";
+    preset: ExportPresetId;
     fileName: string | null;
   }): Promise<RenderJobV1 | null>;
   cancelRender(renderId: string): Promise<boolean>;

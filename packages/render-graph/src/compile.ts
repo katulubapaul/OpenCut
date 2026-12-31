@@ -17,6 +17,7 @@ import {
   sourceTimeThrough,
   transitionWindows,
   type TransitionWindow,
+  PREVIEW_CANVAS_SIZES,
 } from "@opencut/preview-engine";
 import { transitionKind } from "@opencut/transitions";
 
@@ -282,7 +283,8 @@ export function compileRenderGraph(
     endUs: number,
   ): Omit<BlurNode, "base"> | null => {
     const { width: W, height: H } = preset;
-    const toPx = W / canvas.width;
+    // Strength is in pixels of the Timeline's canvas (1920 wide in 16:9), as in the Preview.
+    const toPx = W / PREVIEW_CANVAS_SIZES[preset.aspectRatio].width;
     const x0 = Math.max(0, Math.round(content.region.x * W));
     const y0 = Math.max(0, Math.round(content.region.y * H));
     const x1 = Math.min(W, Math.round((content.region.x + content.region.width) * W));

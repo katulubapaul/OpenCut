@@ -323,6 +323,7 @@ describe("Render Jobs", () => {
     const options = api.renders.exportOptions(snapshot.projectId);
     expect(options.presets.map((preset) => preset.summary)).toEqual([
       "Horizontal 16:9, 1920 x 1080, 30 fps, MP4 (H.264 video, AAC audio)",
+      "Horizontal 16:9, 3840 x 2160 (4K), 30 fps, MP4 (H.264 video, AAC audio). Takes about four times as long as 1080p.",
       "Vertical 9:16, 1080 x 1920, 30 fps, MP4 (H.264 video, AAC audio)",
     ]);
     expect(options.destinationFolder).toBe(
