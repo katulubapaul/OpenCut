@@ -20,22 +20,39 @@ import { RECORDINGS_FOLDER } from "../projects/project-media-folders.js";
 import type { ProjectService } from "../projects/project-service.js";
 
 /*
- * Voice-over recordings made in the editor. The browser records with the microphone and
- * uploads the file; the service keeps it in the Project's `recordings` folder and imports
- * it like any other audio file, so it can be placed, trimmed, and exported.
+ * Recordings made in the editor: voice-overs (the microphone), screen recordings (the
+ * screen, with the microphone and the computer's sound), and camera recordings (the
+ * webcam, recorded next to a screen recording). The browser records and uploads the
+ * file; the service keeps it in the Project's `recordings` folder and imports it like any
+ * other media file, so it can be placed, trimmed, and exported.
  *
- * Browsers write recordings without their length in the file, so FFmpeg copies the
- * sound into a new file (without re-encoding) that has it. The recording is OpenCut's
- * own file: it is deleted with the Project when the Project is deleted permanently.
+ * Browsers write recordings without their length or a seek index in the file, so FFmpeg
+ * copies the streams into a new file (without re-encoding) that has them. The recording
+ * is OpenCut's own file: it is deleted with the Project when the Project is deleted
+ * permanently.
  */
 
-/** Largest recording accepted: about three hours of speech at the browser's usual rate. */
-export const MAX_RECORDING_BYTES = 200 * 1024 * 1024;
+/** What was recorded. It names the file and decides which formats are accepted. */
+export type RecordingKind = "voice" | "screen" | "camera";
 
-/** Recording formats browsers produce, and the file extension each is kept with. */
-const FORMATS: Readonly<Record<string, string>> = {
-  "audio/webm": "webm",
-  "audio/ogg": "ogg",
+export const RECORDING_KINDS: readonly RecordingKind[] = ["voice", "screen", "camera"];
+
+/** Largest voice-over accepted: about three hours of speech at the browser's usual rate. */
+export const MAX_RECORDING_BYTES = 200 * 1024 * 1024;
+/** Largest screen or camera recording: about three hours at a browser's usual 5 Mbit/s. */
+export const MAX_VIDEO_RECORDING_BYTES = 8 * 1024 * 1024 * 1024;
+
+/** Formats browsers produce for each kind, and the file extension each is kept with. */
+const FORMATS: Readonly<Record<RecordingKind, Readonly<Record<string, string>>>> = {
+  voice: { "audio/webm": "webm", "audio/ogg": "ogg" },
+  screen: { "video/webm": "webm", "video/x-matroska": "mkv", "video/mp4": "mp4" },
+  camera: { "video/webm": "webm", "video/x-matroska": "mkv", "video/mp4": "mp4" },
+};
+
+const FILE_NAMES: Readonly<Record<RecordingKind, string>> = {
+  voice: "Voice-over",
+  screen: "Screen recording",
+  camera: "Camera",
 };
 
 export { RECORDINGS_FOLDER } from "../projects/project-media-folders.js";
@@ -49,9 +66,12 @@ export interface RecordingServiceOptions {
   readonly now?: () => Date;
   readonly createId?: () => string;
   readonly maxBytes?: number;
+  readonly maxVideoBytes?: number;
 }
 
 export interface RecordingUpload {
+  /** Default "voice". */
+  readonly kind?: RecordingKind;
   readonly contentType: string | undefined;
   readonly body: Readable;
   readonly signal?: AbortSignal;
@@ -69,7 +89,7 @@ export async function recordingCount(
 ): Promise<number> {
   try {
     const names = await readdir(recordingsFolder(storagePaths, projectId));
-    return names.filter((name) => /\.(webm|ogg)$/i.test(name)).length;
+    return names.filter((name) => /\.(webm|ogg|mkv|mp4)$/i.test(name)).length;
   } catch {
     return 0;
   }
@@ -80,14 +100,14 @@ function stamp(date: Date): string {
   return `${String(date.getFullYear())}-${two(date.getMonth() + 1)}-${two(date.getDate())} ${two(date.getHours())}.${two(date.getMinutes())}.${two(date.getSeconds())}`;
 }
 
-function formatOf(contentType: string | undefined): string {
+function formatOf(kind: RecordingKind, contentType: string | undefined): string {
   const mediaType = contentType?.split(";")[0]?.trim().toLowerCase() ?? "";
-  const extension = FORMATS[mediaType];
+  const extension = FORMATS[kind][mediaType];
   if (extension === undefined) {
     throw new ServiceError(
       415,
       SERVICE_ERROR_CODES.unsupportedMediaType,
-      "Recordings must be uploaded as audio/webm or audio/ogg.",
+      `${FILE_NAMES[kind]} recordings must be uploaded as ${Object.keys(FORMATS[kind]).join(" or ")}.`,
     );
   }
   return extension;
@@ -120,6 +140,7 @@ export class RecordingService {
   readonly #now: () => Date;
   readonly #createId: () => string;
   readonly #maxBytes: number;
+  readonly #maxVideoBytes: number;
 
   public constructor(options: RecordingServiceOptions) {
     this.#storagePaths = options.storagePaths;
@@ -128,11 +149,14 @@ export class RecordingService {
     this.#now = options.now ?? (() => new Date());
     this.#createId = options.createId ?? randomUUID;
     this.#maxBytes = options.maxBytes ?? MAX_RECORDING_BYTES;
+    this.#maxVideoBytes = options.maxVideoBytes ?? MAX_VIDEO_RECORDING_BYTES;
   }
 
   /** Saves an uploaded recording in the Project and imports it as a Source Asset. */
   public async save(projectId: string, upload: RecordingUpload): Promise<ImportAssetsResponseV1> {
-    const extension = formatOf(upload.contentType);
+    const kind = upload.kind ?? "voice";
+    const extension = formatOf(kind, upload.contentType);
+    const video = kind !== "voice";
     // Throws PROJECT_NOT_FOUND for unknown or trashed Projects (and checks the id).
     this.#projects.loadProject(projectId);
 
@@ -142,13 +166,16 @@ export class RecordingService {
     const uploaded = join(directories.temporaryRoot, `recording-${id}.upload.${extension}`);
     const fixed = join(directories.temporaryRoot, `recording-${id}.${extension}`);
     const folder = join(directories.projectRoot, RECORDINGS_FOLDER);
-    const final = join(folder, `Voice-over ${stamp(this.#now())} ${id.slice(0, 4)}.${extension}`);
+    const final = join(
+      folder,
+      `${FILE_NAMES[kind]} ${stamp(this.#now())} ${id.slice(0, 4)}.${extension}`,
+    );
 
     await mkdir(directories.temporaryRoot, { recursive: true });
     try {
       await pipeline(
         upload.body,
-        byteLimit(this.#maxBytes),
+        byteLimit(video ? this.#maxVideoBytes : this.#maxBytes),
         createWriteStream(uploaded, { flags: "wx" }),
         {
           ...(upload.signal === undefined ? {} : { signal: upload.signal }),
@@ -158,7 +185,15 @@ export class RecordingService {
         await this.#media.ffmpeg({
           policy,
           inputs: [{ path: uploaded }],
-          outputs: [{ path: fixed, options: ["-map", "0:a:0", "-vn", "-c:a", "copy"] }],
+          outputs: [
+            {
+              path: fixed,
+              // A video keeps its picture and sound (if any); a voice-over only its sound.
+              options: video
+                ? ["-map", "0:v:0", "-map", "0:a:0?", "-c", "copy"]
+                : ["-map", "0:a:0", "-vn", "-c:a", "copy"],
+            },
+          ],
           ...(upload.signal === undefined ? {} : { signal: upload.signal }),
         });
       } catch (error) {
@@ -168,7 +203,9 @@ export class RecordingService {
         throw new ServiceError(
           422,
           SERVICE_ERROR_CODES.recordingUnreadable,
-          "The recording could not be saved because it has no readable sound. Record it again.",
+          video
+            ? "The recording could not be saved because it has no readable picture. Record it again."
+            : "The recording could not be saved because it has no readable sound. Record it again.",
         );
       }
       await mkdir(folder, { recursive: true });

@@ -51,14 +51,15 @@ export function externalLink(url: string, serviceOrigin: string): string | null 
 }
 
 /**
- * Browser permissions the editor uses: fullscreen, copying, and the microphone (for
- * voice-overs). The camera, location, notifications, and everything else are refused.
+ * Browser permissions the editor uses: fullscreen, copying, the microphone (voice-overs
+ * and screen recordings), the camera and screen capture (screen recordings). Location,
+ * notifications, and everything else are refused.
  */
-const ALLOWED_PERMISSIONS = new Set(["fullscreen", "clipboard-sanitized-write"]);
+const ALLOWED_PERMISSIONS = new Set(["fullscreen", "clipboard-sanitized-write", "display-capture"]);
 
 /**
- * `mediaTypes` are the kinds of device a `media` request asks for. Only sound is allowed:
- * a request that includes the camera (or does not say) is refused.
+ * `mediaTypes` are the kinds of device a `media` request asks for: the microphone
+ * ("audio") and the camera ("video"). A request that does not say is refused.
  */
 export function allowPermission(
   permission: string,
@@ -68,7 +69,9 @@ export function allowPermission(
 ): boolean {
   if (!isAppUrl(requestingUrl, serviceOrigin)) return false;
   if (permission === "media") {
-    return mediaTypes.length > 0 && mediaTypes.every((type) => type === "audio");
+    return (
+      mediaTypes.length > 0 && mediaTypes.every((type) => type === "audio" || type === "video")
+    );
   }
   return ALLOWED_PERMISSIONS.has(permission);
 }

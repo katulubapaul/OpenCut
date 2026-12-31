@@ -1,7 +1,9 @@
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 
-import { app, BrowserWindow, dialog, Menu, session, shell } from "electron";
+import { app, BrowserWindow, desktopCapturer, dialog, Menu, session, shell } from "electron";
+
+import { captureChoices } from "./display-capture.js";
 
 import { serviceEnvironment } from "./service-env.js";
 import { ServiceStartError, startLocalService, type RunningService } from "./service-process.js";
@@ -116,6 +118,50 @@ async function launch(): Promise<void> {
       details.mediaType === undefined ? [] : [details.mediaType],
     ),
   );
+  // Screen recording: the person picks a screen or window in a native dialog.
+  defaultSession.setDisplayMediaRequestHandler((request, callback) => {
+    if (!isAppUrl(request.securityOrigin, ready.origin) || mainWindow === null) {
+      callback(null);
+      return;
+    }
+    const owner = mainWindow;
+    void (async () => {
+      try {
+        const sources = await desktopCapturer.getSources({
+          types: ["screen", "window"],
+          thumbnailSize: { width: 0, height: 0 },
+        });
+        const choices = captureChoices(
+          sources.filter((source) => source.id.startsWith("screen:")),
+          sources.filter((source) => source.id.startsWith("window:")),
+          owner.getTitle(),
+        );
+        const { response } = await dialog.showMessageBox(owner, {
+          type: "question",
+          title: "Record the screen",
+          message: "What do you want to record?",
+          buttons: [...choices.labels],
+          defaultId: 0,
+          cancelId: choices.labels.length - 1,
+          noLink: true,
+        });
+        const chosen = choices.sources[response] ?? null;
+        const source = chosen === null ? undefined : sources.find((item) => item.id === chosen.id);
+        if (source === undefined) {
+          callback(null);
+          return;
+        }
+        // The computer's sound can be captured on Windows only.
+        callback(
+          request.audioRequested && process.platform === "win32"
+            ? { video: source, audio: "loopback" }
+            : { video: source },
+        );
+      } catch {
+        callback(null);
+      }
+    })();
+  });
   // Requests may only go to the Local Service (the page's own CSP says the same).
   defaultSession.webRequest.onBeforeRequest((details, callback) => {
     callback({ cancel: !isServiceRequest(details.url, ready.origin) });

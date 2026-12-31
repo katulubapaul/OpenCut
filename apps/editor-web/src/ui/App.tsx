@@ -3,6 +3,7 @@ import { lazy, Suspense, useEffect } from "react";
 import type { CommandRegistry } from "../commands/command-registry.js";
 import type { CommandContext } from "../commands/core-commands.js";
 import type { MicrophoneAccess } from "../audio/microphone.js";
+import type { ScreenRecorderAccess } from "../recording/screen-recorder.js";
 import type { PreviewEnvironment } from "../preview/preview-environment.js";
 import type { EditorStore } from "../store/editor-store.js";
 import { EditorProvider, useEditorState } from "./editor-context.js";
@@ -27,13 +28,16 @@ export interface AppProps {
   previewEnvironment?: PreviewEnvironment | undefined;
   /** The microphone for voice-overs. Defaults to the browser's. */
   microphone?: MicrophoneAccess | undefined;
+  /** Screen recording for the Record tab. Defaults to the browser's. */
+  screenRecorder?: ScreenRecorderAccess | undefined;
 }
 
 function AppShell({
   keyboardTarget,
   previewEnvironment,
   microphone,
-}: Pick<AppProps, "keyboardTarget" | "previewEnvironment" | "microphone">) {
+  screenRecorder,
+}: Pick<AppProps, "keyboardTarget" | "previewEnvironment" | "microphone" | "screenRecorder">) {
   useKeyboardShortcuts(keyboardTarget);
   const projectReady = useEditorState((state) => state.project.status === "ready");
   useEffect(() => {
@@ -50,7 +54,11 @@ function AppShell({
             </p>
           }
         >
-          <EditorShell previewEnvironment={previewEnvironment} microphone={microphone} />
+          <EditorShell
+            previewEnvironment={previewEnvironment}
+            microphone={microphone}
+            screenRecorder={screenRecorder}
+          />
         </Suspense>
       ) : (
         <>
@@ -80,6 +88,7 @@ export function App({
   keyboardTarget,
   previewEnvironment,
   microphone,
+  screenRecorder,
 }: AppProps) {
   return (
     <EditorProvider store={store} registry={registry} isApple={isApple}>
@@ -87,6 +96,7 @@ export function App({
         keyboardTarget={keyboardTarget}
         previewEnvironment={previewEnvironment}
         microphone={microphone}
+        screenRecorder={screenRecorder}
       />
     </EditorProvider>
   );

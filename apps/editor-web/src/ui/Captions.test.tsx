@@ -163,6 +163,16 @@ describe("Caption generation", () => {
     const generator = () => screen.getByRole("group", { name: "Generate captions" });
     fireEvent.click(within(generator()).getByRole("button", { name: "Generate captions" }));
     await waitFor(() => expect(captionClips(store)).toHaveLength(2));
+    // The button stays disabled until generation has finished, a moment after the clips.
+    await waitFor(() =>
+      expect(
+        (
+          within(generator()).getByRole("button", {
+            name: "Generate captions",
+          }) as HTMLButtonElement
+        ).disabled,
+      ).toBe(false),
+    );
 
     fireEvent.click(within(generator()).getByRole("button", { name: "Generate captions" }));
     expect(within(generator()).getByRole("alert").textContent).toContain(

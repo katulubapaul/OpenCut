@@ -343,6 +343,7 @@ export interface EditorStore {
   ): Promise<{ ok: true } | { ok: false; error: StructuredError | null }>;
   saveRecording(
     recording: Blob,
+    kind?: "voice" | "screen" | "camera",
   ): Promise<{ ok: true; asset: SourceAssetV1 } | { ok: false; error: StructuredError | null }>;
   /** A same-origin URL media elements can load for an asset, or null when unavailable. */
   mediaUrl(assetId: string): Promise<string | null>;
@@ -1395,14 +1396,16 @@ export function createEditorStore(options: EditorStoreOptions): EditorStore {
       });
     },
 
-    saveRecording(recording) {
+    saveRecording(recording, kind = "voice") {
       return enqueueMutation(async () => {
         const snapshot = state.project.snapshot;
         if (snapshot === null) return { ok: false as const, error: null };
         const generation = sessionGeneration;
         const operationId = beginOperation("import_assets", "Saving the recording");
         try {
-          const result = deepFreeze(await client.uploadRecording(snapshot.projectId, recording));
+          const result = deepFreeze(
+            await client.uploadRecording(snapshot.projectId, recording, kind),
+          );
           const asset = result.accepted[0]?.asset;
           if (generation !== sessionGeneration || asset === undefined) {
             return { ok: false as const, error: null };

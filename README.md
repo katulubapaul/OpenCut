@@ -36,6 +36,13 @@ page lists each file's checksum, so you can check your download.
 - If OpenCut closes unexpectedly, it offers to recover your work on the next start.
 - Deleted projects go to the Trash, where you can restore them.
 
+**Recording**
+
+- Record the screen, a window or a browser tab for a tutorial, with your microphone, the
+  computer's sound (Windows and Chrome) and your webcam. The webcam lands in a corner of
+  the screen recording, or the bottom half of a vertical version.
+- Record a voice-over straight onto the timeline.
+
 **Editing**
 
 - A timeline with video, audio, caption and graphics tracks: split, trim, duplicate,
@@ -58,7 +65,6 @@ page lists each file's checksum, so you can check your download.
 **Sound**
 
 - Volume up to 400%, mute, and fades in and out for each clip.
-- Record a voice-over straight onto the timeline.
 - Ducking, which lowers music while someone speaks, and loudness levelling, which makes
   clips equally loud.
 
@@ -111,7 +117,19 @@ file to place it on the timeline at the playhead.
 By default you can import from your home folder (on Windows, `C:\Users\<you>`). To use
 other folders or drives, see [Settings](#settings).
 
-### 3. Edit on the timeline
+### 3. Record your screen (optional)
+
+Open the **Record** tab. Tick **Camera**, **Microphone** and **Computer sound** as you
+need, then click **Record screen at …**. Choose the screen or window to record (in the
+desktop app, from a short list; in a browser, in its own picker). After a 3-second
+countdown, OpenCut records until you click **Stop and add**, or until you stop sharing.
+Press `Escape` to throw the recording away.
+
+The screen recording is placed at the playhead and the webcam on a new track above it, in
+the bottom-right corner. Both are ordinary clips: move, trim or resize them, or pick
+another layout in the **Layout** tab. The files are kept with the project.
+
+### 4. Edit on the timeline
 
 Click the ruler to move the playhead, drag clips to move them, and drag their edges to
 trim them. The tabs on the right work on the selected clip or at the playhead. Click
@@ -135,14 +153,14 @@ trim them. The tabs on the right work on the selected clip or at the playhead. C
 | `Ctrl+Z` / `Ctrl+Y`   | Undo or redo                            |
 | `Ctrl+S`              | Save now (OpenCut also saves by itself) |
 
-### 4. Add titles and text
+### 5. Add titles and text
 
 Open the **Text** tab and click **Add text at playhead**. Type your text, then choose a
 font, size, colours, outline, shadow and background box, or click a title preset such as
 **Lower third**. Drag the text in the preview to place it. In the same tab you can add
 in, out and emphasis animations, or keyframes.
 
-### 5. Transcribe and add captions
+### 6. Transcribe and add captions
 
 Open the **Transcript** tab and click **Transcribe <file>…** next to a video or audio
 file. Choose the **Spoken language** and click **Review what will be sent**. With
@@ -158,7 +176,7 @@ a caption on the timeline to edit its text, timing and style.
 With a transcript, the **AI plan** tab can propose edits, for example "remove pauses and
 filler words" or "add chapters".
 
-### 6. Work on sound and picture
+### 7. Work on sound and picture
 
 - **Audio** tab: the clip's volume, mute and fades. **Level volume** makes the clip
   match a standard loudness. Under **Ducking**, mark a track as music and set how far it
@@ -172,7 +190,7 @@ filler words" or "add chapters".
 - **Markers** tab: name your markers. **Copy chapters** copies them in the format
   YouTube uses for chapters in a video description.
 
-### 7. Make a version for TikTok or Instagram
+### 8. Make a version for TikTok or Instagram
 
 Open the **Layout** tab, choose the **Shape of the new version** and click **Make
 vertical version** (or square or portrait). OpenCut copies your edit; the original stays
@@ -182,7 +200,7 @@ OpenCut keeps it in the frame. Switch between versions with **Edit this version*
 
 ![A vertical TikTok version with its safe zone](docs/screenshots/layout.png)
 
-### 8. Export
+### 9. Export
 
 Open the **Export** tab, choose the version and a preset, and check the size, length and
 destination. Click **Export YouTube video** (the button names the preset). You can keep

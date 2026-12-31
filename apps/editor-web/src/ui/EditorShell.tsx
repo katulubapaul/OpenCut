@@ -1,4 +1,5 @@
 import type { MicrophoneAccess } from "../audio/microphone.js";
+import type { ScreenRecorderAccess } from "../recording/screen-recorder.js";
 import { Children, useEffect, useRef, type CSSProperties, type ReactNode } from "react";
 
 import type { ConnectionStatus } from "../api/event-client.js";
@@ -23,6 +24,7 @@ import { AudioPanel } from "./AudioPanel.js";
 import { ClipPanel } from "./ClipPanel.js";
 import { MarkersPanel } from "./MarkersPanel.js";
 import { BlurPanel } from "./BlurPanel.js";
+import { RecordPanel } from "./RecordPanel.js";
 import { TextPanel } from "./TextPanel.js";
 import { TranscriptPanel } from "./TranscriptPanel.js";
 import { TransitionsPanel } from "./TransitionsPanel.js";
@@ -77,9 +79,11 @@ const CONNECTION_TEXT: Record<ConnectionStatus, string> = {
 export function EditorShell({
   previewEnvironment,
   microphone,
+  screenRecorder,
 }: {
   previewEnvironment?: PreviewEnvironment | undefined;
   microphone?: MicrophoneAccess | undefined;
+  screenRecorder?: ScreenRecorderAccess | undefined;
 }) {
   const state = useEditorState((current) => current);
   const headingRef = useRef<HTMLHeadingElement>(null);
@@ -155,6 +159,7 @@ export function EditorShell({
           <Inspector
             panels={{
               transcript: <TranscriptPanel />,
+              record: <RecordPanel recorder={screenRecorder} />,
               caption: <CaptionInspector />,
               text: <TextPanel />,
               audio: <AudioPanel microphone={microphone} />,

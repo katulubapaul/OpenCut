@@ -3041,6 +3041,41 @@ dl {
   transition: width 60ms linear;
 }
 
+/* Record tab: screen recording */
+.record-live .voice-over-dot {
+  animation: voice-over-pulse 1.2s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .record-live .voice-over-dot {
+    animation: none;
+  }
+}
+
+.record-panel .button-large {
+  display: inline-flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.record-countdown {
+  margin: 0 0 12px;
+  font-size: 1.5rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.record-camera-preview {
+  display: block;
+  width: 100%;
+  max-width: 240px;
+  aspect-ratio: 16 / 9;
+  margin-bottom: 10px;
+  border-radius: 8px;
+  background: #000;
+  object-fit: cover;
+}
+
 /* Timeline markers: a flag on the ruler, coloured by the marker's colour */
 .timeline-marker {
   --marker-color: #4b8cf5;
