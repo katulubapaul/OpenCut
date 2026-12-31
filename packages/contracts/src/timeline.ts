@@ -9,10 +9,17 @@ import {
   TimeUsSchema,
 } from "./common.js";
 
-export const AspectRatioSchema = z.enum(["16:9", "9:16"]);
-export const SafeZonePresetSchema = z.enum(["youtube", "tiktok"]);
+/** 16:9 (YouTube), 9:16 (TikTok, Reels, Shorts), 1:1 (square), 4:5 (portrait feed posts). */
+export const AspectRatioSchema = z.enum(["16:9", "9:16", "1:1", "4:5"]);
+export const SafeZonePresetSchema = z.enum(["youtube", "tiktok", "instagram"]);
 /** Export Presets: YouTube in 1080p or 4K, and TikTok. */
-export const ExportPresetIdSchema = z.enum(["youtube", "youtube_4k", "tiktok"]);
+export const ExportPresetIdSchema = z.enum([
+  "youtube",
+  "youtube_4k",
+  "tiktok",
+  "instagram_square",
+  "instagram_portrait",
+]);
 export type ExportPresetId = z.infer<typeof ExportPresetIdSchema>;
 export const TrackKindSchema = z.enum(["video", "audio", "caption", "graphic"]);
 export const AssetKindSchema = z.enum(["video", "audio", "image", "document"]);
@@ -264,3 +271,21 @@ export type ClipReframeV1 = z.infer<typeof ClipReframeV1Schema>;
 export type SourcePoint = z.infer<typeof SourcePointSchema>;
 export type FlaggedRange = z.infer<typeof FlaggedRangeSchema>;
 export type VisualTransform = z.infer<typeof VisualTransformSchema>;
+
+export type AspectRatio = z.infer<typeof AspectRatioSchema>;
+export type SafeZonePreset = z.infer<typeof SafeZonePresetSchema>;
+
+/** The Timeline's canvas for each aspect ratio, in pixels. */
+export const CANVAS_SIZES: Readonly<
+  Record<AspectRatio, { readonly width: number; readonly height: number }>
+> = {
+  "16:9": { width: 1920, height: 1080 },
+  "9:16": { width: 1080, height: 1920 },
+  "1:1": { width: 1080, height: 1080 },
+  "4:5": { width: 1080, height: 1350 },
+};
+
+/** The Safe Zone a version of each aspect ratio uses. */
+export function safeZonePresetFor(aspectRatio: AspectRatio): SafeZonePreset {
+  return aspectRatio === "16:9" ? "youtube" : aspectRatio === "9:16" ? "tiktok" : "instagram";
+}

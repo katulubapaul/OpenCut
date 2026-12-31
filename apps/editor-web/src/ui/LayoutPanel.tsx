@@ -34,6 +34,18 @@ import { formatTimecode } from "./timecode.js";
 const PLATFORM: Readonly<Record<TimelineVariantV1["aspectRatio"], string>> = {
   "16:9": "horizontal 16:9, YouTube",
   "9:16": "vertical 9:16, TikTok",
+  "1:1": "square 1:1, Instagram",
+  "4:5": "portrait 4:5, Instagram",
+};
+
+const RATIOS = ["16:9", "9:16", "1:1", "4:5"] as const;
+
+/** The usual name of a new version of each shape. */
+const VERSION_NAMES: Readonly<Record<TimelineVariantV1["aspectRatio"], string>> = {
+  "16:9": "YouTube",
+  "9:16": "TikTok",
+  "1:1": "Instagram square",
+  "4:5": "Instagram portrait",
 };
 
 export function variantLabel(variant: TimelineVariantV1): string {
@@ -47,11 +59,14 @@ function variantList(snapshot: ProjectSnapshotV1): TimelineVariantV1[] {
 function Versions({ snapshot }: { snapshot: ProjectSnapshotV1 }) {
   const { store } = useEditor();
   const current = activeVariant(snapshot);
-  const other = current?.aspectRatio === "9:16" ? "16:9" : "9:16";
+  const [shape, setShape] = useState<TimelineVariantV1["aspectRatio"] | null>(null);
   const [name, setName] = useState("");
   const nameId = useId();
+  const shapeId = useId();
   if (current === undefined) return null;
-  const defaultName = other === "9:16" ? "TikTok" : "YouTube";
+  // By default, the first shape other than this version's.
+  const other = shape ?? RATIOS.find((ratio) => ratio !== current.aspectRatio) ?? "9:16";
+  const defaultName = VERSION_NAMES[other];
 
   return (
     <section aria-labelledby={`${nameId}-heading`} className="panel-card">
@@ -97,10 +112,27 @@ function Versions({ snapshot }: { snapshot: ProjectSnapshotV1 }) {
               name: name.trim() === "" ? defaultName : name.trim(),
             })
             .then((done) => {
-              if (done) setName("");
+              if (done) {
+                setName("");
+                setShape(null);
+              }
             });
         }}
       >
+        <div className="field">
+          <label htmlFor={shapeId}>Shape of the new version</label>
+          <select
+            id={shapeId}
+            value={other}
+            onChange={(event) => setShape(event.target.value as TimelineVariantV1["aspectRatio"])}
+          >
+            {RATIOS.map((ratio) => (
+              <option key={ratio} value={ratio}>
+                {PLATFORM[ratio]}
+              </option>
+            ))}
+          </select>
+        </div>
         <div className="field">
           <label htmlFor={nameId}>Name of the new {other} version</label>
           <div className="input-with-button">
@@ -111,9 +143,7 @@ function Versions({ snapshot }: { snapshot: ProjectSnapshotV1 }) {
               placeholder={defaultName}
               onChange={(event) => setName(event.target.value)}
             />
-            <button type="submit">
-              Make {other === "9:16" ? "vertical" : "horizontal"} version
-            </button>
+            <button type="submit">Make {PLATFORM[other].split(" ")[0]} version</button>
           </div>
         </div>
         <p className="hint">
@@ -131,7 +161,7 @@ function Canvas({ variant }: { variant: TimelineVariantV1 }) {
   return (
     <fieldset className="panel-card segmented-field">
       <legend id={groupId}>Canvas of {variantLabel(variant)}</legend>
-      {(["16:9", "9:16"] as const).map((ratio) => (
+      {RATIOS.map((ratio) => (
         <label key={ratio} className="segment">
           <input
             type="radio"

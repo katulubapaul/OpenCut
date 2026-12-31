@@ -325,6 +325,8 @@ describe("Render Jobs", () => {
       "Horizontal 16:9, 1920 x 1080, 30 fps, MP4 (H.264 video, AAC audio)",
       "Horizontal 16:9, 3840 x 2160 (4K), 30 fps, MP4 (H.264 video, AAC audio). Takes about four times as long as 1080p.",
       "Vertical 9:16, 1080 x 1920, 30 fps, MP4 (H.264 video, AAC audio)",
+      "Square 1:1, 1080 x 1080, 30 fps, MP4 (H.264 video, AAC audio)",
+      "Portrait 4:5, 1080 x 1350, 30 fps, MP4 (H.264 video, AAC audio)",
     ]);
     expect(options.destinationFolder).toBe(
       join(workspace, "data", "projects", snapshot.projectId, "renders"),

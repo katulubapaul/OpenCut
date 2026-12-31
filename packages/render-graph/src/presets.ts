@@ -1,7 +1,11 @@
-import type { TimelineVariantV1 } from "@opencut/contracts";
+import type {
+  ExportPresetId as ContractExportPresetId,
+  TimelineVariantV1,
+} from "@opencut/contracts";
 
 /*
- * YouTube (1080p and 4K) and TikTok MP4 Export Presets (Requirements 8.1, 8.7, 8.8).
+ * YouTube (1080p and 4K), TikTok, and Instagram feed MP4 Export Presets (Requirements 8.1,
+ * 8.7, 8.8). Instagram feed posts are 1080 x 1080 (1:1) or 1080 x 1350 (4:5).
  *
  * Both use H.264 (High profile, yuv420p) and AAC-LC stereo at 48 kHz in an MP4 with the
  * index at the front ("faststart"), which both platforms accept and recommend. YouTube is
@@ -10,7 +14,7 @@ import type { TimelineVariantV1 } from "@opencut/contracts";
  * limit; the Timeline is laid out on the same 1920x1080 canvas and scaled up.
  */
 
-export type ExportPresetId = "youtube" | "youtube_4k" | "tiktok";
+export type ExportPresetId = ContractExportPresetId;
 
 export interface ExportPreset {
   readonly id: ExportPresetId;
@@ -82,6 +86,24 @@ export const EXPORT_PRESETS: Readonly<Record<ExportPresetId, ExportPreset>> = {
     width: 1080,
     height: 1920,
     summary: "Vertical 9:16, 1080 x 1920, 30 fps, MP4 (H.264 video, AAC audio)",
+  },
+  instagram_square: {
+    ...shared,
+    id: "instagram_square",
+    name: "Instagram square",
+    aspectRatio: "1:1",
+    width: 1080,
+    height: 1080,
+    summary: "Square 1:1, 1080 x 1080, 30 fps, MP4 (H.264 video, AAC audio)",
+  },
+  instagram_portrait: {
+    ...shared,
+    id: "instagram_portrait",
+    name: "Instagram portrait",
+    aspectRatio: "4:5",
+    width: 1080,
+    height: 1350,
+    summary: "Portrait 4:5, 1080 x 1350, 30 fps, MP4 (H.264 video, AAC audio)",
   },
 };
 

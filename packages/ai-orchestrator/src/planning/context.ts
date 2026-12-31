@@ -29,7 +29,7 @@ export interface PlanningContextClip {
 export interface PlanningContext {
   readonly timeline: {
     readonly durationUs: number;
-    readonly aspectRatio: "16:9" | "9:16";
+    readonly aspectRatio: "16:9" | "9:16" | "1:1" | "4:5";
     readonly tracks: readonly {
       readonly track: string;
       readonly kind: "video" | "audio" | "caption" | "graphic";

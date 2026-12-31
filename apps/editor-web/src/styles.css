@@ -1818,6 +1818,16 @@ dl {
   aspect-ratio: 9 / 16;
 }
 
+.preview[data-aspect-ratio="1:1"] .preview-canvas {
+  height: min(100cqh - 64px, 100cqw - 24px);
+  aspect-ratio: 1 / 1;
+}
+
+.preview[data-aspect-ratio="4:5"] .preview-canvas {
+  height: min(100cqh - 64px, (100cqw - 24px) * 5 / 4);
+  aspect-ratio: 4 / 5;
+}
+
 /* Full screen: the picture fills the screen on black. */
 .preview-stage:fullscreen {
   display: grid;
@@ -1840,6 +1850,16 @@ dl {
 .preview[data-aspect-ratio="9:16"] .preview-stage:fullscreen .preview-canvas {
   width: auto;
   height: min(100vh, 100vw * 16 / 9);
+}
+
+.preview[data-aspect-ratio="1:1"] .preview-stage:fullscreen .preview-canvas {
+  width: auto;
+  height: min(100vh, 100vw);
+}
+
+.preview[data-aspect-ratio="4:5"] .preview-stage:fullscreen .preview-canvas {
+  width: auto;
+  height: min(100vh, 100vw * 5 / 4);
 }
 
 .safe-zone {

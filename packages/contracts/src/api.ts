@@ -27,7 +27,12 @@ import {
 } from "./transcripts.js";
 import { MediaJobV1Schema, RenderJobV1Schema } from "./jobs.js";
 import { ToolCallRecordV1Schema } from "./mcp.js";
-import { SourceAssetV1Schema, SourcePointSchema, ExportPresetIdSchema } from "./timeline.js";
+import {
+  AspectRatioSchema,
+  ExportPresetIdSchema,
+  SourceAssetV1Schema,
+  SourcePointSchema,
+} from "./timeline.js";
 
 const versionedRequest = {
   schemaVersion: ContractSchemaVersionSchema,
@@ -468,7 +473,7 @@ export const ExportPresetInfoV1Schema = z
   .object({
     id: ExportPresetIdSchema,
     name: z.string().min(1),
-    aspectRatio: z.enum(["16:9", "9:16"]),
+    aspectRatio: AspectRatioSchema,
     width: z.number().int().positive(),
     height: z.number().int().positive(),
     fps: z.number().int().positive(),

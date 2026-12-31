@@ -1,9 +1,14 @@
-import { clipAudioLevelAt, duckingGainAt, isClipAudible, speechRanges } from "@opencut/contracts";
+import {
+  CANVAS_SIZES,
+  clipAudioLevelAt,
+  duckingGainAt,
+  isClipAudible,
+  speechRanges,
+} from "@opencut/contracts";
 import { ease, evaluateMotion, type MotionState } from "@opencut/motion";
 import { transitionKind } from "@opencut/transitions";
 
 import type {
-  AspectRatio,
   CanvasRegion,
   CaptionStyle,
   ClipV1,
@@ -31,12 +36,8 @@ import type {
  *   `available: false`, so Preview can draw a placeholder and the rest keeps playing.
  */
 
-export const PREVIEW_CANVAS_SIZES: Readonly<
-  Record<AspectRatio, { readonly width: number; readonly height: number }>
-> = {
-  "16:9": { width: 1920, height: 1080 },
-  "9:16": { width: 1080, height: 1920 },
-};
+/** The Timeline canvas of each aspect ratio (the same table the editor and export use). */
+export const PREVIEW_CANVAS_SIZES = CANVAS_SIZES;
 
 export type PreviewQuality = "full" | "half" | "quarter";
 

@@ -1,3 +1,4 @@
+import { safeZonePresetFor } from "@opencut/contracts";
 import type {
   ClipV1,
   EditCommandV1,
@@ -573,7 +574,7 @@ export function reduceEditCommand(
       derivedFromVariantId: source.id,
       name: command.name,
       aspectRatio: command.aspectRatio,
-      safeZonePreset: command.aspectRatio === "16:9" ? "youtube" : "tiktok",
+      safeZonePreset: safeZonePresetFor(command.aspectRatio),
     };
     return {
       ...snapshot,
@@ -703,7 +704,7 @@ export function reduceEditCommand(
     }
     case "set_aspect_ratio":
       variant.aspectRatio = command.aspectRatio;
-      variant.safeZonePreset = command.aspectRatio === "16:9" ? "youtube" : "tiktok";
+      variant.safeZonePreset = safeZonePresetFor(command.aspectRatio);
       break;
     case "set_clip_audio":
       reduceClipAudioCommand(variant, command);

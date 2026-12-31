@@ -178,6 +178,33 @@ describe("safe zones and reframing", () => {
     expect(screen.queryByTestId("safe-zone")).toBeNull();
   });
 
+  it("makes a square Instagram version with the Instagram safe zone", async () => {
+    const { client, store, snapshot } = await open();
+    const form = within(panel()).getByRole("form", { name: "Make a new version" });
+    fireEvent.change(within(form).getByLabelText("Shape of the new version"), {
+      target: { value: "1:1" },
+    });
+    expect(within(form).getByPlaceholderText("Instagram square")).toBeTruthy();
+    fireEvent.click(within(form).getByRole("button", { name: "Make square version" }));
+    await waitFor(() =>
+      expect(store.getState().project.snapshot?.activeVariantId).not.toBe(snapshot.activeVariantId),
+    );
+    expect(client.callsTo("applyCommand").at(-1)?.args[1]).toMatchObject({
+      command: { type: "create_variant", aspectRatio: "1:1", name: "Instagram square" },
+    });
+    expect(screen.getByRole("region", { name: "Preview" }).getAttribute("data-aspect-ratio")).toBe(
+      "1:1",
+    );
+    // The picker goes back to the default: the first shape other than the new version's.
+    expect(
+      (within(panel()).getByLabelText("Shape of the new version") as HTMLSelectElement).value,
+    ).toBe("16:9");
+    expect(screen.getByTestId("safe-zone").getAttribute("data-preset")).toBe("instagram");
+    expect(screen.getByTestId("safe-zone-description").textContent).toBe(
+      "Instagram feed safe zone: some screens cut off the edges. Keep important content inside the dashed box.",
+    );
+  });
+
   it("follows the designated subject and flags the ranges that need adjustment", async () => {
     const { client, store } = await open();
     fireEvent.click(within(panel()).getByRole("button", { name: "Make vertical version" }));

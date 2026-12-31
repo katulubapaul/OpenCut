@@ -1,4 +1,4 @@
-import type { ExportPresetId } from "@opencut/contracts";
+import type { AspectRatio, ExportPresetId } from "@opencut/contracts";
 import {
   defaultRenderFileName,
   type RenderJobV1,
@@ -234,6 +234,15 @@ const PRESET_NAMES: Readonly<Record<ExportPresetId, string>> = {
   youtube: "YouTube",
   youtube_4k: "YouTube 4K",
   tiktok: "TikTok",
+  instagram_square: "Instagram square",
+  instagram_portrait: "Instagram portrait",
+};
+
+const SHAPE_NAMES: Readonly<Record<AspectRatio, string>> = {
+  "16:9": "16:9 horizontal",
+  "9:16": "9:16 vertical",
+  "1:1": "1:1 square",
+  "4:5": "4:5 portrait",
 };
 
 export function ExportPanel() {
@@ -333,7 +342,7 @@ export function ExportPanel() {
           </div>
           <dl className="export-details" data-testid="export-details">
             <dt>Aspect ratio</dt>
-            <dd>{preset.aspectRatio === "16:9" ? "16:9 horizontal" : "9:16 vertical"}</dd>
+            <dd>{SHAPE_NAMES[preset.aspectRatio]}</dd>
             <dt>Resolution</dt>
             <dd>
               {preset.width} x {preset.height}

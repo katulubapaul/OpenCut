@@ -159,9 +159,10 @@ export function placeTitlePreset(
   const safe = SAFE_ZONES[variant.safeZonePreset].safe;
   const width = safe.right - safe.left;
   const style: TextStyleV1 = { ...BASE_TEXT_STYLE, ...preset.style };
-  // Vertical canvases are narrower: shrink type so a line fits like it does in 16:9.
+  // Vertical, square, and portrait canvases are 1080 wide, narrower than 16:9's 1920:
+  // shrink type so a line fits like it does in 16:9.
   const fontSizePx =
-    variant.aspectRatio === "9:16" ? Math.round(style.fontSizePx * 0.75) : style.fontSizePx;
+    variant.aspectRatio === "16:9" ? style.fontSizePx : Math.round(style.fontSizePx * 0.75);
   return {
     textStyle: { ...style, fontSizePx, maxWidth: Math.min(style.maxWidth, width) },
     transform: {

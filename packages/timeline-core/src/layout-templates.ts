@@ -1,3 +1,4 @@
+import { CANVAS_SIZES } from "@opencut/contracts";
 import type {
   ClipV1,
   EditCommandV1,
@@ -23,7 +24,12 @@ type Transform = NonNullable<ClipV1["transform"]>;
 type AspectRatio = TimelineVariantV1["aspectRatio"];
 
 export type LayoutTemplateId =
-  "youtube_full" | "youtube_picture_in_picture" | "tiktok_fill" | "tiktok_split";
+  | "youtube_full"
+  | "youtube_picture_in_picture"
+  | "tiktok_fill"
+  | "tiktok_split"
+  | "square_fill"
+  | "portrait_fill";
 
 export type LayoutRole = "main" | "presenter" | "captions";
 
@@ -68,12 +74,26 @@ export const LAYOUT_TEMPLATES: readonly LayoutTemplate[] = [
     aspectRatio: "9:16",
     roles: ["main", "presenter", "captions"],
   },
+  {
+    id: "square_fill",
+    name: "Square fill",
+    description:
+      "The main video is cropped to fill the 1:1 square; captions sit a little above the bottom.",
+    aspectRatio: "1:1",
+    roles: ["main", "captions"],
+  },
+  {
+    id: "portrait_fill",
+    name: "Portrait fill",
+    description:
+      "The main video is cropped to fill the 4:5 frame; captions sit a little above the bottom.",
+    aspectRatio: "4:5",
+    roles: ["main", "captions"],
+  },
 ];
 
-export const CANVAS_SIZES: Readonly<Record<AspectRatio, { width: number; height: number }>> = {
-  "16:9": { width: 1920, height: 1080 },
-  "9:16": { width: 1080, height: 1920 },
-};
+/** The Timeline canvas of each aspect ratio. */
+export { CANVAS_SIZES };
 
 export interface LayoutAssignment {
   readonly main: readonly string[];
@@ -205,6 +225,8 @@ export function layoutTransforms(
         transforms[clipId] = { ...IDENTITY };
         break;
       case "tiktok_fill":
+      case "square_fill":
+      case "portrait_fill":
         transforms[clipId] = cropToAspect(aspect, canvasAspect, subject(clipId));
         break;
       case "tiktok_split":
@@ -246,7 +268,9 @@ export function layoutTransforms(
         ? -0.14 // above the caption, like, and share controls
         : templateId === "tiktok_split"
           ? -0.42 // at the seam between the two halves
-          : 0;
+          : templateId === "square_fill" || templateId === "portrait_fill"
+            ? -0.04 // clear of the bottom edge, which feeds crop on some screens
+            : 0;
     transforms[clipId] = { ...IDENTITY, y };
   }
   return transforms;

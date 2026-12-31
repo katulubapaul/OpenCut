@@ -1,3 +1,4 @@
+import { safeZonePresetFor } from "@opencut/contracts";
 import { trackOverlayIssues, transitionDurationIssues } from "./overlay-invariants.js";
 import {
   ClipV1Schema,
@@ -191,7 +192,7 @@ function validateVariantInvariants(
     );
   }
 
-  const expectedSafeZone = variant.aspectRatio === "16:9" ? "youtube" : "tiktok";
+  const expectedSafeZone = safeZonePresetFor(variant.aspectRatio);
   if (variant.safeZonePreset !== expectedSafeZone) {
     invariant(
       issues,
