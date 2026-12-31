@@ -80,6 +80,8 @@ page lists each file's checksum, so you can check your download.
 
 **AI help, only when you allow it**
 
+- Speech recognition on your computer (Whisper), in about 40 languages including
+  English, French, Spanish, Swahili, Arabic and Hindi. Nothing is uploaded.
 - Transcripts that you can edit by word, captions made from them, and edit plans (cut
   pauses and filler words, add chapters and titles) from a built-in education planner
   that runs on your computer. Each proposed change waits for your approval.
@@ -140,7 +142,23 @@ font, size, colours, outline, shadow and background box, or click a title preset
 **Lower third**. Drag the text in the preview to place it. In the same tab you can add
 in, out and emphasis animations, or keyframes.
 
-### 5. Work on sound and picture
+### 5. Transcribe and add captions
+
+Open the **Transcript** tab and click **Transcribe <file>…** next to a video or audio
+file. Choose the **Spoken language** and click **Review what will be sent**. With
+**Speech recognition on this computer (Whisper)**, OpenCut says that the audio stays on
+your computer; click **Transcribe**. A minute of speech takes a few seconds on a recent
+laptop.
+
+The transcript appears word by word. Click a word to jump there. Select words with
+`Shift+→` and press `Delete` to propose cutting them from the video; nothing changes
+until you approve. Then open the **Captions** tab and click **Generate captions**. Click
+a caption on the timeline to edit its text, timing and style.
+
+With a transcript, the **AI plan** tab can propose edits, for example "remove pauses and
+filler words" or "add chapters".
+
+### 6. Work on sound and picture
 
 - **Audio** tab: the clip's volume, mute and fades. **Level volume** makes the clip
   match a standard loudness. Under **Ducking**, mark a track as music and set how far it
@@ -154,7 +172,7 @@ in, out and emphasis animations, or keyframes.
 - **Markers** tab: name your markers. **Copy chapters** copies them in the format
   YouTube uses for chapters in a video description.
 
-### 6. Make a version for TikTok or Instagram
+### 7. Make a version for TikTok or Instagram
 
 Open the **Layout** tab, choose the **Shape of the new version** and click **Make
 vertical version** (or square or portrait). OpenCut copies your edit; the original stays
@@ -164,7 +182,7 @@ OpenCut keeps it in the frame. Switch between versions with **Edit this version*
 
 ![A vertical TikTok version with its safe zone](docs/screenshots/layout.png)
 
-### 7. Export
+### 8. Export
 
 Open the **Export** tab, choose the version and a preset, and check the size, length and
 destination. Click **Export YouTube video** (the button names the preset). You can keep
@@ -178,14 +196,17 @@ Exports are saved in OpenCut's projects folder, `~/.opencut/projects/<project>/r
 (on Windows, `C:\Users\<you>\.opencut\...`). The exact path is shown before you export.
 (In this screenshot, the destination was changed to show a Windows path.)
 
-## Known limitations in 0.1.0
+## Known limitations
 
-- **No speech-to-text service is included yet.** Transcripts, captions made from speech,
-  and edit plans need a transcript, so they are not available in this release. Titles
-  and text work as usual.
+- **Speech recognition is new and not in 0.1.0 yet.** It comes with the next release;
+  until then, run OpenCut from the source code to use it (see below).
+- Speech recognition uses Whisper's "base" model, which is fast but makes some mistakes,
+  more so with accents, noise and technical words. Check transcripts before you publish
+  captions. You can use a larger, more accurate model (see [Settings](#settings)).
 - The packages are not signed (see [Download](#download)).
-- Packages are for 64-bit Windows 10 or later and 64-bit Linux. There is no macOS
-  package, and running from the source code on macOS has not been tested.
+- Packages are for 64-bit Windows 10 or later and 64-bit Linux (speech recognition needs
+  Ubuntu 22.04, Debian 12 or newer). There is no macOS package, and running from the
+  source code on macOS has not been tested.
 - Exports are MP4 (H.264 and AAC) only.
 
 ## Run from the source code
@@ -204,6 +225,16 @@ browser. The link includes a one-time session key, so copy all of it. Each start
 new one. Stop OpenCut with `Ctrl+C`.
 
 To run the desktop app from the source instead, use `npm run desktop`.
+
+For speech recognition, download whisper.cpp and its models once (use `win` instead of
+`linux` on Windows), then point OpenCut at them before `npm start`:
+
+```sh
+node apps/desktop/scripts/fetch-whisper.mjs linux
+export OPENCUT_WHISPER_PATH="$PWD/apps/desktop/vendor/whisper/linux/whisper-cli"
+export OPENCUT_WHISPER_MODEL="$PWD/apps/desktop/vendor/whisper/linux/ggml-base-q5_1.bin"
+export OPENCUT_WHISPER_VAD_MODEL="$PWD/apps/desktop/vendor/whisper/linux/ggml-silero-v6.2.0.bin"
+```
 
 ### Windows
 
@@ -231,6 +262,9 @@ Settings are environment variables. They work for the desktop app and for `npm s
 | `OPENCUT_PORT`                                | Fixed port instead of a random free one (`npm start` only).                                         |
 | `OPENCUT_FFMPEG_PATH`, `OPENCUT_FFPROBE_PATH` | Full paths to FFmpeg and FFprobe, instead of the bundled ones or those on `PATH`.                   |
 | `OPENCUT_SECRET_STORE=memory`                 | Keep MCP credentials in memory when the computer has no keyring.                                    |
+| `OPENCUT_WHISPER_MODEL`                       | A different Whisper model file, for example `ggml-small.bin` for more accurate transcripts.         |
+| `OPENCUT_WHISPER_PATH`                        | The `whisper-cli` program, when running from the source code (the packages include it).             |
+| `OPENCUT_WHISPER_VAD_MODEL`                   | A Silero voice activity model, which skips silence (included in the packages).                      |
 | `OPENCUT_TRANSCRIPTION_PROVIDER=fake`         | Turn on a placeholder transcription service, for trying the transcript and captions.                |
 | `OPENCUT_AI_PROVIDER=fake`                    | Add a scripted test planner next to the built-in education planner.                                 |
 
@@ -274,3 +308,7 @@ License version 3. OpenCut runs it as a separate program. Its licence and where 
 source are in the app's `resources/ffmpeg` folder (`FFMPEG-LICENSE.txt`,
 `FFMPEG-SOURCE.txt`), and each release also has the FFmpeg source code attached.
 When you run OpenCut from the source code, it uses the FFmpeg installed on your computer.
+
+Speech recognition uses [whisper.cpp](https://github.com/ggml-org/whisper.cpp), OpenAI's
+Whisper base model and the Silero voice activity detector, all under the MIT License.
+Their notices are in the app's `resources/whisper` folder.

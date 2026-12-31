@@ -65,6 +65,23 @@ export function transcriptionStatusText(operation: TranscriptionV1): string {
   }
 }
 
+const LANGUAGE_NAMES = (() => {
+  try {
+    return new Intl.DisplayNames(["en"], { type: "language" });
+  } catch {
+    return null;
+  }
+})();
+
+/** "French" for "fr"; the code itself when the name is unknown. */
+export function languageName(code: string): string {
+  try {
+    return LANGUAGE_NAMES?.of(code) ?? code;
+  } catch {
+    return code;
+  }
+}
+
 function TranscribeForm({ asset, onDone }: { asset: SourceAssetV1; onDone: () => void }) {
   const { store } = useEditor();
   const providers = useEditorState((state) => state.transcription.providers);
@@ -108,7 +125,9 @@ function TranscribeForm({ asset, onDone }: { asset: SourceAssetV1; onDone: () =>
           </p>
         ) : null}
         <p data-testid="transcription-disclosure">
-          {`Audio from ${assetDisplayName(asset)} (${ranges}) will be sent to ${consent.destination} (${provider.name}) to be transcribed in ${language}. Only the audio is sent: not the project, its name, or other files.`}
+          {provider.location === "local"
+            ? `Audio from ${assetDisplayName(asset)} (${ranges}) will be transcribed in ${languageName(language)} by ${provider.name}. It stays on this computer; nothing is sent over the network.`
+            : `Audio from ${assetDisplayName(asset)} (${ranges}) will be sent to ${consent.destination} (${provider.name}) to be transcribed in ${languageName(language)}. Only the audio is sent: not the project, its name, or other files.`}
         </p>
         <button
           ref={confirmRef}
@@ -122,7 +141,7 @@ function TranscribeForm({ asset, onDone }: { asset: SourceAssetV1; onDone: () =>
             });
           }}
         >
-          Send audio and transcribe
+          {provider.location === "local" ? "Transcribe" : "Send audio and transcribe"}
         </button>{" "}
         <button type="button" onClick={onDone}>
           Cancel
@@ -161,11 +180,13 @@ function TranscribeForm({ asset, onDone }: { asset: SourceAssetV1; onDone: () =>
         value={language}
         onChange={(event) => setLanguage(event.target.value)}
       >
-        {provider.languages.map((code) => (
-          <option key={code} value={code}>
-            {code}
-          </option>
-        ))}
+        {[...provider.languages]
+          .sort((a, b) => languageName(a).localeCompare(languageName(b)))
+          .map((code) => (
+            <option key={code} value={code}>
+              {languageName(code)}
+            </option>
+          ))}
       </select>{" "}
       <button type="submit" disabled={busy}>
         Review what will be sent

@@ -91,6 +91,7 @@ async function launch(): Promise<void> {
       base: process.env,
       editorRoot: join(editorPackage, "dist-app"),
       bundledToolsDir: app.isPackaged ? join(process.resourcesPath, "ffmpeg") : null,
+      bundledWhisperDir: app.isPackaged ? join(process.resourcesPath, "whisper") : null,
       platform: process.platform,
       runAsNode: true,
     }),
