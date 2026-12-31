@@ -103,6 +103,7 @@ function RenderItem({
       aria-describedby={statusId}
     >
       <strong>{job.fileName}</strong> ({still ? `frame at ${formatTimecode(stillAtUs)}, ` : ""}
+      {job.burnCaptions === false ? "no captions, " : ""}
       {PRESET_NAMES[job.preset]}
       {variant === undefined ? "" : `, ${variantLabel(variant)}`}, revision {job.projectRevision})
       <p
@@ -279,7 +280,14 @@ export function ExportPanel() {
   const [presetId, setPresetId] = useState<ExportPresetId | "">("");
   const [fileName, setFileName] = useState("");
   const [focusJobId, setFocusJobId] = useState<string | null>(null);
-  const ids = { variant: useId(), preset: useId(), file: useId(), still: useId() };
+  const ids = {
+    variant: useId(),
+    preset: useId(),
+    file: useId(),
+    still: useId(),
+    burn: useId(),
+  };
+  const [burnCaptions, setBurnCaptions] = useState(true);
   const projectId = snapshot?.projectId ?? null;
   const shownVariant = snapshot?.variants[variantId] ?? activeVariant(snapshot);
   const warnings = useGlyphWarnings(shownVariant);
@@ -307,6 +315,11 @@ export function ExportPanel() {
         ? fileName.trim()
         : `${fileName.trim()}.mp4`;
   const folder = options.value?.destinationFolder ?? null;
+  const hasCaptions = variant.tracks.some(
+    (track) =>
+      track.kind === "caption" &&
+      track.clips.some((clip) => clip.generatedContent?.type === "caption"),
+  );
 
   return (
     <section aria-labelledby="export-heading" className="export-panel">
@@ -326,6 +339,7 @@ export function ExportPanel() {
                 variantId: variant.id,
                 preset: preset.id,
                 fileName: fileName.trim() === "" ? null : fileName.trim(),
+                ...(hasCaptions && !burnCaptions ? { burnCaptions: false } : {}),
               })
               .then((job) => {
                 if (job === null) return;
@@ -400,6 +414,23 @@ export function ExportPanel() {
               {variantLabel(variant)} is {variant.aspectRatio}. Choose the other preset, or make a{" "}
               {preset.aspectRatio} version in Versions and layout.
             </p>
+          ) : null}
+          {hasCaptions ? (
+            <div className="field field-inline">
+              <input
+                id={ids.burn}
+                type="checkbox"
+                checked={burnCaptions}
+                aria-describedby={`${ids.burn}-hint`}
+                onChange={(event) => setBurnCaptions(event.target.checked)}
+              />
+              <label htmlFor={ids.burn}>Burn captions into the video</label>
+              <p className="hint" id={`${ids.burn}-hint`}>
+                {burnCaptions
+                  ? "Captions are part of the picture, everywhere the video is shown."
+                  : "Captions are left out of the picture. Upload them separately: download an .srt or .vtt file in the Captions tab. Viewers can then turn them on and off."}
+              </p>
+            </div>
           ) : null}
           <GlyphWarnings warnings={warnings} />
           <div className="actions">

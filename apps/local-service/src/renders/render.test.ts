@@ -170,6 +170,7 @@ function create(
     projectRevision: number;
     idempotencyKey: string;
     stillAtUs: number;
+    burnCaptions: boolean;
   }> = {},
 ) {
   return api.renders.create(snapshot.projectId, {
@@ -337,6 +338,54 @@ describe("Render Jobs", () => {
     expect(create(api, snapshot, { fileName: "video" }).body.render).not.toHaveProperty(
       "stillAtUs",
     );
+  });
+
+  it("leaves captions out of the picture when asked, and burns them in otherwise", async () => {
+    const launcher = new ScriptedLauncher();
+    const api = await start(launcher);
+    let snapshot = await titled(api);
+    snapshot = apply(api, snapshot, {
+      type: "set_caption_clips",
+      variantId: snapshot.activeVariantId,
+      trackId: "track-caption-1",
+      clips: [
+        {
+          id: "cap",
+          assetId: null,
+          timelineStartUs: 0,
+          timelineDurationUs: S,
+          sourceStartUs: 0,
+          sourceDurationUs: S,
+          transform: null,
+          gain: null,
+          generatedContent: {
+            type: "caption",
+            text: "Halves",
+            style: {
+              fontFamily: "sans-serif",
+              fontSizePx: 48,
+              color: "#ffffff",
+              backgroundColor: null,
+              align: "center",
+            },
+          },
+        },
+      ],
+    });
+    const captionsIn = (index: number) =>
+      launcher.runs[index]!.job.graph.nodes.some(
+        (node) => node.type === "text" && node.items.some((item) => item.kind === "caption"),
+      );
+    const burned = create(api, snapshot, { fileName: "with" }).body.render;
+    expect(burned).not.toHaveProperty("burnCaptions");
+    expect(captionsIn(0)).toBe(true);
+    const plain = create(api, snapshot, { fileName: "without", burnCaptions: false }).body.render;
+    expect(plain.burnCaptions).toBe(false);
+    launcher.runs[0]!.finish({ status: "cancelled" });
+    await until(() => launcher.runs.length === 2);
+    expect(captionsIn(1)).toBe(false);
+    // The title on its graphics track is still drawn.
+    expect(launcher.runs[1]!.job.graph.nodes.some((node) => node.type === "text")).toBe(true);
   });
 
   it("puts interrupted jobs back in the queue after a restart", async () => {

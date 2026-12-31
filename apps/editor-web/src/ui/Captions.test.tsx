@@ -326,3 +326,96 @@ describe("Caption inspector", () => {
     expect(screen.queryByRole("form", { name: "Edit caption on Captions 1" })).toBeNull();
   });
 });
+
+describe("Caption files", () => {
+  const files = () => screen.getByRole("group", { name: "Caption files" });
+  const upload = (contents: string, name = "lesson.srt") =>
+    fireEvent.change(within(files()).getByLabelText("Import a caption file (.srt or .vtt)"), {
+      target: { files: [new File([contents], name, { type: "text/plain" })] },
+    });
+  const SRT =
+    "1\n00:00:00,500 --> 00:00:02,000\nToday we learn\n\n2\n00:00:02,500 --> 00:00:09,000\nhalves.\n";
+
+  it("imports an SRT file onto the caption track, cut to the timeline, in one edit", async () => {
+    const { client, store } = await open();
+    upload(SRT);
+    await waitFor(() => expect(captionClips(store)).toHaveLength(2));
+    expect(
+      captionClips(store).map((clip) => [
+        clip.timelineStartUs,
+        clip.timelineDurationUs,
+        clip.generatedContent?.type === "caption" ? clip.generatedContent.text : "",
+      ]),
+    ).toEqual([
+      [500_000, 1_500_000, "Today we learn"],
+      // The second runs past the 6 s timeline, so it ends there.
+      [2_500_000, 3_500_000, "halves."],
+    ]);
+    expect(commands(client).map((command) => command.type)).toEqual(["set_caption_clips"]);
+    expect(screen.getByTestId("edit-announcement").textContent).toBe("Imported 2 captions.");
+  });
+
+  it("asks before replacing captions, and explains a file with none", async () => {
+    const { client, store } = await open();
+    upload(SRT);
+    await waitFor(() => expect(captionClips(store)).toHaveLength(2));
+    upload("WEBVTT\n\n00:01.000 --> 00:02.000\nOnly one\n", "other.vtt");
+    const ask = await within(files()).findByRole("alert");
+    expect(ask.textContent).toContain(
+      "Replace the 2 captions on Captions 1 with other.vtt? You can undo this.",
+    );
+    fireEvent.click(within(files()).getByRole("button", { name: "Replace captions" }));
+    await waitFor(() => expect(captionClips(store)).toHaveLength(1));
+    expect(commands(client)).toHaveLength(2);
+
+    fireEvent.change(within(files()).getByLabelText("Import onto"), { target: { value: "new" } });
+    upload("These are notes, not captions.", "notes.txt");
+    await waitFor(() =>
+      expect(screen.getByTestId("edit-announcement").textContent).toMatch(
+        /^No captions were found/,
+      ),
+    );
+    expect(commands(client)).toHaveLength(2);
+  });
+
+  it("downloads a caption track as SRT and WebVTT", async () => {
+    const { store } = await open();
+    upload(SRT);
+    await waitFor(() => expect(captionClips(store)).toHaveLength(2));
+    const saved: { name: string; text: string }[] = [];
+    const created: Blob[] = [];
+    URL.createObjectURL = (blob: Blob) => {
+      created.push(blob);
+      return `blob:${String(created.length)}`;
+    };
+    URL.revokeObjectURL = () => undefined;
+    const click = HTMLAnchorElement.prototype.click;
+    HTMLAnchorElement.prototype.click = function (this: HTMLAnchorElement) {
+      saved.push({ name: this.download, text: this.href });
+    };
+    try {
+      fireEvent.click(within(files()).getByRole("button", { name: "Download Captions 1 as SRT" }));
+      fireEvent.click(
+        within(files()).getByRole("button", { name: "Download Captions 1 as WebVTT" }),
+      );
+    } finally {
+      HTMLAnchorElement.prototype.click = click;
+    }
+    expect(saved.map((item) => item.name)).toEqual([
+      "fractions-captions-1.srt",
+      "fractions-captions-1.vtt",
+    ]);
+    const text = (blob: Blob) =>
+      new Promise<string>((resolve) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(String(reader.result));
+        reader.readAsText(blob);
+      });
+    expect(await text(created[0]!)).toBe(
+      "1\n00:00:00,500 --> 00:00:02,000\nToday we learn\n\n2\n00:00:02,500 --> 00:00:06,000\nhalves.\n",
+    );
+    expect((await text(created[1]!)).startsWith("WEBVTT\n\n00:00:00.500 --> 00:00:02.000")).toBe(
+      true,
+    );
+  });
+});

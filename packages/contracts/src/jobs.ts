@@ -107,6 +107,8 @@ export const RenderJobV1Schema = z
      * for a video.
      */
     stillAtUs: TimeUsSchema.nullable().optional(),
+    /** False when captions were left out of the picture. Absent: they are burned in. */
+    burnCaptions: z.boolean().optional(),
     /** file: URI of the finished file; set only when completed. */
     outputUri: z.string().min(1).nullable(),
     outputSizeBytes: NonNegativeIntegerSchema.nullable(),
