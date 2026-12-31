@@ -174,10 +174,11 @@ export function compileRenderGraph(
    * Overlays the Render Worker draws itself, as the Preview draws them: Text Overlays (text
    * with a Text Style) and pictures with an animation or an opacity.
    */
-  const drawnKind = (track: TrackV1, clip: ClipV1): "text" | "image" | null => {
+  const drawnKind = (track: TrackV1, clip: ClipV1): "text" | "image" | "annotation" | null => {
     if (track.kind === "audio") return null;
     if (clip.assetId === null) {
       const content = clip.generatedContent;
+      if (content?.type === "annotation") return "annotation";
       return content?.type === "text" && content.textStyle !== undefined ? "text" : null;
     }
     const asset = snapshot.assets[clip.assetId];
@@ -335,7 +336,11 @@ export function compileRenderGraph(
     }
 
     /** The drawn overlay of `clip`, covering the Clip and its Transitions, frame-aligned. */
-    const pushDrawn = (clip: ClipV1, kind: "text" | "image", imageUri: string | null) => {
+    const pushDrawn = (
+      clip: ClipV1,
+      kind: "text" | "image" | "annotation",
+      imageUri: string | null,
+    ) => {
       const startUs = Math.min(clip.timelineStartUs, drawnInto.get(clip.id)?.startUs ?? Infinity);
       const endUs = Math.max(
         clip.timelineStartUs + clip.timelineDurationUs,
@@ -382,8 +387,9 @@ export function compileRenderGraph(
       const endUs = clip.timelineStartUs + clip.timelineDurationUs;
       if (clip.assetId === null) {
         const content = clip.generatedContent;
-        if (drawnKind(track, clip) === "text" && drawnPicture !== null) {
-          pushDrawn(clip, "text", null);
+        const drawnAs = drawnKind(track, clip);
+        if ((drawnAs === "text" || drawnAs === "annotation") && drawnPicture !== null) {
+          pushDrawn(clip, drawnAs, null);
           const trim = spanTrim(
             `trim:${clip.id}`,
             `source:${clip.id}`,

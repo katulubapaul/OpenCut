@@ -1,4 +1,5 @@
 import type {
+  AnnotationShape,
   ClipV1,
   EditCommandV1,
   ProjectSnapshotV1,
@@ -428,6 +429,77 @@ export const NEW_BLUR_DURATION_US = 3_000_000;
  * Adds a blur at `atUs` for 3 seconds over the middle of the picture, on the lowest
  * graphics Track above the video that has room (as text is placed).
  */
+/** How long a new annotation lasts. */
+export const NEW_ANNOTATION_DURATION_US = 3_000_000;
+
+/** Where a new annotation of each shape goes, as fractions of the picture. */
+const NEW_ANNOTATION_POINTS: Readonly<
+  Record<AnnotationShape, readonly [number, number, number, number]>
+> = {
+  arrow: [0.3, 0.7, 0.48, 0.52],
+  box: [0.35, 0.35, 0.65, 0.65],
+  circle: [0.4, 0.35, 0.6, 0.65],
+  highlight: [0.3, 0.46, 0.7, 0.54],
+  spotlight: [0.35, 0.3, 0.65, 0.7],
+  // A circle: 6% of the width is 10.7% of the height in 16:9.
+  step: [0.1, 0.1, 0.16, 0.2066],
+};
+
+const NEW_ANNOTATION_COLORS: Readonly<Record<AnnotationShape, string>> = {
+  arrow: "#ff5722",
+  box: "#ff5722",
+  circle: "#ff5722",
+  highlight: "#ffeb3b",
+  spotlight: "#000000",
+  step: "#3d5afe",
+};
+
+/**
+ * An annotation at `atUs` on a free graphics Track above the video, for 3 seconds. A step
+ * badge gets the next number: one more than the steps already in the version.
+ */
+export function buildAddAnnotation(
+  snapshot: ProjectSnapshotV1,
+  shape: AnnotationShape,
+  atUs: number,
+  ids: { readonly clipId: string; readonly trackId: string },
+): { ok: true; commands: EditCommandV1[]; trackId: string } | { ok: false; reason: string } {
+  const variant = activeVariantOf(snapshot);
+  const steps =
+    variant?.tracks
+      .flatMap((track) => track.clips)
+      .filter(
+        (clip) =>
+          clip.generatedContent?.type === "annotation" && clip.generatedContent.shape === "step",
+      ).length ?? 0;
+  const [x1, y1, x2, y2] = NEW_ANNOTATION_POINTS[shape];
+  return placeOverlay(
+    snapshot,
+    {
+      id: ids.clipId,
+      assetId: null,
+      timelineStartUs: Math.max(0, Math.round(atUs)),
+      timelineDurationUs: NEW_ANNOTATION_DURATION_US,
+      sourceStartUs: 0,
+      sourceDurationUs: NEW_ANNOTATION_DURATION_US,
+      transform: null,
+      gain: null,
+      generatedContent: {
+        type: "annotation",
+        shape,
+        x1,
+        y1,
+        x2,
+        y2,
+        color: NEW_ANNOTATION_COLORS[shape],
+        strokeWidthPx: shape === "highlight" ? 4 : 8,
+        label: shape === "step" ? String(Math.min(999, steps + 1)) : "",
+      },
+    },
+    ids.trackId,
+  );
+}
+
 /** How long a new Zoom clip lasts, and how fast it eases in and out. */
 export const NEW_ZOOM_DURATION_US = 4_000_000;
 export const NEW_ZOOM_RAMP_US = 500_000;

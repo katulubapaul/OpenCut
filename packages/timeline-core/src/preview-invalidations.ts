@@ -227,6 +227,7 @@ export function createPreviewInvalidations(
     case "set_clip_color":
     case "update_blur":
     case "update_zoom":
+    case "update_annotation":
     case "set_clip_transform":
     case "update_text":
     case "set_clip_animation":

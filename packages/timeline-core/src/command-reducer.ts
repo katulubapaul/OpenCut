@@ -26,6 +26,7 @@ import { reduceDuckingCommand, validateDuckingCommand } from "./ducking-commands
 import { reduceClipColorCommand, validateClipColorCommand } from "./color-commands.js";
 import { reduceBlurCommand, validateBlurCommand } from "./blur-commands.js";
 import { reduceZoomCommand, validateZoomCommand } from "./zoom-commands.js";
+import { reduceAnnotationCommand, validateAnnotationCommand } from "./annotation-commands.js";
 import {
   freezeSplitsClip,
   placeFreezeFrame,
@@ -90,6 +91,7 @@ function generatedTrackKind(clip: ClipV1): TrackV1["kind"] | null {
     case "emphasis":
     case "blur":
     case "zoom":
+    case "annotation":
       return "graphic";
     case undefined:
       return null;
@@ -449,6 +451,9 @@ function validateVariantCommand(
     case "update_zoom":
       validateZoomCommand(variant, command, errors);
       return;
+    case "update_annotation":
+      validateAnnotationCommand(variant, command, errors);
+      return;
     case "insert_freeze_frame": {
       validateFreezeFrame(snapshot, variant, command, errors);
       const track = findTrack(variant, command.trackId);
@@ -736,6 +741,9 @@ export function reduceEditCommand(
       break;
     case "update_zoom":
       reduceZoomCommand(variant, command);
+      break;
+    case "update_annotation":
+      reduceAnnotationCommand(variant, command);
       break;
     default:
       reduceOverlayCommand(snapshot, variant, command);

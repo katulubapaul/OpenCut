@@ -7,6 +7,7 @@ import {
   isMediaLayer,
   type BlurLayer,
   type ZoomLayer,
+  type AnnotationLayer,
   type MediaLayer,
   type PreviewComposition,
   type TextLayer,
@@ -82,6 +83,18 @@ export interface Canvas2DLike {
     startAngle: number,
     endAngle: number,
   ): void;
+  /** For annotations; optional so simple test contexts need not provide them. */
+  strokeStyle?: unknown;
+  lineWidth?: number;
+  lineCap?: string;
+  lineJoin?: string;
+  moveTo?(x: number, y: number): void;
+  lineTo?(x: number, y: number): void;
+  closePath?(): void;
+  arc?(x: number, y: number, radius: number, startAngle: number, endAngle: number): void;
+  roundRect?(x: number, y: number, width: number, height: number, radius: number): void;
+  stroke?(): void;
+  fill?(fillRule?: "nonzero" | "evenodd"): void;
   /** The canvas drawn on; a blur reads it back. */
   readonly canvas?: unknown;
 }
@@ -471,13 +484,149 @@ function drawZoom(
   context.restore();
 }
 
+/**
+ * Draws an annotation in canvas units (the context is already scaled): an arrow from the
+ * first point to the second, drawn up to `progress`; a rounded box, an oval, a highlighter
+ * mark, a spotlight (everything outside an oval dimmed), or a numbered badge in the
+ * rectangle between the points. Sizes are in pixels of the Timeline's canvas, so the
+ * export draws them the same at any resolution.
+ */
+export function drawAnnotation(
+  context: Canvas2DLike,
+  layer: AnnotationLayer,
+  canvas: { width: number; height: number },
+): void {
+  const { annotation: a } = layer;
+  if (layer.opacity <= 0 || context.beginPath === undefined) return;
+  const W = canvas.width;
+  const H = canvas.height;
+  const x1 = a.x1 * W;
+  const y1 = a.y1 * H;
+  const x2 = a.x2 * W;
+  const y2 = a.y2 * H;
+  const left = Math.min(x1, x2);
+  const top = Math.min(y1, y2);
+  const width = Math.abs(x2 - x1);
+  const height = Math.abs(y2 - y1);
+  const previousAlpha = context.globalAlpha ?? 1;
+  context.save();
+  context.globalAlpha = previousAlpha * layer.opacity;
+  context.strokeStyle = a.color;
+  context.fillStyle = a.color;
+  context.lineWidth = a.strokeWidthPx;
+  context.lineCap = "round";
+  context.lineJoin = "round";
+  context.beginPath();
+  switch (a.shape) {
+    case "arrow": {
+      const tipX = x1 + (x2 - x1) * layer.progress;
+      const tipY = y1 + (y2 - y1) * layer.progress;
+      const length = Math.hypot(tipX - x1, tipY - y1);
+      if (length < 1) break;
+      const angle = Math.atan2(tipY - y1, tipX - x1);
+      const head = Math.min(length, Math.max(18, a.strokeWidthPx * 3.5));
+      // The shaft stops where the head starts, so its round end does not show past the tip.
+      const shaft = length - head * 0.6;
+      context.moveTo?.(x1, y1);
+      context.lineTo?.(x1 + Math.cos(angle) * shaft, y1 + Math.sin(angle) * shaft);
+      context.stroke?.();
+      context.beginPath();
+      const spread = Math.PI / 7;
+      context.moveTo?.(tipX, tipY);
+      context.lineTo?.(
+        tipX - Math.cos(angle - spread) * head,
+        tipY - Math.sin(angle - spread) * head,
+      );
+      context.lineTo?.(
+        tipX - Math.cos(angle + spread) * head,
+        tipY - Math.sin(angle + spread) * head,
+      );
+      context.closePath?.();
+      context.fill?.();
+      break;
+    }
+    case "box":
+      if (context.roundRect !== undefined) {
+        context.roundRect(
+          left,
+          top,
+          width,
+          height,
+          Math.min(a.strokeWidthPx * 1.5, width / 2, height / 2),
+        );
+      } else {
+        context.rect?.(left, top, width, height);
+      }
+      context.stroke?.();
+      break;
+    case "circle":
+      context.ellipse?.(
+        left + width / 2,
+        top + height / 2,
+        width / 2,
+        height / 2,
+        0,
+        0,
+        Math.PI * 2,
+      );
+      context.stroke?.();
+      break;
+    case "highlight":
+      // Like a highlighter pen: see-through, so text below stays readable. (Plain
+      // transparency, not a blend mode: the export draws each annotation on its own
+      // transparent layer, where a blend would have nothing to act on.)
+      context.globalAlpha = previousAlpha * layer.opacity * 0.4;
+      if (context.roundRect !== undefined) {
+        context.roundRect(left, top, width, height, Math.min(8, height / 4));
+      } else {
+        context.rect?.(left, top, width, height);
+      }
+      context.fill?.();
+      break;
+    case "spotlight":
+      context.fillStyle = "#000000";
+      context.globalAlpha = previousAlpha * layer.opacity * 0.6;
+      context.rect?.(0, 0, W, H);
+      context.ellipse?.(
+        left + width / 2,
+        top + height / 2,
+        width / 2,
+        height / 2,
+        0,
+        0,
+        Math.PI * 2,
+      );
+      context.fill?.("evenodd");
+      break;
+    case "step": {
+      const radius = Math.max(12, Math.min(width, height) / 2);
+      const cx = left + width / 2;
+      const cy = top + height / 2;
+      context.arc?.(cx, cy, radius, 0, Math.PI * 2);
+      context.fill?.();
+      context.fillStyle = "#ffffff";
+      context.font = `700 ${String(Math.round(radius * 1.1))}px Inter, sans-serif`;
+      context.textAlign = "center";
+      context.textBaseline = "middle";
+      context.fillText(a.label, cx, cy + radius * 0.05);
+      break;
+    }
+  }
+  context.restore();
+  context.globalAlpha = previousAlpha;
+}
+
 /** Draws one layer (not a Transition) onto a context already scaled to the canvas. */
 function drawSingle(
   context: Canvas2DLike,
-  layer: MediaLayer | TextLayer,
+  layer: MediaLayer | TextLayer | AnnotationLayer,
   canvas: { width: number; height: number },
   options: DrawOptions,
 ): "drawn" | "missing-frame" | "placeholder" {
+  if (layer.kind === "annotation") {
+    drawAnnotation(context, layer, canvas);
+    return "drawn";
+  }
   if (isMediaLayer(layer)) return drawMedia(context, layer, canvas, options);
   if (layer.textStyle !== null && layer.motion !== null && isTextCanvas(context)) {
     drawTextOverlay(context, {
@@ -507,7 +656,7 @@ function drawTransition(
   let placeholders = 0;
   const width = Math.max(1, Math.round(canvas.width * options.scale));
   const height = Math.max(1, Math.round(canvas.height * options.scale));
-  const paint = (slot: 0 | 1, side: MediaLayer | TextLayer | null) => {
+  const paint = (slot: 0 | 1, side: MediaLayer | TextLayer | AnnotationLayer | null) => {
     const surface = options.transitions?.surface(slot, width, height);
     if (surface === undefined) return null;
     const target = surface.context;
@@ -608,6 +757,10 @@ export function drawComposition(
     }
     if (layer.kind === "zoom") {
       drawZoom(context, layer, canvas, options);
+      continue;
+    }
+    if (layer.kind === "annotation") {
+      drawAnnotation(context, layer, canvas);
       continue;
     }
     const outcome = drawSingle(context, layer, canvas, options);

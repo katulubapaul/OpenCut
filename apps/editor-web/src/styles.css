@@ -3177,6 +3177,133 @@ dl {
   pointer-events: none;
 }
 
+/* Annotate tab and the handles of the selected annotation on the Preview */
+.annotation-shapes {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+  margin-bottom: 12px;
+}
+
+.annotation-shapes button {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  align-items: center;
+  padding: 8px 4px;
+}
+
+.annotation-icon {
+  display: block;
+  width: 24px;
+  height: 18px;
+  box-sizing: border-box;
+}
+
+.annotation-icon-arrow {
+  background: linear-gradient(135deg, transparent 45%, currentcolor 45% 55%, transparent 55%);
+}
+
+.annotation-icon-box {
+  border: 2px solid currentcolor;
+  border-radius: 3px;
+}
+
+.annotation-icon-circle {
+  border: 2px solid currentcolor;
+  border-radius: 50%;
+}
+
+.annotation-icon-highlight {
+  height: 8px;
+  margin: 5px 0;
+  border-radius: 2px;
+  background: #ffeb3b;
+}
+
+.annotation-icon-spotlight {
+  border-radius: 3px;
+  background: radial-gradient(ellipse at center, transparent 45%, rgb(0 0 0 / 60%) 47%);
+  outline: 1px solid currentcolor;
+}
+
+.annotation-icon-step {
+  width: 18px;
+  border-radius: 50%;
+  background: #3d5afe;
+}
+
+.annotation-swatches {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.annotation-guide {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+}
+
+.annotation-guide line {
+  stroke: #fff;
+  stroke-width: 2;
+  stroke-dasharray: 6 4;
+  filter: drop-shadow(0 0 1px rgb(0 0 0 / 80%));
+}
+
+.annotation-swatch {
+  flex: none;
+  width: 28px;
+  min-width: 28px;
+  height: 28px;
+  aspect-ratio: 1;
+  padding: 0;
+  border: 2px solid var(--border, #8884);
+  border-radius: 50%;
+}
+
+.annotation-swatch[aria-pressed="true"] {
+  outline: 3px solid var(--accent, #6f7bff);
+  outline-offset: 1px;
+}
+
+.annotation-handles {
+  position: absolute;
+  z-index: 3;
+  inset: 0;
+  pointer-events: none;
+}
+
+.annotation-body {
+  position: absolute;
+  box-sizing: border-box;
+  border: 1px dashed rgb(255 255 255 / 85%);
+  box-shadow: 0 0 0 1px rgb(0 0 0 / 45%);
+  cursor: move;
+  pointer-events: auto;
+  touch-action: none;
+}
+
+.annotation-handle {
+  position: absolute;
+  width: 14px;
+  height: 14px;
+  box-sizing: border-box;
+  border: 2px solid #fff;
+  border-radius: 50%;
+  background: var(--accent, #6f7bff);
+  box-shadow: 0 0 0 1px rgb(0 0 0 / 60%);
+  transform: translate(-50%, -50%);
+  cursor: grab;
+  pointer-events: auto;
+  touch-action: none;
+}
+
 .zoom-outline {
   position: absolute;
   z-index: 3;

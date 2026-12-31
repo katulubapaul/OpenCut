@@ -13,6 +13,7 @@ import {
 import {
   clipMotionAt,
   drawComposition,
+  type AnnotationLayer,
   PREVIEW_CANVAS_SIZES,
   type Canvas2DLike,
   type MediaLayer,
@@ -20,6 +21,7 @@ import {
   type TextLayer,
 } from "@opencut/preview-engine";
 import type { DrawnNode, RenderGraph } from "@opencut/render-graph";
+import { annotationProgress, annotationSettings } from "@opencut/contracts";
 
 import { RENDER_ERROR_CODES, RenderJobError } from "./errors.js";
 
@@ -61,8 +63,21 @@ export function drawnLayerAt(
   node: DrawnNode,
   timeUs: number,
   image: Image | null,
-): MediaLayer | TextLayer | null {
+): MediaLayer | TextLayer | AnnotationLayer | null {
   const { clip } = node;
+  if (node.kind === "annotation") {
+    const content = clip.generatedContent;
+    if (content?.type !== "annotation") return null;
+    return {
+      trackId: "overlay",
+      clipId: clip.id,
+      index: 0,
+      kind: "annotation",
+      annotation: annotationSettings(content),
+      progress: annotationProgress(content.shape, timeUs - clip.timelineStartUs),
+      opacity: clipMotionAt(clip, timeUs)?.opacity ?? clip.opacity ?? 1,
+    };
+  }
   const base = { trackId: "overlay", clipId: clip.id, index: 0, transform: clip.transform };
   if (node.kind === "text") {
     const content = clip.generatedContent;
@@ -163,9 +178,20 @@ async function drawOverlay(
     const pixels = context.getImageData(0, 0, width, height).data;
     return Buffer.from(pixels.buffer, pixels.byteOffset, pixels.byteLength);
   };
-  /** What decides a frame's pixels: the motion state (text and picture are fixed). */
-  const keyAt = (k: number) =>
-    JSON.stringify(drawnLayerAt(node, drawnFrameTimeUs(node, fps, k), image)?.motion ?? null);
+  /**
+   * What decides a frame's pixels: the motion state (text and picture are fixed), or an
+   * annotation's progress and opacity.
+   */
+  const keyAt = (k: number) => {
+    const layer = drawnLayerAt(node, drawnFrameTimeUs(node, fps, k), image);
+    return JSON.stringify(
+      layer?.kind === "annotation"
+        ? [layer.progress, layer.opacity]
+        : layer === null
+          ? null
+          : layer.motion,
+    );
+  };
 
   const keys = Array.from({ length: node.frameCount }, (_, k) => keyAt(k));
   if (keys.every((key) => key === keys[0])) {

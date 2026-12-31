@@ -25,6 +25,7 @@ import {
   ColorAdjustmentsV1Schema,
   CanvasRegionSchema,
   ZoomFields,
+  AnnotationFields,
   MAX_BLUR_STRENGTH_PX,
   DuckingV1Schema,
   TrackKindSchema,
@@ -240,6 +241,16 @@ export const EditCommandV1Schema = z.discriminatedUnion("type", [
       shape: z.enum(["rectangle", "ellipse"]),
       region: CanvasRegionSchema,
       strengthPx: z.number().min(1).max(MAX_BLUR_STRENGTH_PX),
+    })
+    .strict(),
+  z
+    .object({
+      /** Changes an annotation: its shape, where it is, its colour, line and label. */
+      type: z.literal("update_annotation"),
+      ...commandTargetSchema,
+      trackId: IdSchema,
+      clipId: IdSchema,
+      ...AnnotationFields,
     })
     .strict(),
   z

@@ -14,6 +14,7 @@ export * from "./project.js";
 export * from "./timeline.js";
 export * from "./transcripts.js";
 export * from "./zoom.js";
+export * from "./annotations.js";
 
 export {
   SourceAssetV1Schema as SourceAssetSchema,

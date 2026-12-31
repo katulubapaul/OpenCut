@@ -10,6 +10,7 @@ import {
 import { fontFilesUsed } from "../export/glyph-warnings.js";
 import { BlurOutline } from "./BlurPanel.js";
 import { ZoomOutline } from "./ZoomPanel.js";
+import { AnnotationHandles } from "./AnnotatePanel.js";
 import { OverlayHandles } from "./OverlayHandles.js";
 import {
   activeVariant,
@@ -292,6 +293,7 @@ export function PreviewMonitor({ environment }: { environment?: PreviewEnvironme
           ) : null}
           <BlurOutline />
           <ZoomOutline />
+          <AnnotationHandles />
           <OverlayHandles />
         </div>
       ) : (
