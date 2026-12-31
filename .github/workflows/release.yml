@@ -1,0 +1,131 @@
+# Builds the OpenCut desktop packages for Windows and Linux, with FFmpeg, and checks each
+# one by exporting a video and a picture with the packaged app.
+#
+# - Pull requests that change the desktop app or this file: build and check only. The
+#   packages are kept as workflow artifacts for 14 days.
+# - A version tag such as v0.1.0 (it must match apps/desktop/package.json): also creates a
+#   draft GitHub release with the packages, the FFmpeg source and SHA256SUMS.txt, using
+#   docs/releases/<tag>.md as its notes. Check the draft, then publish it.
+name: Desktop release
+
+on:
+  push:
+    tags: ["v*"]
+  pull_request:
+    paths:
+      - ".github/workflows/release.yml"
+      - "apps/desktop/**"
+      - "docs/releases/**"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: desktop-release-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  package:
+    name: Package for ${{ matrix.name }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Linux
+            os: ubuntu-22.04
+            platform: linux
+            unpacked: linux-unpacked
+          - name: Windows
+            os: windows-2022
+            platform: win
+            unpacked: win-unpacked
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Check that the tag matches the app version
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: |
+          version=$(node -p "require('./apps/desktop/package.json').version")
+          if [ "v$version" != "$GITHUB_REF_NAME" ]; then
+            echo "::error::Tag $GITHUB_REF_NAME does not match apps/desktop/package.json version $version."
+            exit 1
+          fi
+
+      - name: Install Linux build tools
+        if: matrix.platform == 'linux'
+        run: |
+          sudo apt-get update
+          # patchelf for FFmpeg; the rest lets Electron's binary load for the smoke test.
+          sudo apt-get install -y patchelf libgtk-3-0 libnss3 libasound2 libgbm1
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Fetch FFmpeg
+        run: node apps/desktop/scripts/fetch-ffmpeg.mjs ${{ matrix.platform }}
+
+      - name: Build and package
+        run: npm run package:desktop:${{ matrix.platform }}
+
+      - name: Smoke test the packaged app
+        run: node apps/desktop/scripts/smoke-packaged.mjs apps/desktop/release/${{ matrix.unpacked }}
+
+      - name: Keep the packages
+        uses: actions/upload-artifact@v4
+        with:
+          name: opencut-${{ matrix.platform }}
+          path: |
+            apps/desktop/release/*.exe
+            apps/desktop/release/*.zip
+            apps/desktop/release/*.AppImage
+            apps/desktop/release/*.deb
+          if-no-files-found: error
+          retention-days: 14
+
+  release:
+    name: Draft the GitHub release
+    needs: package
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-22.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          path: assets
+          merge-multiple: true
+
+      - name: Add the FFmpeg source and checksums
+        run: |
+          script=apps/desktop/scripts/fetch-ffmpeg.mjs
+          commit=$(sed -n 's/^const FFMPEG_COMMIT = "\(.*\)";$/\1/p' "$script")
+          version=$(sed -n 's/^const VERSION = "\(.*\)";$/\1/p' "$script")
+          curl --fail --location --silent --show-error \
+            -o "assets/ffmpeg-$version-source.tar.gz" \
+            "https://github.com/FFmpeg/FFmpeg/archive/$commit.tar.gz"
+          cd assets
+          sha256sum -- * > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+
+      - name: Create the draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" assets/* \
+            --draft \
+            --verify-tag \
+            --title "OpenCut ${GITHUB_REF_NAME#v}" \
+            --notes-file "docs/releases/$GITHUB_REF_NAME.md"

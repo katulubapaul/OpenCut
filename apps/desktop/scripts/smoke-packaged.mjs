@@ -1,0 +1,198 @@
+#!/usr/bin/env node
+/*
+ * Checks a packaged OpenCut before it is released: runs the Local Service from the
+ * unpacked app on the app's own Electron (as the app does), then, through its HTTP API,
+ * creates a project, imports a short video, exports it as an MP4, and saves one frame as
+ * a PNG. This proves the packaged files, the native modules, the workers, and FFmpeg
+ * (the bundled copy when there is one) work on this system.
+ *
+ *   node apps/desktop/scripts/smoke-packaged.mjs apps/desktop/release/win-unpacked
+ *
+ * Needs no display. FFmpeg comes from the app's resources/ffmpeg folder, or from PATH.
+ */
+import { execFileSync, spawn } from "node:child_process";
+import { existsSync, mkdirSync, mkdtempSync, rmSync, statSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+
+const unpacked = resolve(process.argv[2] ?? "");
+const windows = process.platform === "win32";
+const executable = join(unpacked, windows ? "OpenCut.exe" : "opencut");
+const resources = join(unpacked, "resources");
+const modules = join(resources, "app", "node_modules", "@opencut");
+const bundled = (name) => join(resources, "ffmpeg", windows ? `${name}.exe` : name);
+const tool = (name) => (existsSync(bundled(name)) ? bundled(name) : name);
+
+function fail(message) {
+  console.error(`Smoke test failed: ${message}`);
+  process.exit(1);
+}
+
+if (!existsSync(executable)) fail(`${executable} does not exist.`);
+console.log(`FFmpeg: ${existsSync(bundled("ffmpeg")) ? "bundled" : "from PATH"}`);
+console.log(execFileSync(tool("ffmpeg"), ["-hide_banner", "-version"]).toString().split("\n")[0]);
+
+const root = mkdtempSync(join(tmpdir(), "opencut-smoke-"));
+const media = join(root, "media");
+const data = join(root, "data");
+mkdirSync(media);
+const clip = join(media, "lesson.mp4");
+execFileSync(tool("ffmpeg"), [
+  ...["-hide_banner", "-loglevel", "error", "-y"],
+  ...["-f", "lavfi", "-i", "testsrc2=s=640x360:r=30:d=2"],
+  ...["-f", "lavfi", "-i", "sine=f=440:d=2"],
+  ...["-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac", "-shortest", clip],
+]);
+
+const env = {
+  ...process.env,
+  ELECTRON_RUN_AS_NODE: "1",
+  OPENCUT_HOST: "127.0.0.1",
+  OPENCUT_PORT: "0",
+  OPENCUT_DATA_ROOT: data,
+  OPENCUT_MEDIA_ROOTS: media,
+  OPENCUT_EDITOR_ROOT: join(modules, "editor-web", "dist-app"),
+  // CI runners have no keyring service.
+  OPENCUT_SECRET_STORE: "memory",
+};
+if (existsSync(bundled("ffmpeg"))) {
+  env.OPENCUT_FFMPEG_PATH = bundled("ffmpeg");
+  env.OPENCUT_FFPROBE_PATH = bundled("ffprobe");
+}
+const service = spawn(executable, [join(modules, "local-service", "dist", "main.js")], {
+  env,
+  stdio: ["ignore", "pipe", "pipe"],
+  windowsHide: true,
+});
+let output = "";
+service.stdout.on("data", (chunk) => (output += chunk));
+service.stderr.on("data", (chunk) => (output += chunk));
+
+let failed = false;
+try {
+  const link = await new Promise((done, reject) => {
+    const timer = setTimeout(() => reject(new Error("the service did not start in 60 s")), 60_000);
+    service.on("exit", (code) => reject(new Error(`the service exited with code ${code}`)));
+    const check = () => {
+      const match = /(http:\/\/127\.0\.0\.1:\d+)\/#session=([\w-]+)/.exec(output);
+      if (match === null) return;
+      clearTimeout(timer);
+      done({ origin: match[1], token: match[2] });
+    };
+    service.stdout.on("data", check);
+  });
+  console.log(`Service started at ${link.origin}`);
+  let keys = 0;
+  /** Calls the API. Requests that have a body also get an Idempotency-Key header. */
+  const call = async (method, path, body) => {
+    const headers = { Authorization: `Bearer ${link.token}` };
+    if (body !== undefined) {
+      headers["Content-Type"] = "application/json";
+      headers["Idempotency-Key"] =
+        body.idempotencyKey ?? body.envelope?.idempotencyKey ?? `smoke-${String(++keys)}`;
+    }
+    const response = await fetch(`${link.origin}${path}`, {
+      method,
+      headers,
+      body: body === undefined ? undefined : JSON.stringify({ schemaVersion: 1, ...body }),
+    });
+    const text = await response.text();
+    if (!response.ok) throw new Error(`${method} ${path}: ${response.status} ${text}`);
+    return JSON.parse(text);
+  };
+
+  const editor = await fetch(`${link.origin}/`);
+  if (!editor.ok || !(await editor.text()).includes('<div id="root"')) {
+    throw new Error("the editor page is not served");
+  }
+  console.log("Editor page served");
+
+  let { snapshot } = await call("POST", "/api/projects", {
+    name: "Smoke test",
+    autosaveInactivityMs: 600_000,
+  });
+  const imported = await call("POST", `/api/projects/${snapshot.projectId}/assets`, {
+    sourceUris: [clip],
+    idempotencyKey: "import",
+  });
+  const asset = imported.accepted[0]?.asset;
+  if (asset === undefined) throw new Error(`the import was rejected: ${JSON.stringify(imported)}`);
+  console.log(`Imported ${asset.id}`);
+  ({ snapshot } = await call("GET", `/api/projects/${snapshot.projectId}`));
+  const videoTrack = snapshot.variants[snapshot.activeVariantId].tracks.find(
+    (track) => track.kind === "video",
+  );
+  ({ snapshot } = await call("POST", `/api/projects/${snapshot.projectId}/commands`, {
+    envelope: {
+      id: "add-clip",
+      idempotencyKey: "add-clip",
+      expectedRevision: snapshot.revision,
+      actor: "creator",
+      command: {
+        type: "add_clip",
+        variantId: snapshot.activeVariantId,
+        trackId: videoTrack.id,
+        clip: {
+          id: "clip",
+          assetId: asset.id,
+          timelineStartUs: 0,
+          timelineDurationUs: 2_000_000,
+          sourceStartUs: 0,
+          sourceDurationUs: 2_000_000,
+          transform: null,
+          gain: 1,
+          generatedContent: null,
+        },
+      },
+    },
+  }));
+
+  const outputs = [];
+  for (const stillAtUs of [null, 1_000_000]) {
+    const { render } = await call("POST", `/api/projects/${snapshot.projectId}/renders`, {
+      projectRevision: snapshot.revision,
+      variantId: snapshot.activeVariantId,
+      preset: "youtube",
+      fileName: null,
+      ...(stillAtUs === null ? {} : { stillAtUs }),
+      idempotencyKey: `render-${String(stillAtUs)}`,
+    });
+    let job = render;
+    const deadline = Date.now() + 180_000;
+    while (!["completed", "failed", "cancelled"].includes(job.status)) {
+      if (Date.now() > deadline) throw new Error(`${job.fileName} did not finish in 3 minutes`);
+      await new Promise((done) => setTimeout(done, 500));
+      ({ render: job } = await call(
+        "GET",
+        `/api/projects/${snapshot.projectId}/renders/${job.id}`,
+      ));
+    }
+    if (job.status !== "completed") {
+      throw new Error(`${job.fileName} ${job.status}: ${job.errorCode} ${job.errorMessage}`);
+    }
+    const path = join(data, "projects", snapshot.projectId, "renders", job.fileName);
+    const streams = execFileSync(tool("ffprobe"), [
+      ...["-v", "error", "-show_entries", "stream=codec_name,width,height"],
+      ...["-of", "csv=p=0", path],
+    ])
+      .toString()
+      .trim()
+      .split(/\r?\n/)
+      .join(" + ");
+    console.log(`Exported ${job.fileName}: ${streams}, ${String(statSync(path).size)} bytes`);
+    outputs.push(streams);
+  }
+  if (outputs[0] !== "h264,1920,1080 + aac" || outputs[1] !== "png,1920,1080") {
+    throw new Error(`unexpected files: ${JSON.stringify(outputs)}`);
+  }
+  console.log("Smoke test passed");
+} catch (error) {
+  failed = true;
+  console.error(`Smoke test failed: ${error instanceof Error ? error.message : String(error)}`);
+  console.error("Service output:\n" + output);
+} finally {
+  service.kill();
+  await new Promise((done) => setTimeout(done, 1_000));
+  rmSync(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 500 });
+}
+process.exit(failed ? 1 : 0);

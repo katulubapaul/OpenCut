@@ -17,24 +17,27 @@ files:
   # OpenCut's own packages need only their built files (and the fonts).
   - "!**/node_modules/@opencut/*/{src,tsconfig.json,tsconfig.build.json,vite.config.ts,index.html}"
   - "!**/node_modules/@opencut/*/dist/**/*.{map,d.ts}"
-# FFmpeg and FFprobe placed in vendor/ffmpeg/<os>/ (linux or win) are shipped next to the app and
-# used instead of the ones on PATH. See README.md for the licence notice they need.
+# FFmpeg and FFprobe placed in vendor/ffmpeg/<os>/ (linux or win) by scripts/fetch-ffmpeg.mjs
+# are shipped next to the app and used instead of the ones on PATH, with their licence and
+# where to get their source (FFMPEG-LICENSE.txt, FFMPEG-SOURCE.txt). See README.md.
 extraResources:
   - from: vendor/ffmpeg/${os}
     to: ffmpeg
     filter: ["**/*"]
 linux:
   target: [AppImage, deb]
+  artifactName: OpenCut-${version}-linux-${arch}.${ext}
   category: AudioVideo
   executableName: opencut
   syncDesktopName: true
   maintainer: OpenCut contributors <https://github.com/katulubapaul/OpenCut>
-  synopsis: Local video editor for lessons
-  description: Edit lesson videos on this computer. Your media files are never changed.
+  synopsis: Open source video editor for educational content
+  description: >-
+    Edit lessons, tutorials and explainer videos on your own computer, then export them for
+    YouTube, TikTok and Instagram. Your media files are never changed.
 deb:
   packageName: opencut
-  # electron-builder's defaults (what Electron needs), plus FFmpeg: without bundled
-  # FFmpeg, the system's is used.
+  # electron-builder's defaults (what Electron needs). FFmpeg is shipped with the app.
   depends:
     - libgtk-3-0
     - libnotify4
@@ -45,10 +48,13 @@ deb:
     - libatspi2.0-0
     - libuuid1
     - libsecret-1-0
-    - ffmpeg
 win:
   target: [nsis, zip]
+  # The zip runs without installing.
+  artifactName: OpenCut-${version}-windows-${arch}-portable.${ext}
 nsis:
+  artifactName: OpenCut-Setup-${version}-windows-${arch}.${ext}
+  shortcutName: OpenCut
   oneClick: false
   perMachine: false
   allowToChangeInstallationDirectory: true
