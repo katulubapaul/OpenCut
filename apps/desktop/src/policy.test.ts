@@ -101,4 +101,37 @@ describe("service environment", () => {
       await rm(tools, { recursive: true, force: true });
     }
   });
+
+  it("uses whisper.cpp shipped with the app, unless the person chose another model", async () => {
+    const whisper = await mkdtemp(join(tmpdir(), "opencut-whisper-"));
+    try {
+      for (const name of ["whisper-cli", "ggml-base-q5_1.bin", "ggml-silero-v6.2.0.bin"]) {
+        await writeFile(join(whisper, name), "");
+      }
+      const env = serviceEnvironment({
+        base: { OPENCUT_WHISPER_MODEL: "/models/ggml-small.bin" },
+        editorRoot: "/app/editor",
+        bundledToolsDir: null,
+        bundledWhisperDir: whisper,
+        platform: "linux",
+        runAsNode: true,
+      });
+      expect(env).toMatchObject({
+        OPENCUT_WHISPER_PATH: join(whisper, "whisper-cli"),
+        OPENCUT_WHISPER_MODEL: "/models/ggml-small.bin",
+        OPENCUT_WHISPER_VAD_MODEL: join(whisper, "ggml-silero-v6.2.0.bin"),
+      });
+      const none = serviceEnvironment({
+        base: {},
+        editorRoot: "/app/editor",
+        bundledToolsDir: null,
+        bundledWhisperDir: join(whisper, "missing"),
+        platform: "linux",
+        runAsNode: true,
+      });
+      expect(none.OPENCUT_WHISPER_PATH).toBeUndefined();
+    } finally {
+      await rm(whisper, { recursive: true, force: true });
+    }
+  });
 });

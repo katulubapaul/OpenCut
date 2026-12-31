@@ -173,7 +173,7 @@ describe("Transcript panel: transcription", () => {
       "This is the first time this project sends content to asr.example.test.",
     );
     expect(screen.getByTestId("transcription-disclosure").textContent).toBe(
-      "Audio from lesson.mp4 (00:00.000 to 00:10.000) will be sent to asr.example.test (Cloud captions) to be transcribed in fr. Only the audio is sent: not the project, its name, or other files.",
+      "Audio from lesson.mp4 (00:00.000 to 00:10.000) will be sent to asr.example.test (Cloud captions) to be transcribed in French. Only the audio is sent: not the project, its name, or other files.",
     );
     // Preparing records consent but sends nothing.
     expect(client.callsTo("createTranscriptionConsent")[0]?.args[1]).toMatchObject({
@@ -201,6 +201,38 @@ describe("Transcript panel: transcription", () => {
       "disabled",
       true,
     );
+  });
+
+  it("says that speech recognition on this computer sends nothing, and names languages", async () => {
+    const { client } = await openPanel(lesson(false), (fake) => {
+      fake.transcriptionProviders = [
+        {
+          ...remoteProvider,
+          id: "whisper-local",
+          name: "Speech recognition on this computer (Whisper)",
+          destination: "This computer",
+          location: "local",
+          languages: ["sw", "en", "fr"],
+        },
+      ];
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Transcribe lesson.mp4…" }));
+    const form = await screen.findByRole("form", { name: "Transcribe lesson.mp4" });
+    const language = within(form).getByLabelText("Spoken language");
+    expect([...language.querySelectorAll("option")].map((option) => option.textContent)).toEqual([
+      "English",
+      "French",
+      "Swahili",
+    ]);
+    fireEvent.change(language, { target: { value: "sw" } });
+    fireEvent.click(within(form).getByRole("button", { name: "Review what will be sent" }));
+    const confirm = await screen.findByRole("group", { name: "Confirm transcription" });
+    expect(screen.getByTestId("transcription-disclosure").textContent).toBe(
+      "Audio from lesson.mp4 (00:00.000 to 00:10.000) will be transcribed in Swahili by Speech recognition on this computer (Whisper). It stays on this computer; nothing is sent over the network.",
+    );
+    fireEvent.click(within(confirm).getByRole("button", { name: "Transcribe" }));
+    await waitFor(() => expect(client.callsTo("startTranscription")).toHaveLength(1));
+    expect(client.callsTo("startTranscription")[0]?.args[1]).toMatchObject({ language: "sw" });
   });
 
   it("sends nothing when cancelled at the review step", async () => {

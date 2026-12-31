@@ -317,7 +317,8 @@ describe.skipIf(!available)("accessibility and keyboard-only workflows", () => {
       const transcribe = page.getByRole("form", { name: "Transcribe lesson.webm" });
       await tabTo(page, transcribe.getByRole("button", { name: "Review what will be sent" }));
       await page.keyboard.press("Enter");
-      const send = page.getByRole("button", { name: "Send audio and transcribe" });
+      // The test provider runs on this computer, so nothing is sent.
+      const send = page.getByRole("button", { name: "Transcribe", exact: true });
       await send.waitFor();
       await tabTo(page, send);
       await page.keyboard.press("Enter");

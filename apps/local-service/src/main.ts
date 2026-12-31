@@ -19,6 +19,7 @@ import {
   type ServiceReadyMessage,
 } from "./parent-messages.js";
 import { startProjectService } from "./projects/project-api.js";
+import { WhisperCppProvider } from "./transcription/whisper-provider.js";
 import type { LocalServiceLogger } from "./server.js";
 
 const logger: LocalServiceLogger = {
@@ -26,6 +27,29 @@ const logger: LocalServiceLogger = {
   warn: (message, fields) => console.warn(message, fields ?? ""),
   error: (message, fields) => console.error(message, fields ?? ""),
 };
+
+/**
+ * whisper.cpp, from OPENCUT_WHISPER_PATH (the whisper-cli program) and OPENCUT_WHISPER_MODEL
+ * (a ggml model file), plus OPENCUT_WHISPER_VAD_MODEL (a Silero voice activity model) when
+ * set. None, with a warning, when a file is missing.
+ */
+function whisperProviders(): WhisperCppProvider[] {
+  const executablePath = process.env.OPENCUT_WHISPER_PATH;
+  const modelPath = process.env.OPENCUT_WHISPER_MODEL;
+  if (executablePath === undefined && modelPath === undefined) return [];
+  const vadModelPath = process.env.OPENCUT_WHISPER_VAD_MODEL ?? null;
+  const missing = [executablePath, modelPath, vadModelPath].filter(
+    (path): path is string | undefined =>
+      path !== null && (path === undefined || !existsSync(path)),
+  );
+  if (executablePath === undefined || modelPath === undefined || missing.length > 0) {
+    logger.warn(
+      "Speech recognition is off: set OPENCUT_WHISPER_PATH and OPENCUT_WHISPER_MODEL to existing files.",
+    );
+    return [];
+  }
+  return [new WhisperCppProvider({ executablePath, modelPath, vadModelPath })];
+}
 
 function parsePort(value: string | undefined): number {
   if (value === undefined || value === "") {
@@ -139,12 +163,15 @@ async function main(): Promise<void> {
             : new KeyringSecretStore("OpenCut"),
       },
       transcription: {
-        // No speech-to-text service is bundled yet. OPENCUT_TRANSCRIPTION_PROVIDER=fake
-        // enables a local test provider that returns placeholder words and sends nothing.
-        providers:
-          process.env.OPENCUT_TRANSCRIPTION_PROVIDER === "fake"
+        // Speech recognition on this computer when whisper.cpp and a model are set up (the
+        // desktop app ships both). OPENCUT_TRANSCRIPTION_PROVIDER=fake adds a local test
+        // provider that returns placeholder words.
+        providers: [
+          ...whisperProviders(),
+          ...(process.env.OPENCUT_TRANSCRIPTION_PROVIDER === "fake"
             ? [new FakeTranscriptionProvider()]
-            : [],
+            : []),
+        ],
       },
     },
   );

@@ -6,12 +6,15 @@
  * a PNG. This proves the packaged files, the native modules, the workers, and FFmpeg
  * (the bundled copy when there is one) work on this system.
  *
- *   node apps/desktop/scripts/smoke-packaged.mjs apps/desktop/release/win-unpacked
+ * With a WAV file of speech as the second argument (whisper.cpp's samples/jfk.wav), it
+ * also transcribes it with the bundled whisper.cpp and checks the words.
+ *
+ *   node apps/desktop/scripts/smoke-packaged.mjs apps/desktop/release/win-unpacked [jfk.wav]
  *
  * Needs no display. FFmpeg comes from the app's resources/ffmpeg folder, or from PATH.
  */
 import { execFileSync, spawn } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, rmSync, statSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
@@ -20,6 +23,8 @@ const windows = process.platform === "win32";
 const executable = join(unpacked, windows ? "OpenCut.exe" : "opencut");
 const resources = join(unpacked, "resources");
 const modules = join(resources, "app", "node_modules", "@opencut");
+const speech = process.argv[3] === undefined ? null : resolve(process.argv[3]);
+const whisperDir = join(resources, "whisper");
 const bundled = (name) => join(resources, "ffmpeg", windows ? `${name}.exe` : name);
 const tool = (name) => (existsSync(bundled(name)) ? bundled(name) : name);
 
@@ -58,6 +63,17 @@ const env = {
 if (existsSync(bundled("ffmpeg"))) {
   env.OPENCUT_FFMPEG_PATH = bundled("ffmpeg");
   env.OPENCUT_FFPROBE_PATH = bundled("ffprobe");
+}
+// As the desktop app sets them (apps/desktop/src/service-env.ts).
+const whisperCli = join(whisperDir, windows ? "whisper-cli.exe" : "whisper-cli");
+if (existsSync(whisperCli)) {
+  env.OPENCUT_WHISPER_PATH = whisperCli;
+  env.OPENCUT_WHISPER_MODEL = join(whisperDir, "ggml-base-q5_1.bin");
+  env.OPENCUT_WHISPER_VAD_MODEL = join(whisperDir, "ggml-silero-v6.2.0.bin");
+}
+if (speech !== null) {
+  if (!existsSync(whisperCli)) fail(`${whisperCli} does not exist.`);
+  copyFileSync(speech, join(media, "speech.wav"));
 }
 const service = spawn(executable, [join(modules, "local-service", "dist", "main.js")], {
   env,
@@ -184,6 +200,55 @@ try {
   }
   if (outputs[0] !== "h264,1920,1080 + aac" || outputs[1] !== "png,1920,1080") {
     throw new Error(`unexpected files: ${JSON.stringify(outputs)}`);
+  }
+
+  if (speech !== null) {
+    const { providers } = await call("GET", "/api/transcription/providers");
+    const whisper = providers.find((provider) => provider.id === "whisper-local");
+    if (whisper === undefined) throw new Error("speech recognition is not available");
+    const speechImport = await call("POST", `/api/projects/${snapshot.projectId}/assets`, {
+      sourceUris: [join(media, "speech.wav")],
+      idempotencyKey: "import-speech",
+    });
+    const speechAsset = speechImport.accepted[0]?.asset;
+    if (speechAsset === undefined) throw new Error("the speech file was rejected");
+    const { consent } = await call(
+      "POST",
+      `/api/projects/${snapshot.projectId}/transcription-consents`,
+      { providerId: whisper.id, assetId: speechAsset.id, ranges: [], idempotencyKey: "consent" },
+    );
+    let { transcription } = await call(
+      "POST",
+      `/api/projects/${snapshot.projectId}/transcriptions`,
+      {
+        assetId: speechAsset.id,
+        ranges: consent.ranges,
+        language: "en",
+        consentRecordId: consent.id,
+        idempotencyKey: "transcribe",
+      },
+    );
+    const started = Date.now();
+    while (!["completed", "partial", "failed", "cancelled"].includes(transcription.status)) {
+      if (Date.now() - started > 300_000) throw new Error("transcription took over 5 minutes");
+      await new Promise((done) => setTimeout(done, 1_000));
+      ({ transcription } = await call(
+        "GET",
+        `/api/projects/${snapshot.projectId}/transcriptions/${transcription.id}`,
+      ));
+    }
+    if (transcription.status !== "completed") {
+      throw new Error(`transcription ${transcription.status}: ${transcription.errorMessage}`);
+    }
+    ({ snapshot } = await call("GET", `/api/projects/${snapshot.projectId}`));
+    const words = snapshot.transcripts[transcription.transcriptId].segments.flatMap(
+      (segment) => segment.words,
+    );
+    const text = words.map((word) => word.text.toLowerCase().replace(/[^a-z]/g, "")).join(" ");
+    console.log(`Transcribed in ${String(Math.round((Date.now() - started) / 1000))} s: ${text}`);
+    if (!text.includes("ask not what your country can do for you")) {
+      throw new Error("the transcript does not have the spoken words");
+    }
   }
   console.log("Smoke test passed");
 } catch (error) {

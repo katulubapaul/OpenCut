@@ -24,6 +24,11 @@ extraResources:
   - from: vendor/ffmpeg/${os}
     to: ffmpeg
     filter: ["**/*"]
+  # whisper.cpp, its speech model and its voice activity model, placed by
+  # scripts/fetch-whisper.mjs: speech recognition on this computer.
+  - from: vendor/whisper/${os}
+    to: whisper
+    filter: ["**/*"]
 linux:
   target: [AppImage, deb]
   artifactName: OpenCut-${version}-linux-${arch}.${ext}
@@ -48,6 +53,8 @@ deb:
     - libatspi2.0-0
     - libuuid1
     - libsecret-1-0
+    # whisper.cpp needs the C++ runtime.
+    - libstdc++6
 win:
   target: [nsis, zip]
   # The zip runs without installing.

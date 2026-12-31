@@ -18,10 +18,10 @@ you only use the browser version, set `ELECTRON_SKIP_BINARY_DOWNLOAD=1` before
 
 ## Build installable packages
 
-| System  | Commands                                                                            | Files in `apps/desktop/release/`                                                        |
-| ------- | ----------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
-| Linux   | `node apps/desktop/scripts/fetch-ffmpeg.mjs linux`, `npm run package:desktop:linux` | `OpenCut-<version>-linux-x86_64.AppImage`, `OpenCut-<version>-linux-amd64.deb`          |
-| Windows | `node apps/desktop/scripts/fetch-ffmpeg.mjs win`, `npm run package:desktop:win`     | `OpenCut-Setup-<version>-windows-x64.exe`, `OpenCut-<version>-windows-x64-portable.zip` |
+| System  | Commands                                                                                                                                 | Files in `apps/desktop/release/`                                                        |
+| ------- | ---------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
+| Linux   | `node apps/desktop/scripts/fetch-ffmpeg.mjs linux`, `node apps/desktop/scripts/fetch-whisper.mjs linux`, `npm run package:desktop:linux` | `OpenCut-<version>-linux-x86_64.AppImage`, `OpenCut-<version>-linux-amd64.deb`          |
+| Windows | `node apps/desktop/scripts/fetch-ffmpeg.mjs win`, `node apps/desktop/scripts/fetch-whisper.mjs win`, `npm run package:desktop:win`       | `OpenCut-Setup-<version>-windows-x64.exe`, `OpenCut-<version>-windows-x64-portable.zip` |
 
 Build each system's packages on that system. OpenCut uses two native modules
 (`@napi-rs/canvas` for text in exports and `@napi-rs/keyring` for saved credentials), and
@@ -47,6 +47,18 @@ it too. To release:
 2. Merge, then push a tag for that version on `main`: `git tag v0.1.0 && git push origin v0.1.0`.
 3. The workflow creates a draft release with the four packages, the FFmpeg source and
    `SHA256SUMS.txt`. Check it, then publish it.
+
+## Speech recognition (whisper.cpp)
+
+The packages also ship speech recognition that runs on the computer.
+`scripts/fetch-whisper.mjs linux|win` downloads one pinned whisper.cpp release build,
+Whisper's multilingual "base" model quantized to 5 bits (60 MB) and the Silero voice
+activity model (1 MB), checks their SHA-256, and puts them in `vendor/whisper/<os>/`. On
+Linux it adds the build machine's `libgomp.so.1` (OpenMP), and on Windows the Microsoft
+C++ runtime DLLs from Visual Studio, so whisper.cpp starts on computers without them. The
+app sets `OPENCUT_WHISPER_PATH`, `OPENCUT_WHISPER_MODEL` and `OPENCUT_WHISPER_VAD_MODEL`
+to those files unless the person set them. The Linux build needs glibc 2.34 or newer
+(Ubuntu 22.04, Debian 12).
 
 ## FFmpeg
 
