@@ -313,7 +313,9 @@ export function PreviewMonitor({ environment }: { environment?: PreviewEnvironme
               data-testid="safe-zone-description"
             >
               {showSafeZones
-                ? `Shaded areas are covered by ${zone.preset === "tiktok" ? "TikTok" : "YouTube"}: ${zone.overlays.map((overlay) => overlay.label.toLowerCase()).join("; ")}. Keep important content inside the dashed box.`
+                ? zone.overlays.length === 0
+                  ? `${zone.name}: some screens cut off the edges. Keep important content inside the dashed box.`
+                  : `Shaded areas are covered by ${zone.preset === "tiktok" ? "TikTok" : "YouTube"}: ${zone.overlays.map((overlay) => overlay.label.toLowerCase()).join("; ")}. Keep important content inside the dashed box.`
                 : ""}
             </span>
           </span>

@@ -1,7 +1,7 @@
 import type { TimelineVariantV1 } from "@opencut/contracts";
 
 /*
- * YouTube and TikTok Safe Zones (Requirements 6.4, 6.5), as shares of the canvas.
+ * YouTube, TikTok, and Instagram feed Safe Zones (Requirements 6.4, 6.5), as shares of the canvas.
  *
  * `safe` is where important content stays visible: away from the edges that some
  * screens cut off and from the platform's own controls. `overlays` are the parts the
@@ -41,6 +41,14 @@ export const SAFE_ZONES: Readonly<Record<TimelineVariantV1["safeZonePreset"], Sa
       { label: "Like, comment, and share buttons", left: 0.86, top: 0.35, right: 1, bottom: 0.8 },
       { label: "Caption, name, and sound", left: 0, top: 0.8, right: 1, bottom: 1 },
     ],
+  },
+  instagram: {
+    preset: "instagram",
+    name: "Instagram feed safe zone",
+    // Feed posts (1:1 and 4:5) are shown whole, with no controls over them; some screens
+    // and the grid preview cut a little off the edges.
+    safe: { left: 0.05, top: 0.05, right: 0.95, bottom: 0.95 },
+    overlays: [],
   },
 };
 
