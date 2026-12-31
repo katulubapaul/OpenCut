@@ -98,11 +98,16 @@ export const RenderJobV1Schema = z
       "cancelled",
     ]),
     progress: JobProgressV1Schema,
-    /** Name of the MP4 in the project's export folder. */
+    /** Name of the MP4 (or the PNG of a still) in the project's export folder. */
     fileName: z.string().min(1).max(160),
-    /** Length of the pinned Timeline. */
+    /** Length of the Timeline part that is rendered. */
     durationUs: TimeUsSchema,
-    /** file: URI of the finished video; set only when completed. */
+    /**
+     * For a still: the Timeline time of the frame saved as a PNG picture. Absent or null
+     * for a video.
+     */
+    stillAtUs: TimeUsSchema.nullable().optional(),
+    /** file: URI of the finished file; set only when completed. */
     outputUri: z.string().min(1).nullable(),
     outputSizeBytes: NonNegativeIntegerSchema.nullable(),
     errorCode: z.string().min(1).nullable(),

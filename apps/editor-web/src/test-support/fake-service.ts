@@ -808,8 +808,22 @@ export class FakeServiceClient implements ServiceClient {
         processedDurationUs: null,
         estimatedCompletionAt: null,
       },
-      fileName: `${input.fileName ?? `lesson-${input.preset}`}.mp4`.replace(/\.mp4\.mp4$/, ".mp4"),
-      durationUs: this.snapshot.variants[input.variantId]?.durationUs ?? 0,
+      ...(input.stillAtUs === undefined || input.stillAtUs === null
+        ? {
+            fileName: `${input.fileName ?? `lesson-${input.preset}`}.mp4`.replace(
+              /\.mp4\.mp4$/,
+              ".mp4",
+            ),
+            durationUs: this.snapshot.variants[input.variantId]?.durationUs ?? 0,
+          }
+        : {
+            fileName: `${input.fileName ?? `lesson-${input.preset}-frame`}.png`.replace(
+              /\.png\.png$/,
+              ".png",
+            ),
+            durationUs: 1_000_000,
+            stillAtUs: input.stillAtUs,
+          }),
       outputUri: null,
       outputSizeBytes: null,
       errorCode: null,

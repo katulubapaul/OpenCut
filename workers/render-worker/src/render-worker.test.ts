@@ -150,6 +150,7 @@ function job(
   preset: ExportPresetId = "youtube",
   fileName = "lesson.mp4",
   jobId = "render-1",
+  stillAtUs?: number,
 ): RenderWorkerJob {
   const dirs = directories();
   const graph = compileRenderGraph(snapshot(durationUs, preset === "youtube" ? "16:9" : "9:16"), {
@@ -159,6 +160,7 @@ function job(
     },
     outputPath: join(dirs.renderOutputRoot, fileName),
     renderRoot: dirs.renderOutputRoot,
+    ...(stillAtUs === undefined ? {} : { stillAtUs }),
   });
   return RenderWorkerJobSchema.parse({
     protocolVersion: 1,
@@ -231,6 +233,25 @@ describe.skipIf(!ffmpegAvailable)("runRenderJob with real FFmpeg", () => {
     });
     await expect(again).rejects.toMatchObject({ code: RENDER_ERROR_CODES.outputExists });
     expect(existsSync(output.path)).toBe(true);
+  }, 60_000);
+
+  it("saves one frame as a PNG picture of the preset's size", async () => {
+    await makeSource(3);
+    const spec = job(3 * S, "youtube", "frame.png", "render-still", 1_500_000);
+    const output = await runRenderJob(spec, { media: createMediaProcessAdapters() });
+    expect(output).toMatchObject({
+      path: join(directories().renderOutputRoot, "frame.png"),
+      width: 1920,
+      height: 1080,
+      durationUs: 0,
+    });
+    const { stdout } = await promisify(execFile)(await resolveMediaExecutable("ffprobe"), [
+      ...["-v", "error", "-show_entries", "stream=codec_name,width,height"],
+      ...["-of", "csv=p=0", output.path],
+    ]);
+    expect(stdout.trim()).toBe("png,1920,1080");
+    expect(existsSync(spec.workDirectory)).toBe(false);
+    expect(await readdir(directories().renderOutputRoot)).toEqual(["frame.png"]);
   }, 60_000);
 
   it("stops on cancellation without leaving a partial video", async () => {

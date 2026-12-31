@@ -276,7 +276,13 @@ export function createMediaProcessAdapters(config: MediaProcessConfig = {}): Med
           "Raw video input needs a positive whole width, height, and frame rate.",
         );
       }
-      if ((request.inputs.length === 0 && raw === undefined) || request.outputs.length === 0) {
+      // A filter graph can make every frame and sample itself (a timeline of titles only:
+      // a colour canvas and silence), so it needs no input file.
+      const generated = (request.globalOptions ?? []).includes("-filter_complex");
+      if (
+        (request.inputs.length === 0 && raw === undefined && !generated) ||
+        request.outputs.length === 0
+      ) {
         throw new MediaProcessError(
           MEDIA_PROCESS_ERROR_CODES.invalidArgument,
           "An FFmpeg invocation requires at least one input and one output.",

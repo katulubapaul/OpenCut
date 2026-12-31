@@ -445,8 +445,9 @@ export const CreateRenderRequestV1Schema = z
     variantId: IdSchema,
     preset: ExportPresetIdSchema,
     /**
-     * File name in the project's export folder, without folders; ".mp4" is added when
-     * missing. Null picks a name from the project, preset, and revision.
+     * File name in the project's export folder, without folders; ".mp4" (".png" for a
+     * still) is added when missing. Null picks a name from the project, preset, and
+     * revision.
      */
     fileName: z
       .string()
@@ -459,6 +460,11 @@ export const CreateRenderRequestV1Schema = z
         "Use a file name that does not start with a dot.",
       )
       .nullable(),
+    /**
+     * Save only the frame shown at this Timeline time, as a PNG picture of the preset's
+     * size, instead of a video. Times past the end save the last frame.
+     */
+    stillAtUs: TimeUsSchema.nullable().optional(),
     idempotencyKey: z.string().min(1).max(512),
   })
   .strict();
@@ -492,11 +498,16 @@ export const RenderFileUrlResponseV1Schema = z
   .object({ url: z.string().min(1), expiresAt: IsoDateTimeSchema, fileName: z.string().min(1) })
   .strict();
 
-/** Default export file name: "<project-slug>-<preset>-r<revision>.mp4". */
+/**
+ * Default export file name: "<project-slug>-<preset>-r<revision>.mp4", or for a still
+ * "<project-slug>-<preset>-r<revision>-frame-<minutes>m<seconds>s<milliseconds>.png",
+ * e.g. "fractions-youtube-r4-frame-01m05s200.png" for the frame at 1:05.200.
+ */
 export function defaultRenderFileName(
   projectName: string,
   preset: string,
   revision: number,
+  stillAtUs: number | null = null,
 ): string {
   const slug =
     projectName
@@ -505,7 +516,12 @@ export function defaultRenderFileName(
       .replace(/^-+|-+$/g, "")
       .toLowerCase()
       .slice(0, 60) || "project";
-  return `${slug}-${preset}-r${String(revision)}.mp4`;
+  const base = `${slug}-${preset}-r${String(revision)}`;
+  if (stillAtUs === null) return `${base}.mp4`;
+  const ms = Math.floor(stillAtUs / 1_000);
+  const minutes = String(Math.floor(ms / 60_000)).padStart(2, "0");
+  const seconds = String(Math.floor(ms / 1_000) % 60).padStart(2, "0");
+  return `${base}-frame-${minutes}m${seconds}s${String(ms % 1_000).padStart(3, "0")}.png`;
 }
 
 export const RenderJobResponseV1Schema = z.object({ render: RenderJobV1Schema }).strict();

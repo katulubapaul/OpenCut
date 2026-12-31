@@ -219,6 +219,11 @@ export interface EncodeNode {
   readonly audio: string;
   readonly preset: ExportPreset;
   readonly outputPath: string;
+  /**
+   * Set for a still: instead of a video, write the frame at `atUs` (graph time, on the
+   * frame grid) as a PNG picture at `outputPath`.
+   */
+  readonly still?: { readonly atUs: number };
 }
 
 export type RenderNode =

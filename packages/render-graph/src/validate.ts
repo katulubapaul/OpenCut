@@ -16,7 +16,8 @@ import {
  * Render Worker before it starts FFmpeg. A graph is usable only when every node ID is
  * unique, every input exists, there is no cycle, exactly one encode node is the output,
  * dimensions and frame rate are valid for H.264 in yuv420p, the encoders are the
- * supported ones, and the output is an .mp4 inside the render directory.
+ * supported ones, and the output is an .mp4 (a .png for a still) inside the render
+ * directory.
  */
 
 /** FFmpeg's longest xfade duration (the filter's limit). */
@@ -182,15 +183,27 @@ export function validateRenderGraph(
     });
   }
   if (output?.type === "encode") {
+    const extension = output.still === undefined ? ".mp4" : ".png";
     if (
       !isAbsolute(options.renderRoot) ||
       !isInsideDirectory(options.renderRoot, output.outputPath) ||
-      extname(output.outputPath).toLowerCase() !== ".mp4"
+      extname(output.outputPath).toLowerCase() !== extension
     ) {
       issues.push({
         code: CODES.outputPath,
         nodeId: output.id,
-        message: "The export must be an .mp4 file inside the project's export folder.",
+        message: `The export must be a${extension === ".mp4" ? "n" : ""} ${extension} file inside the project's export folder.`,
+      });
+    }
+    if (
+      output.still !== undefined &&
+      graph.durationUs > 0 &&
+      output.still.atUs >= graph.durationUs
+    ) {
+      issues.push({
+        code: CODES.outputPath,
+        nodeId: output.id,
+        message: "The frame to save is after the end of the timeline.",
       });
     }
   }

@@ -267,6 +267,106 @@ describe("export panel", () => {
     );
   });
 
+  it("saves the frame at the playhead as a PNG and shows it when finished", async () => {
+    const { client, store, recorder, snapshot } = await open();
+    await within(panel()).findByRole("form", { name: "Export a video" });
+    act(() => store.setPlayhead(2_500_000));
+    const card = within(panel()).getByRole("region", { name: "Save this frame" });
+    expect(within(card).getByText(/^Saves the frame/).textContent).toBe(
+      "Saves the frame at the playhead, 00:02.500, of Main as a 1920 x 1080 PNG picture, exactly as it looks in the YouTube export. Use it for a thumbnail or a slide.",
+    );
+    fireEvent.click(within(card).getByRole("button", { name: "Save frame as PNG" }));
+    await waitFor(() => expect(client.callsTo("createRender")).toHaveLength(1));
+    expect(client.callsTo("createRender")[0]?.args[1]).toMatchObject({
+      variantId: snapshot.activeVariantId,
+      preset: "youtube",
+      fileName: null,
+      stillAtUs: 2_500_000,
+    });
+    expect(screen.getByTestId("edit-announcement").textContent).toBe(
+      "Saving the frame as the picture lesson-youtube-frame.png. You can keep editing.",
+    );
+    const job = client.renders[0]!;
+    const item = await within(panel()).findByTestId(`render-${job.id}`);
+    expect(item.textContent).toMatch(
+      /^lesson-youtube-frame\.png \(frame at 00:02\.500, YouTube, Main, revision 0\)/,
+    );
+
+    const handlers = recorder.connections[0]!.handlers;
+    act(() => {
+      handlers.onEvent(
+        event(snapshot, {
+          ...job,
+          status: "rendering",
+          progress: {
+            percent: 50,
+            phase: "rendering",
+            processedDurationUs: 500_000,
+            estimatedCompletionAt: null,
+          },
+          updatedAt: "2025-01-01T00:00:01.000Z",
+        }),
+      );
+    });
+    // No video timings for a picture.
+    expect(within(item).getByTestId("render-status").textContent).toBe(
+      "Rendering. Drawing the frame. You can keep editing. 50%.",
+    );
+    act(() => {
+      handlers.onEvent(
+        event(snapshot, {
+          ...job,
+          status: "completed",
+          progress: {
+            percent: 100,
+            phase: "completed",
+            processedDurationUs: 1_000_000,
+            estimatedCompletionAt: null,
+          },
+          outputUri: "file:///Users/me/.opencut/projects/p/renders/lesson-youtube-frame.png",
+          outputSizeBytes: 812_000,
+          updatedAt: "2025-01-01T00:00:02.000Z",
+        }),
+      );
+    });
+    expect(within(item).getByTestId("render-status").textContent).toBe(
+      "Finished. The picture is ready.",
+    );
+    await within(item).findByRole("link", { name: `Download ${job.fileName}` });
+    fireEvent.click(within(item).getByRole("button", { name: "Show here" }));
+    expect(
+      (await within(item).findByRole("img", { name: `Saved frame ${job.fileName}` })).getAttribute(
+        "src",
+      ),
+    ).toBe(`/api/media/${job.id}`);
+
+    // A failed picture is saved again at the same time.
+    act(() => {
+      handlers.onEvent(
+        event(snapshot, {
+          ...job,
+          status: "failed",
+          errorCode: "RENDER_ENCODE_FAILED",
+          errorMessage: "FFmpeg could not encode the video.",
+          updatedAt: "2025-01-01T00:00:03.000Z",
+        }),
+      );
+    });
+    fireEvent.click(within(item).getByRole("button", { name: "Save the frame again" }));
+    await waitFor(() => expect(client.callsTo("createRender")).toHaveLength(2));
+    expect(client.callsTo("createRender")[1]?.args[1]).toMatchObject({ stillAtUs: 2_500_000 });
+  });
+
+  it("does not offer a frame of an empty timeline", async () => {
+    const empty = new ProjectBuilder("empty").named("Empty").build() as ProjectSnapshotV1;
+    await open(empty);
+    const card = await within(panel()).findByRole("region", { name: "Save this frame" });
+    expect(
+      (within(card).getByRole("button", { name: "Save frame as PNG" }) as HTMLButtonElement)
+        .disabled,
+    ).toBe(true);
+  });
+
   it("maps every render state to a label and a description", () => {
     for (const status of [
       "queued",
