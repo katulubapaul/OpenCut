@@ -1,5 +1,6 @@
 import {
   clipSpeed as clipSpeedOf,
+  type AnnotationShape,
   type ClipV1,
   type ProjectSnapshotV1,
   type TrackV1,
@@ -154,6 +155,15 @@ export function unavailableClips(snapshot: ProjectSnapshotV1): UnavailableClip[]
   );
 }
 
+export const ANNOTATION_NAMES: Readonly<Record<AnnotationShape, string>> = {
+  arrow: "Arrow",
+  box: "Box",
+  circle: "Circle",
+  highlight: "Highlight",
+  spotlight: "Spotlight",
+  step: "Step",
+};
+
 const UNAVAILABLE_TEXT: Readonly<Record<UnavailableClip["reason"], string>> = {
   missing: "media missing",
   unsupported: "media unsupported",
@@ -177,6 +187,10 @@ export function clipName(snapshot: ProjectSnapshotV1, clip: ClipV1): string {
       return clip.generatedContent.shape === "ellipse" ? "Blur (oval)" : "Blur";
     case "zoom":
       return `Zoom ${String(Math.round(clip.generatedContent.scale * 100))}%`;
+    case "annotation":
+      return clip.generatedContent.shape === "step"
+        ? `Step ${clip.generatedContent.label}`
+        : ANNOTATION_NAMES[clip.generatedContent.shape];
     case undefined:
       return "Clip";
   }

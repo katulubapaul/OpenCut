@@ -59,6 +59,8 @@ page lists each file's checksum, so you can check your download.
   save your own presets.
 - Animations (in, out and looping emphasis) and keyframes for position, size, rotation
   and opacity.
+- Annotations to point at things: arrows that draw themselves, boxes, circles,
+  highlighter marks, spotlights and numbered step badges, with fades.
 - Zoom and pan into part of the picture, so small text, code or menus in a screen
   recording can be read. It eases in and out smoothly.
 - Blur, to hide a face, a name or a screen.
@@ -186,6 +188,10 @@ filler words" or "add chapters".
 - **Voice-over** (in the Audio tab): click **Record at …** and speak while the video
   plays. The recording lands on a free audio track where you started.
 - **Clip** tab: speed, **Freeze frame at …** to hold the current frame, and colour.
+- **Annotate** tab: click **Arrow**, **Box**, **Circle**, **Highlight**, **Spotlight**
+  or **Step number** to add one at the playhead. Drag its round handles (or the shape) on
+  the paused Preview, then pick a colour, a line width, the step's number, and whether it
+  fades in and out. Step numbers count up by themselves.
 - **Zoom** tab: **Add zoom at playhead**, then drag the box on the Preview onto the part
   to show, and pick how far (150%, 200%, 300% or any value up to 400%) and how long it
   eases in and out. It zooms the main video, not captions, titles or a webcam above it.

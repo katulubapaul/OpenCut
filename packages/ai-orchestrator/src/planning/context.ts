@@ -1,4 +1,4 @@
-import type { ProjectSnapshotV1, TimeRange } from "@opencut/contracts";
+import type { ClipV1, ProjectSnapshotV1, TimeRange } from "@opencut/contracts";
 import { transcriptWordsOnTimeline } from "@opencut/timeline-core";
 
 /*
@@ -17,7 +17,7 @@ import { transcriptWordsOnTimeline } from "@opencut/timeline-core";
 
 export interface PlanningContextClip {
   readonly clip: string;
-  readonly kind: "media" | "caption" | "text" | "chapter_marker" | "emphasis" | "blur" | "zoom";
+  readonly kind: NonNullable<ClipV1["generatedContent"]>["type"] | "media";
   /** Media alias for media Clips. */
   readonly media: string | null;
   readonly startUs: number;

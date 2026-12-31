@@ -93,7 +93,7 @@ const Node = z.discriminatedUnion("type", [
       id: Id,
       type: z.literal("drawn"),
       clipId: Id,
-      kind: z.enum(["text", "image"]),
+      kind: z.enum(["text", "image", "annotation"]),
       clip: ClipV1Schema,
       imageUri: z.string().min(1).max(32_767).startsWith("file:").nullable(),
       firstFrame: z.number().int().nonnegative().safe(),

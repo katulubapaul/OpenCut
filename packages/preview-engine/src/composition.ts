@@ -1,6 +1,9 @@
 import {
   CANVAS_SIZES,
   zoomViewAt,
+  annotationProgress,
+  annotationSettings,
+  type AnnotationSettings,
   type ZoomView,
   clipAudioLevelAt,
   duckingGainAt,
@@ -100,9 +103,9 @@ export interface TransitionLayer extends LayerBase {
   readonly xfade: string;
   readonly progress: number;
   /** Outgoing picture; null when fading in from the background. */
-  readonly from: MediaLayer | TextLayer | null;
+  readonly from: MediaLayer | TextLayer | AnnotationLayer | null;
   /** Incoming picture; null when fading out to the background. */
-  readonly to: MediaLayer | TextLayer | null;
+  readonly to: MediaLayer | TextLayer | AnnotationLayer | null;
   /** What a fade starts from or ends at: black on the bottom Track, transparent above. */
   readonly background: "black" | "transparent";
 }
@@ -122,7 +125,18 @@ export interface ZoomLayer extends LayerBase {
   readonly view: ZoomView;
 }
 
-export type PreviewLayer = MediaLayer | TextLayer | TransitionLayer | BlurLayer | ZoomLayer;
+/** An arrow, box, circle, highlight, spotlight or step badge (an annotation clip). */
+export interface AnnotationLayer extends LayerBase {
+  readonly kind: "annotation";
+  readonly annotation: AnnotationSettings;
+  /** How far an arrow has drawn itself, 0 to 1; 1 for other shapes. */
+  readonly progress: number;
+  /** 0 (invisible) to 1, from the clip's opacity and In and Out animations. */
+  readonly opacity: number;
+}
+
+export type PreviewLayer =
+  MediaLayer | TextLayer | TransitionLayer | BlurLayer | ZoomLayer | AnnotationLayer;
 
 /** Media layers of a composition, including both sides of Transitions. */
 export function mediaLayersOf(composition: Pick<PreviewComposition, "layers">): MediaLayer[] {
@@ -305,8 +319,8 @@ export function composeAt(
       : duckingGainAt(ducking, speech, timeUs);
 
   const picture = (
-    layer: MediaLayer | TextLayer | BlurLayer | ZoomLayer | null,
-  ): MediaLayer | TextLayer | null =>
+    layer: MediaLayer | TextLayer | BlurLayer | ZoomLayer | AnnotationLayer | null,
+  ): MediaLayer | TextLayer | AnnotationLayer | null =>
     layer === null || layer.kind === "blur" || layer.kind === "zoom" ? null : layer;
 
   /** The picture and sound of a Clip at `at`, which may lie in its Handles. */
@@ -316,7 +330,7 @@ export function composeAt(
     at: number,
     index: number,
   ): {
-    layer: MediaLayer | TextLayer | BlurLayer | ZoomLayer | null;
+    layer: MediaLayer | TextLayer | BlurLayer | ZoomLayer | AnnotationLayer | null;
     voice: AudioVoice | null;
   } => {
     const base = { trackId: track.id, clipId: clip.id, index };
@@ -424,6 +438,19 @@ export function composeAt(
           },
           voice: null,
         };
+      case "annotation": {
+        const annotation = annotationSettings(content);
+        return {
+          layer: {
+            ...base,
+            kind: "annotation",
+            annotation,
+            progress: annotationProgress(content.shape, at - clip.timelineStartUs),
+            opacity: clipMotionAt(clip, at)?.opacity ?? clip.opacity ?? 1,
+          },
+          voice: null,
+        };
+      }
       case "chapter_marker":
       case undefined:
         // Chapter markers are Timeline metadata and are not drawn.

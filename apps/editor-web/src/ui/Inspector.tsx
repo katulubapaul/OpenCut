@@ -23,6 +23,7 @@ export type InspectorTabId =
   | "transcript"
   | "caption"
   | "text"
+  | "annotate"
   | "audio"
   | "clip"
   | "markers"
@@ -46,6 +47,7 @@ export const INSPECTOR_TABS: readonly InspectorTab[] = [
   { id: "record", label: "Record", headingId: "record-heading" },
   { id: "caption", label: "Captions", headingId: "caption-inspector-heading" },
   { id: "text", label: "Text", headingId: "text-heading" },
+  { id: "annotate", label: "Annotate", headingId: "annotate-heading" },
   { id: "audio", label: "Audio", headingId: "audio-heading" },
   { id: "clip", label: "Clip", headingId: "clip-heading" },
   { id: "markers", label: "Markers", headingId: "markers-heading" },

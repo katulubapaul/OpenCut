@@ -25,6 +25,7 @@ import { ClipPanel } from "./ClipPanel.js";
 import { MarkersPanel } from "./MarkersPanel.js";
 import { BlurPanel } from "./BlurPanel.js";
 import { ZoomPanel } from "./ZoomPanel.js";
+import { AnnotatePanel } from "./AnnotatePanel.js";
 import { RecordPanel } from "./RecordPanel.js";
 import { TextPanel } from "./TextPanel.js";
 import { TranscriptPanel } from "./TranscriptPanel.js";
@@ -168,6 +169,7 @@ export function EditorShell({
               markers: <MarkersPanel />,
               blur: <BlurPanel />,
               zoom: <ZoomPanel />,
+              annotate: <AnnotatePanel />,
               transitions: <TransitionsPanel />,
               layout: <LayoutPanel />,
               plan: <PlanDrawer />,

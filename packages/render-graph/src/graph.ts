@@ -41,8 +41,8 @@ export interface DrawnNode {
   readonly id: string;
   readonly type: "drawn";
   readonly clipId: string;
-  readonly kind: "text" | "image";
-  /** The Clip: its timing, transform, opacity, animation, and text. */
+  readonly kind: "text" | "image" | "annotation";
+  /** The Clip: its timing, transform, opacity, animation, and text or annotation. */
   readonly clip: ClipV1;
   /** file: URI of the picture, for `image`. */
   readonly imageUri: string | null;

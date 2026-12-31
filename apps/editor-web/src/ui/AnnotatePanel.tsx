@@ -1,0 +1,360 @@
+import {
+  ANNOTATION_SHAPES,
+  annotationSettings,
+  MAX_ANNOTATION_STROKE_PX,
+  type AnnotationSettings,
+  type AnnotationShape,
+} from "@opencut/contracts";
+import { useId, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
+
+import { activeVariant } from "../store/editor-store.js";
+import { buildAddAnnotation } from "../timeline/timeline-edits.js";
+import { useEditor, useEditorState } from "./editor-context.js";
+import { NumberField } from "./fields.js";
+import { ANNOTATION_NAMES } from "./Timeline.js";
+
+/*
+ * The Annotate tab: arrows, boxes, circles, highlighter marks, spotlights and numbered
+ * step badges, to point at things in a lesson. Add one at the playhead, then drag its two
+ * handles (or the shape itself) on the paused Preview, and choose its colour, line and
+ * label, and whether it fades in and out. An arrow draws itself from its tail in a
+ * moment. Each change is one undoable edit.
+ */
+
+/** How long an annotation's fade in or out lasts. */
+export const ANNOTATION_FADE_US = 300_000;
+
+const SWATCHES: readonly { readonly color: string; readonly name: string }[] = [
+  { color: "#ff5722", name: "Orange red" },
+  { color: "#e53935", name: "Red" },
+  { color: "#ffeb3b", name: "Yellow" },
+  { color: "#43a047", name: "Green" },
+  { color: "#3d5afe", name: "Blue" },
+  { color: "#ffffff", name: "White" },
+  { color: "#000000", name: "Black" },
+];
+
+const ADD_LABELS: Readonly<Record<AnnotationShape, string>> = {
+  arrow: "Arrow",
+  box: "Box",
+  circle: "Circle",
+  highlight: "Highlight",
+  spotlight: "Spotlight",
+  step: "Step number",
+};
+
+const HINTS: Readonly<Record<AnnotationShape, string>> = {
+  arrow: "Drag the round handle at the tail and the one at the tip.",
+  box: "Drag the corner handles, or the box itself.",
+  circle: "Drag the corner handles of the oval's frame, or the oval itself.",
+  highlight: "Drag the corner handles over the words to mark.",
+  spotlight: "Everything outside the oval is dimmed. Drag its corner handles.",
+  step: "Drag the badge where the step happens. Its number is below.",
+};
+
+/** The selected annotation, if exactly one clip is selected and it is an annotation. */
+function useSelectedAnnotation() {
+  const snapshot = useEditorState((state) => state.project.snapshot);
+  const selection = useEditorState((state) => state.selection.clips);
+  const variant = activeVariant(snapshot);
+  const ref = selection.length === 1 ? selection[0] : undefined;
+  const clip = variant?.tracks
+    .find((track) => track.id === ref?.trackId)
+    ?.clips.find((item) => item.id === ref?.clipId);
+  const content = clip?.generatedContent?.type === "annotation" ? clip.generatedContent : null;
+  return variant === undefined || ref === undefined || clip === undefined || content === null
+    ? null
+    : { variantId: variant.id, trackId: ref.trackId, clip, settings: annotationSettings(content) };
+}
+
+function useUpdate(selected: NonNullable<ReturnType<typeof useSelectedAnnotation>>) {
+  const { store } = useEditor();
+  return (change: Partial<AnnotationSettings>) =>
+    void store.dispatchCommand({
+      type: "update_annotation",
+      variantId: selected.variantId,
+      trackId: selected.trackId,
+      clipId: selected.clip.id,
+      ...selected.settings,
+      ...change,
+    });
+}
+
+function AnnotationEditor({
+  selected,
+}: {
+  selected: NonNullable<ReturnType<typeof useSelectedAnnotation>>;
+}) {
+  const apply = useUpdate(selected);
+  const { settings } = selected;
+  const colorId = useId();
+  const labelId = useId();
+  const [label, setLabel] = useState(settings.label);
+  const { store } = useEditor();
+  const animation = selected.clip.animation ?? null;
+  const fade = (side: "in" | "out", on: boolean) =>
+    void store.dispatchCommand({
+      type: "set_clip_animation",
+      variantId: selected.variantId,
+      trackId: selected.trackId,
+      clipId: selected.clip.id,
+      animation: {
+        in: animation?.in ?? null,
+        out: animation?.out ?? null,
+        emphasis: animation?.emphasis ?? null,
+        keyframes: animation?.keyframes ?? [],
+        [side]: on ? { preset: "fade", durationUs: ANNOTATION_FADE_US, easing: "ease_out" } : null,
+      },
+    });
+  const fadeInId = useId();
+  const fadeOutId = useId();
+  return (
+    <>
+      <fieldset className="text-style-group">
+        <legend>{ANNOTATION_NAMES[settings.shape]}</legend>
+        <p className="hint" data-testid="annotation-hint">
+          {HINTS[settings.shape]}
+        </p>
+        {settings.shape === "spotlight" ? null : (
+          <>
+            <div className="annotation-swatches" role="group" aria-label="Colour">
+              {SWATCHES.map((swatch) => (
+                <button
+                  key={swatch.color}
+                  type="button"
+                  className="annotation-swatch"
+                  aria-label={swatch.name}
+                  aria-pressed={settings.color.toLowerCase() === swatch.color}
+                  style={{ background: swatch.color }}
+                  onClick={() => apply({ color: swatch.color })}
+                />
+              ))}
+            </div>
+            <div className="field field-inline">
+              <input
+                id={colorId}
+                type="color"
+                value={settings.color}
+                onChange={(event) => apply({ color: event.target.value })}
+              />
+              <label htmlFor={colorId}>Other colour</label>
+            </div>
+          </>
+        )}
+        {settings.shape === "arrow" || settings.shape === "box" || settings.shape === "circle" ? (
+          <NumberField
+            label="Line width (pixels)"
+            value={settings.strokeWidthPx}
+            min={1}
+            max={MAX_ANNOTATION_STROKE_PX}
+            onCommit={(strokeWidthPx) => apply({ strokeWidthPx })}
+          />
+        ) : null}
+        {settings.shape === "step" ? (
+          <div className="field">
+            <label htmlFor={labelId}>Number or letter</label>
+            <input
+              id={labelId}
+              value={label}
+              maxLength={3}
+              onChange={(event) => setLabel(event.target.value)}
+              onBlur={() => {
+                if (label.trim() !== settings.label) apply({ label: label.trim() });
+              }}
+              onKeyDown={(event) => {
+                if (event.key === "Enter") event.currentTarget.blur();
+              }}
+            />
+          </div>
+        ) : null}
+        <div className="field field-inline">
+          <input
+            id={fadeInId}
+            type="checkbox"
+            checked={animation?.in != null}
+            onChange={(event) => fade("in", event.target.checked)}
+          />
+          <label htmlFor={fadeInId}>Fade in</label>
+        </div>
+        <div className="field field-inline">
+          <input
+            id={fadeOutId}
+            type="checkbox"
+            checked={animation?.out != null}
+            onChange={(event) => fade("out", event.target.checked)}
+          />
+          <label htmlFor={fadeOutId}>Fade out</label>
+        </div>
+        <p className="hint">Trim it on the Timeline to set how long it shows.</p>
+      </fieldset>
+    </>
+  );
+}
+
+export function AnnotatePanel() {
+  const { store } = useEditor();
+  const selected = useSelectedAnnotation();
+  const [error, setError] = useState<string | null>(null);
+
+  async function add(shape: AnnotationShape): Promise<void> {
+    setError(null);
+    const current = store.getState().project.snapshot;
+    if (current === null) return;
+    const result = buildAddAnnotation(current, shape, store.getState().playheadUs, {
+      clipId: store.newId(),
+      trackId: store.newId(),
+    });
+    if (!result.ok) {
+      setError(result.reason);
+      return;
+    }
+    for (const command of result.commands) {
+      if (!(await store.dispatchCommand(command))) return;
+    }
+    const added = result.commands.at(-1);
+    if (added?.type === "add_clip") {
+      store.setSelection([{ trackId: result.trackId, clipId: added.clip.id }]);
+    }
+  }
+
+  return (
+    <section aria-labelledby="annotate-heading" className="annotate-panel">
+      <h3 id="annotate-heading">Annotate</h3>
+      <div className="annotation-shapes" role="group" aria-label="Add at the playhead">
+        {ANNOTATION_SHAPES.map((shape) => (
+          <button key={shape} type="button" onClick={() => void add(shape)}>
+            <span className={`annotation-icon annotation-icon-${shape}`} aria-hidden="true" />
+            {ADD_LABELS[shape]}
+          </button>
+        ))}
+      </div>
+      {error !== null ? (
+        <p role="alert" className="inline-alert">
+          {error}
+        </p>
+      ) : null}
+      {selected !== null ? (
+        <AnnotationEditor key={`${selected.trackId}:${selected.clip.id}`} selected={selected} />
+      ) : (
+        <p className="hint" data-testid="annotate-selection-hint">
+          Point at things in your lesson: add an arrow, a box, a circle, a highlight, a spotlight or
+          a numbered step at the playhead, then drag it into place on the Preview. Select an
+          annotation on the Timeline to change it.
+        </p>
+      )}
+    </section>
+  );
+}
+
+type Handle = "start" | "end" | "body";
+
+/**
+ * Handles of the selected annotation on the paused Preview: one at each of its two
+ * points, and the shape itself, which moves both.
+ */
+export function AnnotationHandles() {
+  const selected = useSelectedAnnotation();
+  const playheadUs = useEditorState((state) => state.playheadUs);
+  const playing = useEditorState((state) => state.preview.status === "playing");
+  const [draft, setDraft] = useState<AnnotationSettings | null>(null);
+  const drag = useRef<{ handle: Handle; x: number; y: number; from: AnnotationSettings } | null>(
+    null,
+  );
+  const apply = useUpdateOrNull(selected);
+  if (selected === null || playing || apply === null) return null;
+  const { clip } = selected;
+  if (
+    playheadUs < clip.timelineStartUs ||
+    playheadUs >= clip.timelineStartUs + clip.timelineDurationUs
+  ) {
+    return null;
+  }
+  const shown = draft ?? selected.settings;
+  const clamp = (value: number) => Math.min(1.5, Math.max(-0.5, value));
+  const begin = (handle: Handle) => (event: ReactPointerEvent<HTMLElement>) => {
+    event.preventDefault();
+    event.stopPropagation();
+    event.currentTarget.setPointerCapture?.(event.pointerId);
+    drag.current = { handle, x: event.clientX, y: event.clientY, from: shown };
+  };
+  const move = (event: ReactPointerEvent<HTMLElement>) => {
+    const current = drag.current;
+    const box = event.currentTarget.closest(".annotation-handles")?.getBoundingClientRect();
+    if (current === null || box === undefined || box.width === 0 || box.height === 0) return;
+    const dx = (event.clientX - current.x) / box.width;
+    const dy = (event.clientY - current.y) / box.height;
+    const { from } = current;
+    const round = (value: number) => Math.round(clamp(value) * 1000) / 1000;
+    setDraft({
+      ...from,
+      ...(current.handle !== "end" ? { x1: round(from.x1 + dx), y1: round(from.y1 + dy) } : {}),
+      ...(current.handle !== "start" ? { x2: round(from.x2 + dx), y2: round(from.y2 + dy) } : {}),
+    });
+  };
+  const end = () => {
+    const changed = draft;
+    drag.current = null;
+    setDraft(null);
+    if (changed !== null) apply(changed);
+  };
+  const left = Math.min(shown.x1, shown.x2);
+  const top = Math.min(shown.y1, shown.y2);
+  const percent = (value: number) => `${String(value * 100)}%`;
+  const handle = (name: "start" | "end", x: number, y: number, label: string) => (
+    <span
+      className="annotation-handle"
+      data-testid={`annotation-handle-${name}`}
+      title={label}
+      style={{ left: percent(x), top: percent(y) }}
+      onPointerDown={begin(name)}
+      onPointerMove={move}
+      onPointerUp={end}
+    />
+  );
+  return (
+    <div className="annotation-handles" aria-hidden="true">
+      {shown.shape === "arrow" ? (
+        // A guide from tail to tip: at its start an arrow has not drawn itself yet.
+        <svg className="annotation-guide" viewBox="0 0 100 100" preserveAspectRatio="none">
+          <line
+            x1={shown.x1 * 100}
+            y1={shown.y1 * 100}
+            x2={shown.x2 * 100}
+            y2={shown.y2 * 100}
+            vectorEffect="non-scaling-stroke"
+          />
+        </svg>
+      ) : (
+        <span
+          className="annotation-body"
+          data-testid="annotation-body"
+          title="Drag to move"
+          style={{
+            left: percent(left),
+            top: percent(top),
+            width: percent(Math.abs(shown.x2 - shown.x1)),
+            height: percent(Math.abs(shown.y2 - shown.y1)),
+          }}
+          onPointerDown={begin("body")}
+          onPointerMove={move}
+          onPointerUp={end}
+        />
+      )}
+      {handle("start", shown.x1, shown.y1, shown.shape === "arrow" ? "Tail" : "Corner")}
+      {handle("end", shown.x2, shown.y2, shown.shape === "arrow" ? "Tip" : "Corner")}
+    </div>
+  );
+}
+
+function useUpdateOrNull(selected: ReturnType<typeof useSelectedAnnotation>) {
+  const { store } = useEditor();
+  if (selected === null) return null;
+  return (settings: AnnotationSettings) =>
+    void store.dispatchCommand({
+      type: "update_annotation",
+      variantId: selected.variantId,
+      trackId: selected.trackId,
+      clipId: selected.clip.id,
+      ...settings,
+    });
+}

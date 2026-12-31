@@ -1,0 +1,195 @@
+// @vitest-environment jsdom
+import type { ClipV1, ProjectSnapshotV1 } from "@opencut/contracts";
+import { MEDIA_FIXTURES, ProjectBuilder } from "@opencut/test-fixtures";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, describe, expect, it } from "vitest";
+
+import { createCoreCommandRegistry } from "../commands/core-commands.js";
+import { activeVariant, createEditorStore } from "../store/editor-store.js";
+import { FakeServiceClient, sequentialIds } from "../test-support/fake-service.js";
+import { fakePreviewEnvironment } from "../test-support/fake-preview.js";
+import { showTool } from "../test-support/inspector.js";
+import { installPointerEvents } from "../test-support/pointer-events.js";
+import { App } from "./App.js";
+
+installPointerEvents();
+
+afterEach(() => {
+  cleanup();
+});
+
+function lesson(): ProjectSnapshotV1 {
+  const builder = new ProjectBuilder("annotate").named("Tutorial");
+  const probe = MEDIA_FIXTURES.youtubeImage.expectedProbe;
+  builder.withAsset(MEDIA_FIXTURES.youtubeImage, {
+    id: "screen",
+    kind: "video",
+    sourceUri: "file:///media/screen.webm",
+    probe: {
+      ...probe,
+      durationUs: 10_000_000,
+      streams: [{ ...probe.streams[0]!, kind: "video", durationUs: 10_000_000 }],
+    },
+  });
+  builder.withTrack("video", { id: "v1", order: 0 });
+  builder.withClip("v1", "screen", {
+    id: "rec",
+    timelineStartUs: 0,
+    timelineDurationUs: 10_000_000,
+    sourceStartUs: 0,
+    sourceDurationUs: 10_000_000,
+  } as Partial<ClipV1>);
+  return builder.build() as ProjectSnapshotV1;
+}
+
+async function open() {
+  const snapshot = lesson();
+  const client = new FakeServiceClient(snapshot);
+  client.applyEdits = true;
+  const store = createEditorStore({ client, createId: sequentialIds("n") });
+  render(
+    <App
+      store={store}
+      registry={createCoreCommandRegistry()}
+      isApple={false}
+      keyboardTarget={window}
+      previewEnvironment={fakePreviewEnvironment().environment}
+    />,
+  );
+  await act(() => store.openProject(snapshot.projectId));
+  await screen.findByRole("heading", { level: 2, name: snapshot.name });
+  showTool("Annotate");
+  return { client, store };
+}
+
+const panel = () => screen.getByRole("region", { name: "Annotate" });
+
+function annotations(store: ReturnType<typeof createEditorStore>) {
+  return activeVariant(store.getState().project.snapshot)!.tracks.flatMap((track) =>
+    track.clips.flatMap((clip) =>
+      clip.generatedContent?.type === "annotation"
+        ? [{ clip, content: clip.generatedContent }]
+        : [],
+    ),
+  );
+}
+
+const add = (name: string) =>
+  fireEvent.click(
+    within(within(panel()).getByRole("group", { name: "Add at the playhead" })).getByRole(
+      "button",
+      { name },
+    ),
+  );
+
+describe("annotations", () => {
+  it("adds each kind at the playhead, numbering steps in order", async () => {
+    const { store } = await open();
+    act(() => store.setPlayhead(1_000_000));
+    for (const name of ["Arrow", "Box", "Circle", "Highlight", "Spotlight", "Step number"]) {
+      add(name);
+      await waitFor(() =>
+        expect(
+          within(panel()).getByRole("group", {
+            name: /^(Arrow|Box|Circle|Highlight|Spotlight|Step)$/,
+          }),
+        ).toBeTruthy(),
+      );
+    }
+    add("Step number");
+    await waitFor(() => expect(annotations(store)).toHaveLength(7));
+    expect(annotations(store).map(({ content }) => content.shape)).toEqual([
+      "arrow",
+      "box",
+      "circle",
+      "highlight",
+      "spotlight",
+      "step",
+      "step",
+    ]);
+    expect(
+      annotations(store)
+        .map(({ content }) => content.label)
+        .slice(5),
+    ).toEqual(["1", "2"]);
+    expect(annotations(store)[0]?.clip).toMatchObject({
+      timelineStartUs: 1_000_000,
+      timelineDurationUs: 3_000_000,
+    });
+  });
+
+  it("changes the colour, line, number and fades of the selected one", async () => {
+    const { store } = await open();
+    add("Arrow");
+    const editor = await within(panel()).findByRole("group", { name: "Arrow" });
+    fireEvent.click(within(editor).getByRole("button", { name: "Blue" }));
+    await waitFor(() => expect(annotations(store)[0]?.content.color).toBe("#3d5afe"));
+    const width = within(editor).getByLabelText("Line width (pixels)");
+    fireEvent.change(width, { target: { value: "14" } });
+    fireEvent.blur(width);
+    await waitFor(() => expect(annotations(store)[0]?.content.strokeWidthPx).toBe(14));
+    fireEvent.click(within(editor).getByLabelText("Fade in"));
+    await waitFor(() =>
+      expect(annotations(store)[0]?.clip.animation?.in).toEqual({
+        preset: "fade",
+        durationUs: 300_000,
+        easing: "ease_out",
+      }),
+    );
+    expect(annotations(store)[0]?.clip.animation?.out).toBeNull();
+
+    add("Step number");
+    const step = await within(panel()).findByRole("group", { name: "Step" });
+    const label = within(step).getByLabelText("Number or letter");
+    fireEvent.change(label, { target: { value: "B" } });
+    fireEvent.blur(label);
+    await waitFor(() => expect(annotations(store)[1]?.content.label).toBe("B"));
+    expect(within(step).queryByLabelText("Line width (pixels)")).toBeNull();
+  });
+
+  it("drags the tip of an arrow, and a whole box, on the paused Preview", async () => {
+    const { store } = await open();
+    act(() => store.setPlayhead(500_000));
+    add("Arrow");
+    const tip = await screen.findByTestId("annotation-handle-end");
+    const layer = tip.closest(".annotation-handles") as HTMLElement;
+    Object.defineProperty(layer, "getBoundingClientRect", {
+      value: () => ({ left: 0, top: 0, width: 800, height: 450, right: 800, bottom: 450 }),
+    });
+    // The tip is at (0.48, 0.52): 384, 234. Drag it 80 px right and 45 px down.
+    fireEvent.pointerDown(tip, { clientX: 384, clientY: 234, pointerId: 1 });
+    fireEvent.pointerMove(tip, { clientX: 464, clientY: 279, pointerId: 1 });
+    fireEvent.pointerUp(tip, { clientX: 464, clientY: 279, pointerId: 1 });
+    await waitFor(() =>
+      expect(annotations(store)[0]?.content).toMatchObject({
+        x1: 0.3,
+        y1: 0.7,
+        x2: 0.58,
+        y2: 0.62,
+      }),
+    );
+
+    add("Box");
+    const body = await screen.findByTestId("annotation-body");
+    const bodyLayer = body.closest(".annotation-handles") as HTMLElement;
+    if (bodyLayer !== layer) {
+      Object.defineProperty(bodyLayer, "getBoundingClientRect", {
+        value: () => ({ left: 0, top: 0, width: 800, height: 450, right: 800, bottom: 450 }),
+      });
+    }
+    fireEvent.pointerDown(body, { clientX: 400, clientY: 225, pointerId: 2 });
+    fireEvent.pointerMove(body, { clientX: 320, clientY: 225, pointerId: 2 });
+    fireEvent.pointerUp(body, { clientX: 320, clientY: 225, pointerId: 2 });
+    await waitFor(() =>
+      expect(annotations(store)[1]?.content).toMatchObject({
+        x1: 0.25,
+        y1: 0.35,
+        x2: 0.55,
+        y2: 0.65,
+      }),
+    );
+    // Outside the annotation's time there are no handles.
+    act(() => store.setPlayhead(5_000_000));
+    expect(screen.queryByTestId("annotation-body")).toBeNull();
+  });
+});

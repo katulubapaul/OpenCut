@@ -11,9 +11,9 @@ Status: ✅ done (merged), 🔧 in progress, ⬜ planned.
 ## 1. Foundations
 
 - ✅ Speech recognition on this computer (whisper.cpp, about 40 languages)
-- 🔧 Screen recording with webcam and microphone
-- 🔧 Zoom and pan regions
-- ⬜ Annotations: arrows, boxes, circles, highlighter, spotlight, step badges
+- ✅ Screen recording with webcam and microphone
+- ✅ Zoom and pan regions
+- 🔧 Annotations: arrows, boxes, circles, highlighter, spotlight, step badges
 - ⬜ Caption files: export SRT and WebVTT, import them, burn captions in
 - ⬜ Cleaner sound: noise reduction and a voice equalizer
 
