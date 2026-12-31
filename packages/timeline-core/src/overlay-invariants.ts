@@ -59,8 +59,9 @@ export function trackOverlayIssues(track: TrackV1): OverlayIssue[] {
       if (clipId !== null && !clips.has(clipId)) {
         issues.push([path, `Transition references Clip ${clipId}, which is not on this Track`]);
       }
-      if (clipId !== null && clips.get(clipId)?.generatedContent?.type === "blur") {
-        issues.push([path, "A blur cannot have a Transition"]);
+      const effect = clipId === null ? undefined : clips.get(clipId)?.generatedContent?.type;
+      if (effect === "blur" || effect === "zoom") {
+        issues.push([path, `A ${effect} cannot have a Transition`]);
       }
     }
     const { fromClipId, toClipId } = transition;

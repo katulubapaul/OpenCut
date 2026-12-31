@@ -1,4 +1,4 @@
-import { ClipV1Schema, EasingSchema } from "@opencut/contracts";
+import { ClipV1Schema, EasingSchema, MAX_ZOOM_SCALE } from "@opencut/contracts";
 import { z } from "zod";
 
 import type { RenderGraph } from "./graph.js";
@@ -236,6 +236,22 @@ const Node = z.discriminatedUnion("type", [
         })
         .strict(),
       sigma: z.number().positive().max(400),
+      startUs: Us,
+      endUs: Us,
+    })
+    .strict(),
+  z
+    .object({
+      id: Id,
+      type: z.literal("zoom"),
+      base: Id,
+      centerX: z.number().min(0).max(1),
+      centerY: z.number().min(0).max(1),
+      scale: z.number().min(1).max(MAX_ZOOM_SCALE),
+      rampUs: Us,
+      // In a part of a long Timeline, the clip may start before the part (a negative time).
+      clipStartUs: z.number().int().safe(),
+      clipEndUs: z.number().int().safe(),
       startUs: Us,
       endUs: Us,
     })

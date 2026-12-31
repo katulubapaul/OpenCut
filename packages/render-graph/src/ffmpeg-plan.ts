@@ -4,13 +4,14 @@ import { PREVIEW_CANVAS_SIZES, transitionProgress } from "@opencut/preview-engin
 
 import { assScript } from "./ass.js";
 
-import type { ColorMatrix } from "@opencut/contracts";
+import { zoomViewAt, type ColorMatrix } from "@opencut/contracts";
 import type {
   AudioDucking,
   PlaceNode,
   RenderGraph,
   RenderNode,
   TransitionNode,
+  ZoomNode,
   TrimNode,
 } from "./graph.js";
 
@@ -290,6 +291,57 @@ export function buildFfmpegPlan(graph: RenderGraph, options: FfmpegPlanOptions):
     return out;
   };
 
+  /**
+   * Filters of Zoom number `count`. Each frame of its window shows the part of the frame
+   * below that `zoomViewAt` gives at that frame's time, cropped and scaled to the canvas.
+   * Frames that show the same part (the hold between the ease in and out) share one crop;
+   * the parts are joined in order and laid over the frame during the window, as a
+   * Transition is.
+   */
+  const zoomFilters = (node: ZoomNode, count: number): string[] => {
+    const { width: W, height: H } = preset;
+    const firstFrame = Math.ceil((node.startUs * preset.fps) / 1_000_000);
+    const endFrame = Math.ceil((node.endUs * preset.fps) / 1_000_000);
+    if (endFrame <= firstFrame) return [`${label(node.base)}null${label(node.id)}`];
+    const settings = {
+      center: { x: node.centerX, y: node.centerY },
+      scale: node.scale,
+      rampUs: node.rampUs,
+    };
+    const durationUs = node.clipEndUs - node.clipStartUs;
+    const segments: { from: number; to: number; crop: string }[] = [];
+    for (let frame = firstFrame; frame < endFrame; frame += 1) {
+      const atUs = (frame * 1_000_000) / preset.fps - node.clipStartUs;
+      const view = zoomViewAt(settings, atUs, durationUs);
+      const width = Math.min(W, Math.max(2, Math.round(view.width * W)));
+      const height = Math.min(H, Math.max(2, Math.round(view.height * H)));
+      const x = Math.min(W - width, Math.max(0, Math.round(view.x * W)));
+      const y = Math.min(H - height, Math.max(0, Math.round(view.y * H)));
+      const crop = `crop=${String(width)}:${String(height)}:${String(x)}:${String(y)}`;
+      const last = segments.at(-1);
+      if (last !== undefined && last.crop === crop) last.to = frame + 1;
+      else segments.push({ from: frame, to: frame + 1, crop });
+    }
+    const tag = `Z${String(count)}`;
+    const out = [
+      `${label(node.base)}split=${String(segments.length + 1)}[${tag}m]${segments.map((_, index) => `[${tag}s${String(index)}]`).join("")}`,
+    ];
+    segments.forEach((segment, index) => {
+      out.push(
+        `[${tag}s${String(index)}]trim=start_frame=${String(segment.from)}:end_frame=${String(segment.to)},${segment.crop},scale=${String(W)}:${String(H)}:flags=bicubic,setsar=1[${tag}c${String(index)}]`,
+      );
+    });
+    // One part needs no join; several are joined in order.
+    const parts = segments.map((_, index) => `[${tag}c${String(index)}]`).join("");
+    const join =
+      segments.length === 1 ? parts : `${parts}concat=n=${String(segments.length)}:v=1:a=0,`;
+    out.push(`${join}settb=1/${fps},setpts=N+${String(firstFrame)},format=rgba[${tag}]`);
+    out.push(
+      `[${tag}m][${tag}]overlay=x=0:y=0:eof_action=pass:enable='gte(t,${secondsOf(node.startUs)})*lt(t,${secondsOf(node.endUs)})'${label(node.id)}`,
+    );
+    return out;
+  };
+
   const sides = new Set(
     graph.nodes.flatMap((node) =>
       node.type === "transition"
@@ -298,6 +350,7 @@ export function buildFfmpegPlan(graph: RenderGraph, options: FfmpegPlanOptions):
     ),
   );
   let transitionCount = 0;
+  let zoomCount = 0;
   let textBatch = 0;
   const output = byId.get(graph.outputNodeId);
   const still = output?.type === "encode" ? output.still : undefined;
@@ -309,6 +362,8 @@ export function buildFfmpegPlan(graph: RenderGraph, options: FfmpegPlanOptions):
     "overlay",
     "transition",
     "text",
+    "blur",
+    "zoom",
   ]);
   for (const node of graph.nodes) {
     if (streams === "video" && (node.type === "audio" || node.type === "mix")) continue;
@@ -357,6 +412,10 @@ export function buildFfmpegPlan(graph: RenderGraph, options: FfmpegPlanOptions):
         );
         break;
       }
+      case "zoom":
+        filters.push(...zoomFilters(node, zoomCount));
+        zoomCount += 1;
+        break;
       case "transition":
         filters.push(...transitionFilters(node, transitionCount));
         transitionCount += 1;

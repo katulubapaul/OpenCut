@@ -24,6 +24,7 @@ import {
   MarkerV1Schema,
   ColorAdjustmentsV1Schema,
   CanvasRegionSchema,
+  ZoomFields,
   MAX_BLUR_STRENGTH_PX,
   DuckingV1Schema,
   TrackKindSchema,
@@ -239,6 +240,16 @@ export const EditCommandV1Schema = z.discriminatedUnion("type", [
       shape: z.enum(["rectangle", "ellipse"]),
       region: CanvasRegionSchema,
       strengthPx: z.number().min(1).max(MAX_BLUR_STRENGTH_PX),
+    })
+    .strict(),
+  z
+    .object({
+      /** Changes a Zoom clip: the point it zooms towards, how far, and how fast. */
+      type: z.literal("update_zoom"),
+      ...commandTargetSchema,
+      trackId: IdSchema,
+      clipId: IdSchema,
+      ...ZoomFields,
     })
     .strict(),
   z

@@ -59,6 +59,8 @@ page lists each file's checksum, so you can check your download.
   save your own presets.
 - Animations (in, out and looping emphasis) and keyframes for position, size, rotation
   and opacity.
+- Zoom and pan into part of the picture, so small text, code or menus in a screen
+  recording can be read. It eases in and out smoothly.
 - Blur, to hide a face, a name or a screen.
 - Colour correction: brightness, contrast, saturation and temperature.
 
@@ -184,6 +186,11 @@ filler words" or "add chapters".
 - **Voice-over** (in the Audio tab): click **Record at …** and speak while the video
   plays. The recording lands on a free audio track where you started.
 - **Clip** tab: speed, **Freeze frame at …** to hold the current frame, and colour.
+- **Zoom** tab: **Add zoom at playhead**, then drag the box on the Preview onto the part
+  to show, and pick how far (150%, 200%, 300% or any value up to 400%) and how long it
+  eases in and out. It zooms the main video, not captions, titles or a webcam above it.
+  While the zoom is selected, the paused Preview shows the whole picture with the box;
+  play, or select another clip, to see the zoom.
 - **Blur** tab: **Add blur at playhead**, then set its shape, area and strength.
 - **Transitions** tab: pick a cut between two clips, then a transition, its length and
   easing. You can also drag a transition onto a cut on the timeline.

@@ -93,6 +93,7 @@ export class PreviewEngine {
   #disposed = false;
   #simplified = false;
   #lastComposition: PreviewComposition | null = null;
+  #hiddenZooms: ReadonlySet<string> = new Set();
 
   public constructor(options: PreviewEngineOptions) {
     this.#options = options;
@@ -142,6 +143,18 @@ export class PreviewEngine {
         }
       }
     }
+    this.#queueRedraw();
+  }
+
+  /**
+   * Zoom clips not drawn while paused, so the whole frame shows while the Creator chooses
+   * where a zoom goes. Playing always shows them.
+   */
+  public setZoomsHiddenWhilePaused(clipIds: readonly string[]): void {
+    const next = new Set(clipIds);
+    if (next.size === this.#hiddenZooms.size && [...next].every((id) => this.#hiddenZooms.has(id)))
+      return;
+    this.#hiddenZooms = next;
     this.#queueRedraw();
   }
 
@@ -222,7 +235,16 @@ export class PreviewEngine {
     }
     const timeUs = this.#controller.currentTimeUs();
     const playing = this.#controller.state === "playing";
-    const composition = composeAt(snapshot, timeUs);
+    const composed = composeAt(snapshot, timeUs);
+    const composition =
+      playing || this.#hiddenZooms.size === 0
+        ? composed
+        : {
+            ...composed,
+            layers: composed.layers.filter(
+              (layer) => layer.kind !== "zoom" || !this.#hiddenZooms.has(layer.clipId),
+            ),
+          };
     this.#lastComposition = composition;
 
     const mediaAt = (at: number) => mediaLayersOf(composeAt(snapshot, at));

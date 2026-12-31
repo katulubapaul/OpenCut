@@ -183,6 +183,26 @@ export interface BlurNode {
   readonly endUs: number;
 }
 
+/**
+ * A Zoom clip: from `startUs` to `endUs`, the frame shows part of `base` enlarged, as
+ * `zoomViewAt` gives it for each frame. `clipStartUs` and `clipEndUs` are where the Zoom
+ * clip itself starts and ends, which decide its ease in and out; in a part of a long
+ * Timeline they can lie outside the part.
+ */
+export interface ZoomNode {
+  readonly id: string;
+  readonly type: "zoom";
+  readonly base: string;
+  readonly centerX: number;
+  readonly centerY: number;
+  readonly scale: number;
+  readonly rampUs: number;
+  readonly clipStartUs: number;
+  readonly clipEndUs: number;
+  readonly startUs: number;
+  readonly endUs: number;
+}
+
 /** One Clip's sound: gain, then placed at its Timeline start, then faded by Transitions. */
 export interface AudioNode {
   readonly id: string;
@@ -236,6 +256,7 @@ export type RenderNode =
   | TransitionNode
   | TextNode
   | BlurNode
+  | ZoomNode
   | AudioNode
   | MixNode
   | EncodeNode;
@@ -268,6 +289,7 @@ export function nodeInputs(node: RenderNode): readonly string[] {
       return [node.base, ...[node.from, node.to].filter((id): id is string => id !== null)];
     case "text":
     case "blur":
+    case "zoom":
       return [node.base];
     case "mix":
       return node.inputs;

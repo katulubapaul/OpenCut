@@ -31,6 +31,7 @@ import type {
   AudioFade,
   AudioNode,
   BlurNode,
+  ZoomNode,
   CanvasNode,
   EncodeNode,
   MixNode,
@@ -393,6 +394,26 @@ export function compileRenderGraph(
           );
           nodes.push(trim);
           pushSolo(clip, trim.id, drawnPicture);
+          continue;
+        }
+        if (content?.type === "zoom") {
+          // Text below it in the order is drawn first, so the zoom enlarges it too.
+          flushText();
+          const node: ZoomNode = {
+            id: `zoom:${clip.id}`,
+            type: "zoom",
+            base: video,
+            centerX: content.center.x,
+            centerY: content.center.y,
+            scale: content.scale,
+            rampUs: content.rampUs,
+            clipStartUs: clip.timelineStartUs,
+            clipEndUs: clip.timelineStartUs + clip.timelineDurationUs,
+            startUs,
+            endUs,
+          };
+          nodes.push(node);
+          video = node.id;
           continue;
         }
         if (content?.type === "blur") {

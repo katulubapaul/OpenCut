@@ -22,3 +22,4 @@ export * from "./marker-commands.js";
 export * from "./ducking-commands.js";
 export * from "./color-commands.js";
 export * from "./blur-commands.js";
+export * from "./zoom-commands.js";

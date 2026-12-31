@@ -398,4 +398,57 @@ describe("MediaElementRuntime", () => {
     element.emit("seeked");
     await expect(pending).resolves.toMatchObject({ image: "frame@2.5" });
   });
+
+  it("leaves out a zoom being placed while paused, and always shows it while playing", () => {
+    const harness = engineHarness(instantDecoder);
+    const snapshot = lessonSnapshot();
+    const variant = snapshot.variants[snapshot.activeVariantId]!;
+    const withZoom = {
+      ...snapshot,
+      variants: {
+        ...snapshot.variants,
+        [variant.id]: {
+          ...variant,
+          tracks: [
+            ...variant.tracks,
+            {
+              id: "zooms",
+              kind: "graphic" as const,
+              order: 9,
+              rippleEnabled: false,
+              clips: [
+                {
+                  id: "closer",
+                  assetId: null,
+                  timelineStartUs: 0,
+                  timelineDurationUs: 2_000_000,
+                  sourceStartUs: 0,
+                  sourceDurationUs: 2_000_000,
+                  transform: null,
+                  gain: null,
+                  generatedContent: {
+                    type: "zoom" as const,
+                    center: { x: 0.5, y: 0.5 },
+                    scale: 2,
+                    rampUs: 0,
+                  },
+                },
+              ],
+            },
+          ],
+        },
+      },
+    };
+    harness.engine.setSnapshot(withZoom);
+    harness.engine.seek(1_000_000);
+    harness.tick(0);
+    const kinds = () => harness.engine.lastComposition?.layers.map((layer) => layer.kind) ?? [];
+    expect(kinds()).toContain("zoom");
+    harness.engine.setZoomsHiddenWhilePaused(["closer"]);
+    harness.tick(0);
+    expect(kinds()).not.toContain("zoom");
+    harness.engine.play(1_000_000);
+    harness.tick(0);
+    expect(kinds()).toContain("zoom");
+  });
 });

@@ -27,6 +27,7 @@ export type InspectorTabId =
   | "clip"
   | "markers"
   | "blur"
+  | "zoom"
   | "transitions"
   | "layout"
   | "export"
@@ -49,6 +50,7 @@ export const INSPECTOR_TABS: readonly InspectorTab[] = [
   { id: "clip", label: "Clip", headingId: "clip-heading" },
   { id: "markers", label: "Markers", headingId: "markers-heading" },
   { id: "blur", label: "Blur", headingId: "blur-heading" },
+  { id: "zoom", label: "Zoom", headingId: "zoom-heading" },
   { id: "transitions", label: "Transitions", headingId: "transitions-heading" },
   { id: "layout", label: "Layout", headingId: "layout-heading" },
   { id: "plan", label: "AI plan", headingId: "plan-heading" },

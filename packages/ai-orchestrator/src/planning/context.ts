@@ -17,7 +17,7 @@ import { transcriptWordsOnTimeline } from "@opencut/timeline-core";
 
 export interface PlanningContextClip {
   readonly clip: string;
-  readonly kind: "media" | "caption" | "text" | "chapter_marker" | "emphasis" | "blur";
+  readonly kind: "media" | "caption" | "text" | "chapter_marker" | "emphasis" | "blur" | "zoom";
   /** Media alias for media Clips. */
   readonly media: string | null;
   readonly startUs: number;
