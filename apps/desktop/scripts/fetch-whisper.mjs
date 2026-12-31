@@ -53,6 +53,11 @@ const MODEL = {
   name: "ggml-base-q5_1.bin",
   sha256: "422f1ae452ade6f30a004d7e5c6a43195e4433bc370bf23fac9cc591f01a8898",
 };
+// The Windows build has no LICENSE file, so it comes from the source at the same commit.
+const LICENSE = {
+  url: `https://api.github.com/repos/ggml-org/whisper.cpp/contents/LICENSE?ref=${WHISPER_COMMIT}`,
+  sha256: "94f29bbed6a22c35b992c5c6ebf0e7c92f13b836b90f36f461c9cf2f0f1d010d",
+};
 const VAD = {
   url: `https://huggingface.co/ggml-org/whisper-vad/resolve/${VAD_COMMIT}/ggml-silero-v6.2.0.bin`,
   name: "ggml-silero-v6.2.0.bin",
@@ -70,11 +75,16 @@ const system32 = join(process.env.SystemRoot ?? "C:\\Windows", "System32");
 const curl = process.platform === "win32" ? join(system32, "curl.exe") : "curl";
 const tar = process.platform === "win32" ? join(system32, "tar.exe") : "tar";
 
-function download(url, path, sha256) {
+function download(url, path, sha256, headers = []) {
   console.log(`Downloading ${url}`);
-  execFileSync(curl, ["--fail", "--location", "--silent", "--show-error", "-o", path, url], {
-    stdio: "inherit",
-  });
+  const extra = headers.flatMap((header) => ["-H", header]);
+  execFileSync(
+    curl,
+    ["--fail", "--location", "--silent", "--show-error", ...extra, "-o", path, url],
+    {
+      stdio: "inherit",
+    },
+  );
   const actual = createHash("sha256").update(readFileSync(path)).digest("hex");
   if (actual !== sha256) throw new Error(`${url} has SHA-256 ${actual}, expected ${sha256}.`);
 }
@@ -153,7 +163,9 @@ try {
   }
   download(MODEL.url, join(target, MODEL.name), MODEL.sha256);
   download(VAD.url, join(target, VAD.name), VAD.sha256);
-  copyFileSync(join(folder, "LICENSE"), join(target, "WHISPER-LICENSE.txt"));
+  download(LICENSE.url, join(target, "WHISPER-LICENSE.txt"), LICENSE.sha256, [
+    "Accept: application/vnd.github.raw",
+  ]);
   writeFileSync(
     join(target, "WHISPER-NOTICE.txt"),
     [
