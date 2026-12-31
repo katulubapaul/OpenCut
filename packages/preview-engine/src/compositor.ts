@@ -1,3 +1,4 @@
+import { colorMatrix, type ColorMatrix } from "@opencut/contracts";
 import type { MotionState } from "@opencut/motion";
 import { drawTextOverlay, type TextCanvasContext } from "@opencut/text-render";
 
@@ -236,6 +237,11 @@ export interface DrawOptions {
   readonly unavailableLabel?: (layer: MediaLayer) => string;
   /** Transition blending; without it, Transitions are drawn as dissolves. */
   readonly transitions?: TransitionDrawing;
+  /**
+   * A canvas filter that applies a colour matrix (an SVG feColorMatrix in browsers), or
+   * null when it cannot. Without it, colour correction is not shown.
+   */
+  readonly colorFilter?: (matrix: ColorMatrix) => string | null;
   /** What is under the layers: black (the default), or transparent (export overlays). */
   readonly background?: "black" | "transparent";
 }
@@ -287,6 +293,12 @@ function drawMedia(
   context.translate(placement.centerX, placement.centerY);
   context.rotate(placement.rotationRad);
   if (motion !== null) applyImageMotion(context, motion, placement, options.scale);
+  const colorFilter =
+    layer.color === null ? null : (options.colorFilter?.(colorMatrix(layer.color)) ?? null);
+  if (colorFilter !== null && context.filter !== undefined) {
+    // After a motion blur, if any: canvas filters apply in order.
+    context.filter = context.filter === "none" ? colorFilter : `${context.filter} ${colorFilter}`;
+  }
   try {
     context.drawImage(
       frame.image,

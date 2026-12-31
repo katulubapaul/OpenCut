@@ -3,6 +3,7 @@ import {
   clipAudioLevelAt,
   duckingGainAt,
   isClipAudible,
+  isNeutralColor,
   speechRanges,
 } from "@opencut/contracts";
 import { ease, evaluateMotion, type MotionState } from "@opencut/motion";
@@ -11,6 +12,7 @@ import { transitionKind } from "@opencut/transitions";
 import type {
   CanvasRegion,
   CaptionStyle,
+  ColorAdjustmentsV1,
   ClipV1,
   ProjectSnapshotV1,
   SourceAssetV1,
@@ -67,6 +69,8 @@ export interface MediaLayer extends LayerBase {
    * animation or an opacity (graphic Tracks). Null draws the Clip by its transform alone.
    */
   readonly motion: MotionState | null;
+  /** Colour correction, or null for the media's own colours. */
+  readonly color: ColorAdjustmentsV1 | null;
 }
 
 export interface TextLayer extends LayerBase {
@@ -317,6 +321,7 @@ export function composeAt(
           transform: clip.transform,
           available,
           motion: clipMotionAt(clip, at),
+          color: isNeutralColor(clip.color) ? null : (clip.color ?? null),
         };
       } else if (track.kind !== "audio" && asset === undefined) {
         // Unknown asset: keep a placeholder so the gap is visible.
@@ -329,6 +334,7 @@ export function composeAt(
           transform: clip.transform,
           available: false,
           motion: clipMotionAt(clip, at),
+          color: isNeutralColor(clip.color) ? null : (clip.color ?? null),
         };
       }
       // A muted Clip is silent; during a fade it keeps playing at a lower level, so its

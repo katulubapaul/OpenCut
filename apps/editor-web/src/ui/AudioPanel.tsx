@@ -6,14 +6,14 @@ import {
   type ProjectSnapshotV1,
   type TimelineVariantV1,
 } from "@opencut/contracts";
-import { useId, useState } from "react";
+import { useState } from "react";
 
 import { LEVELLING_TARGET_LUFS, levellingGain, toDb } from "../audio/levelling.js";
 import type { MicrophoneAccess } from "../audio/microphone.js";
 import { activeVariant } from "../store/editor-store.js";
 import { clipHasSound } from "../timeline/clip-audio.js";
 import { useEditor, useEditorState } from "./editor-context.js";
-import { NumberField, Toggle } from "./fields.js";
+import { NumberField, SettledSlider, Toggle } from "./fields.js";
 import { orderedTracks } from "../timeline/timeline-geometry.js";
 import { clipName, trackLabels } from "./Timeline.js";
 import { VoiceOverRecorder } from "./VoiceOverRecorder.js";
@@ -30,46 +30,6 @@ interface AudioSettings {
   readonly muted: boolean;
   readonly fadeInUs: number;
   readonly fadeOutUs: number;
-}
-
-function VolumeSlider({
-  percent,
-  disabled,
-  onCommit,
-}: {
-  percent: number;
-  disabled: boolean;
-  onCommit: (percent: number) => void;
-}) {
-  const id = useId();
-  const [draft, setDraft] = useState<number | null>(null);
-  const commit = () => {
-    if (draft !== null && draft !== percent) onCommit(draft);
-    setDraft(null);
-  };
-  const shown = draft ?? percent;
-  return (
-    <div className="field audio-volume">
-      <label htmlFor={id}>Volume</label>
-      <input
-        id={id}
-        type="range"
-        min={0}
-        max={MAX_CLIP_GAIN * 100}
-        step={1}
-        value={shown}
-        disabled={disabled}
-        aria-valuetext={`${String(shown)}%`}
-        onChange={(event) => setDraft(Number(event.target.value))}
-        onPointerUp={commit}
-        onKeyUp={commit}
-        onBlur={commit}
-      />
-      <output htmlFor={id} aria-hidden="true">
-        {shown}%
-      </output>
-    </div>
-  );
 }
 
 function ClipAudioEditor({
@@ -135,9 +95,13 @@ function ClipAudioEditor({
       <p className="audio-clip-name">{clipName(snapshot, clip)}</p>
       <fieldset className="text-style-group">
         <legend>Level</legend>
-        <VolumeSlider
-          percent={Math.round(current.gain * 100)}
+        <SettledSlider
+          label="Volume"
+          value={Math.round(current.gain * 100)}
+          min={0}
+          max={MAX_CLIP_GAIN * 100}
           disabled={current.muted}
+          format={(percent) => `${String(percent)}%`}
           onCommit={(percent) => apply({ gain: percent / 100 })}
         />
         <div className="field-row">
