@@ -299,7 +299,10 @@ export function buildFfmpegPlan(graph: RenderGraph, options: FfmpegPlanOptions):
   );
   let transitionCount = 0;
   let textBatch = 0;
-  const streams = options.streams ?? "both";
+  const output = byId.get(graph.outputNodeId);
+  const still = output?.type === "encode" ? output.still : undefined;
+  // A still has no sound: only its picture is drawn.
+  const streams = still === undefined ? (options.streams ?? "both") : "video";
   const pictureNodes: ReadonlySet<RenderNode["type"]> = new Set([
     "canvas",
     "place",
@@ -419,7 +422,10 @@ export function buildFfmpegPlan(graph: RenderGraph, options: FfmpegPlanOptions):
       }
       case "encode":
         filters.push(
-          `${label(node.video)}format=${preset.video.pixelFormat},setsar=1${label("vout")}`,
+          still === undefined
+            ? `${label(node.video)}format=${preset.video.pixelFormat},setsar=1${label("vout")}`
+            : // The one frame, in full-resolution RGB: a picture is not chroma-subsampled.
+              `${label(node.video)}trim=start_frame=${String(Math.round((still.atUs * preset.fps) / 1_000_000))}:end_frame=${String(Math.round((still.atUs * preset.fps) / 1_000_000) + 1)},format=rgb24,setsar=1${label("vout")}`,
         );
         break;
     }
@@ -464,21 +470,23 @@ export function buildFfmpegPlan(graph: RenderGraph, options: FfmpegPlanOptions):
   ];
   const duration = ["-t", secondsOf(graph.durationUs)];
   const outputOptions =
-    streams === "video"
-      ? ["-map", label("vout"), ...videoOptions, "-an", ...duration, "-f", "mpegts"]
-      : streams === "audio"
-        ? [
-            ...["-map", label(encode.audio), "-c:a", "pcm_s16le"],
-            ...["-ar", String(preset.audio.sampleRate), "-ac", String(preset.audio.channels)],
-            ...duration,
-            ...["-f", "wav"],
-          ]
-        : [
-            ...["-map", label("vout"), "-map", label(encode.audio)],
-            ...videoOptions,
-            ...audioOptions,
-            ...["-movflags", "+faststart", ...duration, "-f", "mp4"],
-          ];
+    still !== undefined
+      ? ["-map", label("vout"), "-frames:v", "1", "-c:v", "png", "-update", "1", "-f", "image2"]
+      : streams === "video"
+        ? ["-map", label("vout"), ...videoOptions, "-an", ...duration, "-f", "mpegts"]
+        : streams === "audio"
+          ? [
+              ...["-map", label(encode.audio), "-c:a", "pcm_s16le"],
+              ...["-ar", String(preset.audio.sampleRate), "-ac", String(preset.audio.channels)],
+              ...duration,
+              ...["-f", "wav"],
+            ]
+          : [
+              ...["-map", label("vout"), "-map", label(encode.audio)],
+              ...videoOptions,
+              ...audioOptions,
+              ...["-movflags", "+faststart", ...duration, "-f", "mp4"],
+            ];
   return {
     inputs: decodeThreads,
     filterComplex: filters.join(";"),

@@ -28,6 +28,9 @@ import { formatTimecode } from "./timecode.js";
  * the project as it is when it starts; editing continues meanwhile. Each export shows
  * its status and progress, can be cancelled, and when finished can be played or saved.
  * Failures say what went wrong and what to do, and can be retried.
+ *
+ * "Save this frame" saves the frame at the playhead as a PNG picture of the preset's size,
+ * drawn by the same renderer as the export, so it is exactly that frame of the video.
  */
 
 const ACTIVE: readonly RenderJobV1["status"][] = ["queued", "preparing", "rendering", "verifying"];
@@ -46,6 +49,15 @@ function etaText(at: string | null, now: number): string {
     : `About ${String(Math.round(seconds / 60))} min left.`;
 }
 
+/** What a still's status says, where it differs from a video's. */
+const STILL_DESCRIPTIONS: Partial<Record<RenderJobV1["status"], string>> = {
+  rendering: "Drawing the frame. You can keep editing.",
+  verifying: "Making sure the picture matches the preset.",
+  completed: "The picture is ready.",
+  failed: "The picture could not be saved. Your project is unchanged.",
+  cancelled: "Saving the picture was stopped. Your project is unchanged.",
+};
+
 function RenderItem({
   job,
   folder,
@@ -58,7 +70,12 @@ function RenderItem({
   const { store } = useEditor();
   const [playUrl, setPlayUrl] = useState<string | null>(null);
   const [downloadUrl, setDownloadUrl] = useState<string | null>(null);
-  const status = renderStatusView(job.status);
+  const stillAtUs = job.stillAtUs ?? null;
+  const still = stillAtUs !== null;
+  const view = renderStatusView(job.status);
+  const status = still
+    ? { ...view, description: STILL_DESCRIPTIONS[job.status] ?? view.description }
+    : view;
   const statusId = useId();
   const active = ACTIVE.includes(job.status);
   const variant = useEditorState((state) => state.project.snapshot?.variants[job.variantId]);
@@ -85,7 +102,8 @@ function RenderItem({
       data-testid={`render-${job.id}`}
       aria-describedby={statusId}
     >
-      <strong>{job.fileName}</strong> ({PRESET_NAMES[job.preset]}
+      <strong>{job.fileName}</strong> ({still ? `frame at ${formatTimecode(stillAtUs)}, ` : ""}
+      {PRESET_NAMES[job.preset]}
       {variant === undefined ? "" : `, ${variantLabel(variant)}`}, revision {job.projectRevision})
       <p
         ref={statusRef}
@@ -98,10 +116,12 @@ function RenderItem({
         {[
           `${status.label}. ${status.description}`,
           active && job.status !== "queued" ? `${String(Math.floor(job.progress.percent))}%.` : "",
-          job.status === "rendering" && job.progress.processedDurationUs !== null
+          !still && job.status === "rendering" && job.progress.processedDurationUs !== null
             ? `${formatTimecode(job.progress.processedDurationUs)} of ${formatTimecode(job.durationUs)} rendered.`
             : "",
-          job.status === "rendering" ? etaText(job.progress.estimatedCompletionAt, Date.now()) : "",
+          !still && job.status === "rendering"
+            ? etaText(job.progress.estimatedCompletionAt, Date.now())
+            : "",
         ]
           .filter((part) => part !== "")
           .join(" ")}
@@ -139,9 +159,11 @@ function RenderItem({
               void store.renderFileUrl(job.id, false).then(setPlayUrl);
             }}
           >
-            Play here
+            {still ? "Show here" : "Play here"}
           </button>
-          {playUrl === null ? null : (
+          {playUrl === null ? null : still ? (
+            <img className="render-player" src={playUrl} alt={`Saved frame ${job.fileName}`} />
+          ) : (
             <video
               className="render-player"
               src={playUrl}
@@ -161,10 +183,11 @@ function RenderItem({
                 variantId: job.variantId,
                 preset: job.preset,
                 fileName: null,
+                stillAtUs,
               })
             }
           >
-            Export again
+            {still ? "Save the frame again" : "Export again"}
           </button>
         </div>
       ) : null}
@@ -251,11 +274,12 @@ export function ExportPanel() {
   const options = useEditorState((state) => state.renders.options);
   const jobs = useEditorState((state) => state.renders.jobs);
   const pendingEdits = useEditorState((state) => state.pendingEdits);
+  const playheadUs = useEditorState((state) => state.playheadUs);
   const [variantId, setVariantId] = useState("");
   const [presetId, setPresetId] = useState<ExportPresetId | "">("");
   const [fileName, setFileName] = useState("");
   const [focusJobId, setFocusJobId] = useState<string | null>(null);
-  const ids = { variant: useId(), preset: useId(), file: useId() };
+  const ids = { variant: useId(), preset: useId(), file: useId(), still: useId() };
   const projectId = snapshot?.projectId ?? null;
   const shownVariant = snapshot?.variants[variantId] ?? activeVariant(snapshot);
   const warnings = useGlyphWarnings(shownVariant);
@@ -396,6 +420,36 @@ export function ExportPanel() {
             renders.
           </p>
         </form>
+      )}
+      {preset === undefined ? null : (
+        <section className="panel-card" aria-labelledby={`${ids.still}-heading`}>
+          <h4 id={`${ids.still}-heading`}>Save this frame</h4>
+          <p className="hint" id={ids.still}>
+            Saves the frame at the playhead,{" "}
+            {formatTimecode(Math.min(playheadUs, variant.durationUs))}, of {variantLabel(variant)}{" "}
+            as a {preset.width} x {preset.height} PNG picture, exactly as it looks in the{" "}
+            {preset.name} export. Use it for a thumbnail or a slide.
+          </p>
+          <button
+            type="button"
+            aria-describedby={ids.still}
+            disabled={mismatch || pendingEdits > 0 || variant.durationUs === 0}
+            onClick={() => {
+              void store
+                .startRender({
+                  variantId: variant.id,
+                  preset: preset.id,
+                  fileName: null,
+                  stillAtUs: Math.min(playheadUs, variant.durationUs),
+                })
+                .then((job) => {
+                  if (job !== null) setFocusJobId(job.id);
+                });
+            }}
+          >
+            Save frame as PNG
+          </button>
+        </section>
       )}
       {jobs.length === 0 ? null : (
         <ul aria-label="Exports" className="render-jobs">

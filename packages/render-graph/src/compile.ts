@@ -41,6 +41,7 @@ import type {
   TrimNode,
 } from "./graph.js";
 import { EXPORT_PRESETS, type ExportPreset, type ExportPresetId } from "./presets.js";
+import { stillGraph } from "./segments.js";
 import { validateRenderGraph } from "./validate.js";
 
 /*
@@ -67,9 +68,14 @@ import { validateRenderGraph } from "./validate.js";
 export interface CompileRenderGraphOptions {
   readonly variantId?: string;
   readonly preset: ExportPresetId | ExportPreset;
-  /** Absolute path of the MP4 to write; must be inside `renderRoot`. */
+  /**
+   * Absolute path of the MP4 to write, or of the PNG for a still; must be inside
+   * `renderRoot`.
+   */
   readonly outputPath: string;
   readonly renderRoot: string;
+  /** Save only the frame shown at this Timeline time, as a PNG picture (see stillGraph). */
+  readonly stillAtUs?: number;
 }
 
 /**
@@ -634,7 +640,7 @@ export function compileRenderGraph(
     outputPath: options.outputPath,
   };
   nodes.push(mix, encode);
-  const graph: RenderGraph = {
+  const full: RenderGraph = {
     projectId: snapshot.projectId,
     revision: snapshot.revision,
     variantId,
@@ -643,6 +649,18 @@ export function compileRenderGraph(
     nodes,
     outputNodeId: encode.id,
   };
+  const graph =
+    options.stillAtUs === undefined
+      ? full
+      : variant.durationUs === 0
+        ? // Nothing to save; validation reports the empty timeline.
+          {
+            ...full,
+            nodes: nodes.map((node) =>
+              node === encode ? { ...encode, still: { atUs: 0 } } : node,
+            ),
+          }
+        : stillGraph(full, options.stillAtUs, options.outputPath);
   issues.push(...validateRenderGraph(graph, { renderRoot: options.renderRoot }));
   if (issues.length > 0) throw new RenderGraphError(issues);
   return graph;

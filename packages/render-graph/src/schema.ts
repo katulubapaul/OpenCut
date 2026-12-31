@@ -249,6 +249,7 @@ const Node = z.discriminatedUnion("type", [
       audio: Id,
       preset: Preset,
       outputPath: z.string().min(1).max(32_767),
+      still: z.object({ atUs: Us }).strict().optional(),
     })
     .strict(),
 ]);

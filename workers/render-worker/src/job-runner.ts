@@ -33,7 +33,8 @@ import type { RenderOutput, RenderWorkerJob, RenderWorkerProgress } from "./prot
  * 2. rendering: run the FFmpeg plan, writing to a temporary file in the scratch folder,
  *    and report progress from FFmpeg's output time.
  * 3. verifying: probe the temporary file and check streams, size, codecs, and duration
- *    against the preset; a file that does not match is discarded.
+ *    against the preset; a file that does not match is discarded. A still must be one
+ *    PNG picture of the preset's size.
  * 4. Move the file into the export folder without replacing an existing file.
  * The scratch folder is removed whether the job completes, fails, or is cancelled, so a
  * partial video never appears in the export folder.
@@ -105,13 +106,17 @@ export async function runRenderJob(
         report({ phase: "preparing", percent: PREPARING_END * share, processedDurationUs: null }),
     });
     checkCancelled();
-    const temporaryOutput = join(workDirectory, "output.mp4");
+    const still = encode.still !== undefined;
+    const temporaryOutput = join(workDirectory, still ? "output.png" : "output.mp4");
     const drawnInput = (nodeId: string) => {
       const overlay = overlays.get(nodeId);
       if (overlay === undefined) throw new RenderJobError(RENDER_ERROR_CODES.invalidJob);
       return overlay;
     };
-    const parts = planParts(graph, options.partInputBudget);
+    // A still is at most a few seconds of picture, so it is always rendered in one part.
+    const parts = still
+      ? [{ startUs: 0, endUs: graph.durationUs }]
+      : planParts(graph, options.partInputBudget);
     report({ phase: "rendering", percent: PREPARING_END, processedDurationUs: 0 });
 
     /** Runs one FFmpeg plan; `doneUs` is Timeline time finished before it, `shareUs` its span. */
@@ -216,16 +221,21 @@ export async function runRenderJob(
     const video = probe.streams.filter((stream) => stream.kind === "video");
     const audio = probe.streams.filter((stream) => stream.kind === "audio");
     const { preset } = graph;
-    const valid =
-      video.length === 1 &&
-      audio.length === 1 &&
-      video[0]?.codec === "h264" &&
-      video[0].width === preset.width &&
-      video[0].height === preset.height &&
-      audio[0]?.codec === "aac" &&
-      audio[0].sampleRate === preset.audio.sampleRate &&
-      audio[0].channels === preset.audio.channels &&
-      Math.abs(probe.durationUs - graph.durationUs) <= durationTolerance(graph);
+    const valid = still
+      ? video.length === 1 &&
+        audio.length === 0 &&
+        video[0]?.codec === "png" &&
+        video[0].width === preset.width &&
+        video[0].height === preset.height
+      : video.length === 1 &&
+        audio.length === 1 &&
+        video[0]?.codec === "h264" &&
+        video[0].width === preset.width &&
+        video[0].height === preset.height &&
+        audio[0]?.codec === "aac" &&
+        audio[0].sampleRate === preset.audio.sampleRate &&
+        audio[0].channels === preset.audio.channels &&
+        Math.abs(probe.durationUs - graph.durationUs) <= durationTolerance(graph);
     if (!valid) throw new RenderJobError(RENDER_ERROR_CODES.outputInvalid);
     checkCancelled();
 
@@ -263,7 +273,8 @@ export async function runRenderJob(
       sizeBytes: size,
       width: preset.width,
       height: preset.height,
-      durationUs: probe.durationUs,
+      // A picture has no length.
+      durationUs: still ? 0 : probe.durationUs,
     };
   } finally {
     await rm(workDirectory, { recursive: true, force: true }).catch(() => undefined);

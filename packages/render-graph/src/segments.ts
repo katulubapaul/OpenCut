@@ -201,6 +201,57 @@ export function partGraph(graph: RenderGraph, part: RenderPart): RenderGraph {
   };
 }
 
+/** Index of the frame shown at `atUs`, kept inside a graph of `durationUs`. */
+export function frameIndexAt(atUs: number, durationUs: number, fps: number): number {
+  const last = Math.max(0, Math.ceil((durationUs * fps) / SECOND) - 1);
+  // The allowance (a few microseconds) keeps a frame's start, rounded down to the
+  // microsecond, on that frame.
+  return Math.min(last, Math.max(0, Math.floor((atUs * fps) / SECOND + 1e-4)));
+}
+
+/**
+ * A graph that saves the frame shown at `atUs` as a picture at `outputPath`, as the
+ * export would draw it. It is the part of the graph around that frame, from the whole
+ * second before it to the whole second after it, widened to whole Transitions it
+ * touches. Whole seconds are whole frames at every supported frame rate, so the part
+ * samples the same frames as the full export, and Transitions are drawn whole, with the
+ * same progress per frame.
+ */
+export function stillGraph(graph: RenderGraph, atUs: number, outputPath: string): RenderGraph {
+  const { fps } = graph.preset;
+  const frame = frameIndexAt(atUs, graph.durationUs, fps);
+  const frameStartUs = (frame * SECOND) / fps;
+  const frameEndUs = ((frame + 1) * SECOND) / fps;
+  let startUs = Math.floor(frameStartUs / SECOND) * SECOND;
+  let endUs = Math.ceil(frameEndUs / SECOND) * SECOND;
+  // Widening can reach another Transition, so repeat until nothing changes.
+  for (let changed = true; changed;) {
+    changed = false;
+    for (const node of graph.nodes) {
+      if (node.type !== "transition" || node.endUs <= startUs || node.startUs >= endUs) continue;
+      const from = Math.min(startUs, Math.floor(node.startUs / SECOND) * SECOND);
+      const to = Math.max(endUs, Math.ceil(node.endUs / SECOND) * SECOND);
+      if (from !== startUs || to !== endUs) changed = true;
+      startUs = from;
+      endUs = to;
+    }
+  }
+  endUs = Math.min(endUs, graph.durationUs);
+  const part = partGraph(graph, { startUs, endUs });
+  return {
+    ...part,
+    nodes: part.nodes.map((node) =>
+      node.type === "encode"
+        ? {
+            ...node,
+            outputPath,
+            still: { atUs: Math.round(((frame - (startUs * fps) / SECOND) * SECOND) / fps) },
+          }
+        : node,
+    ),
+  };
+}
+
 /** The concat list that joins part files (by name, in the same folder) in order. */
 export function concatList(names: readonly string[]): string {
   return `ffconcat version 1.0\n${names.map((name) => `file '${name.replace(/'/g, "'\\''")}'`).join("\n")}\n`;

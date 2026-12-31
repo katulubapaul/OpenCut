@@ -43,6 +43,9 @@ import type { LocalServiceLogger } from "../server.js";
 /*
  * Render Jobs (Requirements 8.2–8.6).
  *
+ * A job renders a video, or a still: one frame saved as a PNG picture, drawn by the same
+ * graph and worker as the export so it shows exactly what the export would.
+ *
  * Creating a job compiles the render graph from the revision the Creator saw and stores
  * it with the job, so later edits never change a queued or running export. Jobs wait in
  * a persistent queue and run one at a time, each in its own Render Worker process; the
@@ -217,9 +220,12 @@ export class RenderJobService {
       );
     }
     const directories = projectDirectoryPathsFor(this.#storage.paths, projectId);
+    const stillAtUs = body.stillAtUs ?? null;
+    const extension = stillAtUs === null ? ".mp4" : ".png";
     const base =
-      body.fileName ?? defaultRenderFileName(snapshot.name, body.preset, snapshot.revision);
-    const fileName = base.toLowerCase().endsWith(".mp4") ? base : `${base}.mp4`;
+      body.fileName ??
+      defaultRenderFileName(snapshot.name, body.preset, snapshot.revision, stillAtUs);
+    const fileName = base.toLowerCase().endsWith(extension) ? base : `${base}${extension}`;
     const outputPath = join(directories.renderOutputRoot, fileName);
     const taken = this.#repository.list(projectId).some((row) => {
       const job = this.#parse(row);
@@ -241,6 +247,7 @@ export class RenderJobService {
         preset: body.preset,
         outputPath,
         renderRoot: directories.renderOutputRoot,
+        ...(stillAtUs === null ? {} : { stillAtUs }),
       });
     } catch (error) {
       if (!(error instanceof RenderGraphError)) throw error;
@@ -273,6 +280,7 @@ export class RenderJobService {
       progress: this.#queuedProgress(),
       fileName,
       durationUs: graph.durationUs,
+      ...(stillAtUs === null ? {} : { stillAtUs }),
       outputUri: null,
       outputSizeBytes: null,
       errorCode: null,

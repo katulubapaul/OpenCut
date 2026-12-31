@@ -375,11 +375,15 @@ export interface EditorStore {
   /** Retries or cancels a derived-media job. */
   mediaJobAction(jobId: string, action: "retry" | "cancel"): Promise<boolean>;
   loadExportOptions(): Promise<void>;
-  /** Queues an export of the current revision. Rendering never changes the Project. */
+  /**
+   * Queues an export of the current revision, or with `stillAtUs` a PNG picture of the
+   * frame shown at that time. Rendering never changes the Project.
+   */
   startRender(input: {
     variantId: string;
     preset: ExportPresetId;
     fileName: string | null;
+    stillAtUs?: number | null;
   }): Promise<RenderJobV1 | null>;
   cancelRender(renderId: string): Promise<boolean>;
   /** A link to a finished export, to play it or (with `download`) save it. Null on failure. */
@@ -1632,12 +1636,18 @@ export function createEditorStore(options: EditorStoreOptions): EditorStore {
           variantId: input.variantId,
           preset: input.preset,
           fileName: input.fileName,
+          ...(input.stillAtUs === undefined || input.stillAtUs === null
+            ? {}
+            : { stillAtUs: input.stillAtUs }),
           idempotencyKey: createId(),
         });
         upsertRender(job);
         setState((current) => ({
           ...current,
-          editAnnouncement: `Export of ${job.fileName} started. You can keep editing; the export uses the project as it is now.`,
+          editAnnouncement:
+            job.stillAtUs === undefined || job.stillAtUs === null
+              ? `Export of ${job.fileName} started. You can keep editing; the export uses the project as it is now.`
+              : `Saving the frame as the picture ${job.fileName}. You can keep editing.`,
         }));
         return job;
       } catch (error) {

@@ -169,6 +169,7 @@ function create(
     fileName: string | null;
     projectRevision: number;
     idempotencyKey: string;
+    stillAtUs: number;
   }> = {},
 ) {
   return api.renders.create(snapshot.projectId, {
@@ -298,6 +299,44 @@ describe("Render Jobs", () => {
     const once = create(api, snapshot, { fileName: "retry", idempotencyKey: "same" });
     const again = create(api, snapshot, { fileName: "retry", idempotencyKey: "same" });
     expect([again.replayed, again.body.render.id]).toEqual([true, once.body.render.id]);
+  });
+
+  it("saves one frame as a PNG through the same queue", async () => {
+    const launcher = new ScriptedLauncher();
+    const api = await start(launcher);
+    const snapshot = await titled(api);
+    const still = create(api, snapshot, { stillAtUs: 1_500_000 }).body.render;
+    expect(still).toMatchObject({
+      status: "preparing",
+      stillAtUs: 1_500_000,
+      fileName: `lesson-one-youtube-r${String(snapshot.revision)}-frame-00m01s500.png`,
+      // Only the second around the frame is rendered.
+      durationUs: S,
+    });
+    const encode = launcher.runs[0]!.job.graph.nodes.find((node) => node.type === "encode");
+    expect(encode).toMatchObject({
+      outputPath: join(
+        workspace,
+        "data",
+        "projects",
+        snapshot.projectId,
+        "renders",
+        still.fileName,
+      ),
+      still: { atUs: 500_000 },
+    });
+    // A picture and a video can share a name; the extensions differ.
+    create(api, snapshot, { fileName: "lesson" });
+    expect(create(api, snapshot, { fileName: "lesson", stillAtUs: 0 }).body.render.fileName).toBe(
+      "lesson.png",
+    );
+    expect(
+      refusal(() => create(api, snapshot, { fileName: "lesson.png", stillAtUs: 0 })).code,
+    ).toBe(RENDER_SERVICE_ERROR_CODES.outputExists);
+    // A video has no still time.
+    expect(create(api, snapshot, { fileName: "video" }).body.render).not.toHaveProperty(
+      "stillAtUs",
+    );
   });
 
   it("puts interrupted jobs back in the queue after a restart", async () => {
@@ -500,6 +539,46 @@ describe.skipIf(!ffmpegAvailable || !existsSync(WORKER_ENTRY))(
         "renders",
       );
       expect(existsSync(temporary) ? await readdir(temporary) : []).toEqual([]);
+    }, 60_000);
+
+    it("saves a frame of a titles-only project as a PNG and serves it as an image", async () => {
+      const ffmpeg = await resolveMediaExecutable("ffmpeg");
+      const ffprobe = await resolveMediaExecutable("ffprobe");
+      const api = await start(
+        createForkedRenderWorkerLauncher({
+          entryPath: WORKER_ENTRY,
+          tools: { ffmpegPath: ffmpeg, ffprobePath: ffprobe },
+        }),
+      );
+      const snapshot = await titled(api);
+      const job = create(api, snapshot, { fileName: "cover", stillAtUs: S }).body.render;
+      await api.renders.whenIdle();
+      const done = api.renders.get(snapshot.projectId, job.id);
+      expect([done.errorCode, done.errorMessage]).toEqual([null, null]);
+      expect(done).toMatchObject({ status: "completed", fileName: "cover.png" });
+      const path = fileURLToPath(done.outputUri!);
+      const { stdout } = await promisify(execFile)(ffprobe, [
+        ...["-v", "error", "-show_entries", "stream=codec_name,width,height"],
+        ...["-of", "csv=p=0", path],
+      ]);
+      expect(stdout.trim()).toBe("png,1920,1080");
+      const { handle } = service!;
+      const link = (await (
+        await fetch(
+          `${handle.origin}/api/projects/${snapshot.projectId}/renders/${job.id}/file-url`,
+          { headers: { Authorization: `Bearer ${handle.sessionToken}` } },
+        )
+      ).json()) as { url: string };
+      const picture = await fetch(`${handle.origin}${link.url}`);
+      expect([picture.status, picture.headers.get("content-type")]).toEqual([200, "image/png"]);
+      expect((await picture.arrayBuffer()).byteLength).toBe(done.outputSizeBytes);
+      // A video of titles only also needs no media file: FFmpeg draws the canvas itself.
+      const video = create(api, snapshot, { fileName: "titles" }).body.render;
+      await api.renders.whenIdle();
+      expect(api.renders.get(snapshot.projectId, video.id)).toMatchObject({
+        status: "completed",
+        errorCode: null,
+      });
     }, 60_000);
   },
 );

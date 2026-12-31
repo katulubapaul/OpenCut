@@ -235,6 +235,31 @@ describe("ffmpeg", () => {
     ]);
   });
 
+  it("runs a filter graph that makes its own frames without an input file, and nothing else", async () => {
+    const { media, calls } = adapters((child) => {
+      void child.exit(0);
+    });
+    const output = join(ws.proxyRoot, "titles.mp4");
+    await media.ffmpeg({
+      policy: ws.policy,
+      inputs: [],
+      globalOptions: ["-filter_complex", "color=c=black:s=320x180:d=1[v]"],
+      outputs: [{ path: output, options: ["-map", "[v]"] }],
+    });
+    expect(calls[0]?.args.slice(-5)).toEqual([
+      "-filter_complex",
+      "color=c=black:s=320x180:d=1[v]",
+      "-map",
+      "[v]",
+      `file:${output}`,
+    ]);
+    const noInput = await errorOf(
+      media.ffmpeg({ policy: ws.policy, inputs: [], outputs: [{ path: output }] }),
+    );
+    expect(noInput.code).toBe(MEDIA_PROCESS_ERROR_CODES.invalidArgument);
+    expect(calls).toHaveLength(1);
+  });
+
   it("rejects outputs outside the output roots and unchecked file options before spawning", async () => {
     const { media, calls } = adapters(() => undefined);
 
