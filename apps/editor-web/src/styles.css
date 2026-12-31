@@ -3177,6 +3177,31 @@ dl {
   pointer-events: none;
 }
 
+.zoom-outline {
+  position: absolute;
+  z-index: 3;
+  box-sizing: border-box;
+  border: 2px dashed rgb(255 255 255 / 95%);
+  box-shadow:
+    0 0 0 1px rgb(0 0 0 / 60%),
+    0 0 0 9999px rgb(0 0 0 / 35%);
+  cursor: move;
+  touch-action: none;
+}
+
+.zoom-outline-label {
+  position: absolute;
+  top: 4px;
+  left: 4px;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: rgb(0 0 0 / 70%);
+  color: #fff;
+  font-size: 0.75rem;
+  font-weight: 600;
+  pointer-events: none;
+}
+
 .blur-outline[data-shape="ellipse"] {
   border-radius: 50%;
 }

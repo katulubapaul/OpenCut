@@ -9,6 +9,7 @@ import {
 } from "../preview/preview-environment.js";
 import { fontFilesUsed } from "../export/glyph-warnings.js";
 import { BlurOutline } from "./BlurPanel.js";
+import { ZoomOutline } from "./ZoomPanel.js";
 import { OverlayHandles } from "./OverlayHandles.js";
 import {
   activeVariant,
@@ -153,6 +154,17 @@ export function PreviewMonitor({ environment }: { environment?: PreviewEnvironme
       });
     };
 
+    // A selected zoom is not drawn while paused, so its box can be placed on the whole frame.
+    const selectedZooms = (state: ReturnType<typeof store.getState>): string[] => {
+      const variant = activeVariant(state.project.snapshot);
+      const ref = state.selection.clips.length === 1 ? state.selection.clips[0] : undefined;
+      const clip = variant?.tracks
+        .find((track) => track.id === ref?.trackId)
+        ?.clips.find((item) => item.id === ref?.clipId);
+      return clip?.generatedContent?.type === "zoom" ? [clip.id] : [];
+    };
+    engine.setZoomsHiddenWhilePaused(selectedZooms(store.getState()));
+
     let previous = store.getState();
     if (previous.project.snapshot !== null) {
       const drafted = withOverlayDraft(previous.project.snapshot, previous.overlayDraft);
@@ -171,6 +183,12 @@ export function PreviewMonitor({ environment }: { environment?: PreviewEnvironme
       const current = store.getState();
       const last = previous;
       previous = current;
+      if (
+        current.selection !== last.selection ||
+        current.project.snapshot !== last.project.snapshot
+      ) {
+        engine.setZoomsHiddenWhilePaused(selectedZooms(current));
+      }
       const nextSnapshot = current.project.snapshot;
       if (
         nextSnapshot !== null &&
@@ -273,6 +291,7 @@ export function PreviewMonitor({ environment }: { environment?: PreviewEnvironme
             </div>
           ) : null}
           <BlurOutline />
+          <ZoomOutline />
           <OverlayHandles />
         </div>
       ) : (

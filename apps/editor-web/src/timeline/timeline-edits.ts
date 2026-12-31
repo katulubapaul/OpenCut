@@ -428,6 +428,69 @@ export const NEW_BLUR_DURATION_US = 3_000_000;
  * Adds a blur at `atUs` for 3 seconds over the middle of the picture, on the lowest
  * graphics Track above the video that has room (as text is placed).
  */
+/** How long a new Zoom clip lasts, and how fast it eases in and out. */
+export const NEW_ZOOM_DURATION_US = 4_000_000;
+export const NEW_ZOOM_RAMP_US = 500_000;
+
+/**
+ * A Zoom clip at `atUs`: 2x towards the centre of the picture. It goes on a graphics
+ * Track just above the bottom video Track, so it enlarges the main video (a screen
+ * recording) but not what is drawn above it: captions, titles, and a webcam in a corner.
+ * A graphics Track there that holds only zooms is reused when the clip fits.
+ */
+export function buildAddZoom(
+  snapshot: ProjectSnapshotV1,
+  atUs: number,
+  ids: { readonly clipId: string; readonly trackId: string },
+): { ok: true; commands: EditCommandV1[]; trackId: string } | { ok: false; reason: string } {
+  const variant = activeVariantOf(snapshot);
+  if (variant === undefined) return { ok: false, reason: "The project has no active timeline." };
+  const clip: ClipV1 = {
+    id: ids.clipId,
+    assetId: null,
+    timelineStartUs: Math.max(0, Math.round(atUs)),
+    timelineDurationUs: NEW_ZOOM_DURATION_US,
+    sourceStartUs: 0,
+    sourceDurationUs: NEW_ZOOM_DURATION_US,
+    transform: null,
+    gain: null,
+    generatedContent: {
+      type: "zoom",
+      center: { x: 0.5, y: 0.5 },
+      scale: 2,
+      rampUs: NEW_ZOOM_RAMP_US,
+    },
+  };
+  const tracks = orderedTracks(variant);
+  const bottom = tracks.find((track) => track.kind === "video");
+  const order = (bottom?.order ?? -1) + 1;
+  for (const track of tracks) {
+    const zoomsOnly = track.clips.every((item) => item.generatedContent?.type === "zoom");
+    if (track.kind !== "graphic" || track.order !== order || !zoomsOnly) continue;
+    const command: EditCommandV1 = {
+      type: "add_clip",
+      variantId: variant.id,
+      trackId: track.id,
+      clip,
+    };
+    if (validateEditCommand(snapshot, command).valid) {
+      return { ok: true, commands: [command], trackId: track.id };
+    }
+  }
+  return {
+    ok: true,
+    trackId: ids.trackId,
+    commands: [
+      {
+        type: "add_track",
+        variantId: variant.id,
+        track: { id: ids.trackId, kind: "graphic", order, rippleEnabled: false },
+      },
+      { type: "add_clip", variantId: variant.id, trackId: ids.trackId, clip },
+    ],
+  };
+}
+
 export function buildAddBlur(
   snapshot: ProjectSnapshotV1,
   atUs: number,

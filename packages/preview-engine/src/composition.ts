@@ -1,5 +1,7 @@
 import {
   CANVAS_SIZES,
+  zoomViewAt,
+  type ZoomView,
   clipAudioLevelAt,
   duckingGainAt,
   isClipAudible,
@@ -113,7 +115,14 @@ export interface BlurLayer extends LayerBase {
   readonly strengthPx: number;
 }
 
-export type PreviewLayer = MediaLayer | TextLayer | TransitionLayer | BlurLayer;
+/** Enlarges part of what is below it to fill the canvas (a Zoom clip). */
+export interface ZoomLayer extends LayerBase {
+  readonly kind: "zoom";
+  /** The part of the canvas shown now, as fractions of its width and height. */
+  readonly view: ZoomView;
+}
+
+export type PreviewLayer = MediaLayer | TextLayer | TransitionLayer | BlurLayer | ZoomLayer;
 
 /** Media layers of a composition, including both sides of Transitions. */
 export function mediaLayersOf(composition: Pick<PreviewComposition, "layers">): MediaLayer[] {
@@ -295,13 +304,21 @@ export function composeAt(
       ? 1
       : duckingGainAt(ducking, speech, timeUs);
 
+  const picture = (
+    layer: MediaLayer | TextLayer | BlurLayer | ZoomLayer | null,
+  ): MediaLayer | TextLayer | null =>
+    layer === null || layer.kind === "blur" || layer.kind === "zoom" ? null : layer;
+
   /** The picture and sound of a Clip at `at`, which may lie in its Handles. */
   const clipParts = (
     track: TrackV1,
     clip: ClipV1,
     at: number,
     index: number,
-  ): { layer: MediaLayer | TextLayer | BlurLayer | null; voice: AudioVoice | null } => {
+  ): {
+    layer: MediaLayer | TextLayer | BlurLayer | ZoomLayer | null;
+    voice: AudioVoice | null;
+  } => {
     const base = { trackId: track.id, clipId: clip.id, index };
     if (clip.assetId !== null) {
       const asset = snapshot.assets[clip.assetId];
@@ -398,6 +415,15 @@ export function composeAt(
           },
           voice: null,
         };
+      case "zoom":
+        return {
+          layer: {
+            ...base,
+            kind: "zoom",
+            view: zoomViewAt(content, at - clip.timelineStartUs, clip.timelineDurationUs),
+          },
+          voice: null,
+        };
       case "chapter_marker":
       case undefined:
         // Chapter markers are Timeline metadata and are not drawn.
@@ -433,9 +459,9 @@ export function composeAt(
           transitionId: window.transition.id,
           xfade: transitionKind(window.transition.kind)?.xfade ?? "fade",
           progress: transitionProgress(window.transition.easing, linear),
-          // A blur is not a picture, so it takes no part in a Transition.
-          from: from?.layer?.kind === "blur" ? null : (from?.layer ?? null),
-          to: to?.layer?.kind === "blur" ? null : (to?.layer ?? null),
+          // A blur or a zoom is not a picture, so it takes no part in a Transition.
+          from: picture(from?.layer ?? null),
+          to: picture(to?.layer ?? null),
           background: trackIndex === bottomPictureTrack ? "black" : "transparent",
         });
         // Sound blends linearly, as FFmpeg's acrossfade and afade do.

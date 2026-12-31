@@ -6,6 +6,7 @@ import type { CaptionStyle, VisualTransform } from "./contract-types.js";
 import {
   isMediaLayer,
   type BlurLayer,
+  type ZoomLayer,
   type MediaLayer,
   type PreviewComposition,
   type TextLayer,
@@ -439,6 +440,37 @@ function drawBlur(
   context.restore();
 }
 
+/**
+ * Enlarges the part of what is already drawn that the layer's view shows, to fill the
+ * canvas, as the export's crop and scale do.
+ */
+function drawZoom(
+  context: Canvas2DLike,
+  layer: ZoomLayer,
+  canvas: { width: number; height: number },
+  options: DrawOptions,
+): void {
+  if (context.canvas === undefined) return;
+  const width = canvas.width * options.scale;
+  const height = canvas.height * options.scale;
+  const { view } = layer;
+  if (view.width >= 0.9999 && view.height >= 0.9999) return;
+  context.save();
+  context.setTransform(1, 0, 0, 1, 0, 0);
+  context.drawImage(
+    context.canvas,
+    view.x * width,
+    view.y * height,
+    view.width * width,
+    view.height * height,
+    0,
+    0,
+    width,
+    height,
+  );
+  context.restore();
+}
+
 /** Draws one layer (not a Transition) onto a context already scaled to the canvas. */
 function drawSingle(
   context: Canvas2DLike,
@@ -572,6 +604,10 @@ export function drawComposition(
     }
     if (layer.kind === "blur") {
       drawBlur(context, layer, canvas, options);
+      continue;
+    }
+    if (layer.kind === "zoom") {
+      drawZoom(context, layer, canvas, options);
       continue;
     }
     const outcome = drawSingle(context, layer, canvas, options);

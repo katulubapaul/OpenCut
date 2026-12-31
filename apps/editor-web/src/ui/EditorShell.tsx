@@ -24,6 +24,7 @@ import { AudioPanel } from "./AudioPanel.js";
 import { ClipPanel } from "./ClipPanel.js";
 import { MarkersPanel } from "./MarkersPanel.js";
 import { BlurPanel } from "./BlurPanel.js";
+import { ZoomPanel } from "./ZoomPanel.js";
 import { RecordPanel } from "./RecordPanel.js";
 import { TextPanel } from "./TextPanel.js";
 import { TranscriptPanel } from "./TranscriptPanel.js";
@@ -166,6 +167,7 @@ export function EditorShell({
               clip: <ClipPanel />,
               markers: <MarkersPanel />,
               blur: <BlurPanel />,
+              zoom: <ZoomPanel />,
               transitions: <TransitionsPanel />,
               layout: <LayoutPanel />,
               plan: <PlanDrawer />,

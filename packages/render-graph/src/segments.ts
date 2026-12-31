@@ -144,6 +144,23 @@ export function partGraph(graph: RenderGraph, part: RenderPart): RenderGraph {
         });
         break;
       }
+      case "zoom": {
+        const from = Math.max(node.startUs, startUs);
+        const to = Math.min(node.endUs, endUs);
+        if (to <= from) {
+          skipped.set(node.id, node.base);
+          break;
+        }
+        kept.set(node.id, {
+          ...node,
+          base: baseOf(node.base),
+          clipStartUs: node.clipStartUs - startUs,
+          clipEndUs: node.clipEndUs - startUs,
+          startUs: from - startUs,
+          endUs: to - startUs,
+        });
+        break;
+      }
       case "blur": {
         const from = Math.max(node.startUs, startUs);
         const to = Math.min(node.endUs, endUs);

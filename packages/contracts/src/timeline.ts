@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 import { ClipAnimationV1Schema, TextStyleV1Schema, TransitionV1Schema } from "./overlays.js";
+import { MAX_ZOOM_RAMP_US, MAX_ZOOM_SCALE, MIN_ZOOM_SCALE } from "./zoom.js";
 
 import {
   IdSchema,
@@ -111,6 +112,13 @@ export const CanvasRegionSchema = z
 
 export type CanvasRegion = z.infer<typeof CanvasRegionSchema>;
 
+/** A Zoom clip's settings (see zoom.ts). */
+export const ZoomFields = {
+  center: z.object({ x: z.number().min(0).max(1), y: z.number().min(0).max(1) }).strict(),
+  scale: z.number().min(MIN_ZOOM_SCALE).max(MAX_ZOOM_SCALE),
+  rampUs: z.number().int().min(0).max(MAX_ZOOM_RAMP_US),
+};
+
 export const GeneratedContentSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("caption"), text: z.string(), style: CaptionStyleSchema }).strict(),
   z
@@ -131,6 +139,13 @@ export const GeneratedContentSchema = z.discriminatedUnion("type", [
       shape: z.enum(["rectangle", "ellipse"]),
       region: CanvasRegionSchema,
       strengthPx: z.number().min(1).max(MAX_BLUR_STRENGTH_PX),
+    })
+    .strict(),
+  z
+    .object({
+      /** Enlarges part of everything below it (see zoom.ts), to show small detail. */
+      type: z.literal("zoom"),
+      ...ZoomFields,
     })
     .strict(),
 ]);
