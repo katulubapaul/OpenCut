@@ -236,12 +236,17 @@ export class FakeServiceClient implements ServiceClient {
   /** Result returned by uploadRecording(); its asset is added to the snapshot. */
   public recordingResult: ImportAssetsResponseV1 | null = null;
 
+  /** Results by kind of recording, used before recordingResult. */
+  public recordingResults: Partial<Record<"voice" | "screen" | "camera", ImportAssetsResponseV1>> =
+    {};
+
   public async uploadRecording(
     projectId: string,
     recording: Blob,
+    kind: "voice" | "screen" | "camera" = "voice",
   ): Promise<ImportAssetsResponseV1> {
-    this.record("uploadRecording", [projectId, recording]);
-    const result = this.recordingResult;
+    this.record("uploadRecording", [projectId, recording, kind]);
+    const result = this.recordingResults[kind] ?? this.recordingResult;
     if (result === null) throw new Error("No recording result is set");
     const assets = { ...this.snapshot.assets };
     for (const { asset } of result.accepted) assets[asset.id] = asset;

@@ -19,6 +19,7 @@ import { useEditorState } from "./editor-context.js";
  */
 
 export type InspectorTabId =
+  | "record"
   | "transcript"
   | "caption"
   | "text"
@@ -41,6 +42,7 @@ export interface InspectorTab {
 
 export const INSPECTOR_TABS: readonly InspectorTab[] = [
   { id: "transcript", label: "Transcript", headingId: "transcript-heading" },
+  { id: "record", label: "Record", headingId: "record-heading" },
   { id: "caption", label: "Captions", headingId: "caption-inspector-heading" },
   { id: "text", label: "Text", headingId: "text-heading" },
   { id: "audio", label: "Audio", headingId: "audio-heading" },

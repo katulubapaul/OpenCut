@@ -204,7 +204,12 @@ export interface ServiceClient {
    * Saves a voice-over recording (audio/webm or audio/ogg) in the Project and imports it.
    * Answers like an import, with the new asset accepted.
    */
-  uploadRecording(projectId: string, recording: Blob): Promise<ImportAssetsResponseV1>;
+  /** Uploads a voice-over (the default), screen or camera recording and imports it. */
+  uploadRecording(
+    projectId: string,
+    recording: Blob,
+    kind?: "voice" | "screen" | "camera",
+  ): Promise<ImportAssetsResponseV1>;
   /** Measures the loudness of part of an asset (its sound), for levelling. */
   measureLoudness(
     projectId: string,
@@ -622,11 +627,11 @@ export function createServiceClient(options: ServiceClientOptions): ServiceClien
       );
     },
 
-    async uploadRecording(projectId, recording) {
+    async uploadRecording(projectId, recording, kind = "voice") {
       // Saving copies the sound once with FFmpeg, so long recordings get more time.
       return request(
         "POST",
-        projectPath(projectId, "/recordings"),
+        projectPath(projectId, kind === "voice" ? "/recordings" : `/recordings?kind=${kind}`),
         ImportAssetsResponseV1Schema,
         recording,
         undefined,

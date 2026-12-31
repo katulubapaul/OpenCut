@@ -4,6 +4,7 @@ import { join } from "node:path";
 
 import { describe, expect, it } from "vitest";
 
+import { captureChoices, MAX_WINDOWS } from "./display-capture.js";
 import { serviceEnvironment } from "./service-env.js";
 import {
   allowPermission,
@@ -45,15 +46,18 @@ describe("window policy", () => {
     expect(externalLink("smb://server/share", ORIGIN)).toBeNull();
   });
 
-  it("allows only fullscreen, copying, and the microphone, and only for OpenCut's pages", () => {
+  it("allows only fullscreen, copying, the microphone, camera and screen, for OpenCut's pages", () => {
     expect(allowPermission("fullscreen", `${ORIGIN}/`, ORIGIN)).toBe(true);
     expect(allowPermission("clipboard-sanitized-write", `${ORIGIN}/`, ORIGIN)).toBe(true);
     expect(allowPermission("media", `${ORIGIN}/`, ORIGIN)).toBe(false);
-    // The microphone, for voice-overs, but never the camera.
+    // The microphone and the camera, for voice-overs and screen recordings.
     expect(allowPermission("media", `${ORIGIN}/`, ORIGIN, ["audio"])).toBe(true);
-    expect(allowPermission("media", `${ORIGIN}/`, ORIGIN, ["audio", "video"])).toBe(false);
-    expect(allowPermission("media", `${ORIGIN}/`, ORIGIN, ["video"])).toBe(false);
+    expect(allowPermission("media", `${ORIGIN}/`, ORIGIN, ["audio", "video"])).toBe(true);
+    expect(allowPermission("media", `${ORIGIN}/`, ORIGIN, ["video"])).toBe(true);
+    expect(allowPermission("media", `${ORIGIN}/`, ORIGIN, ["video", "other"])).toBe(false);
+    expect(allowPermission("display-capture", `${ORIGIN}/`, ORIGIN)).toBe(true);
     expect(allowPermission("media", "https://example.com/", ORIGIN, ["audio"])).toBe(false);
+    expect(allowPermission("display-capture", "https://example.com/", ORIGIN)).toBe(false);
     expect(allowPermission("geolocation", `${ORIGIN}/`, ORIGIN)).toBe(false);
     expect(allowPermission("fullscreen", "https://example.com/", ORIGIN)).toBe(false);
   });
@@ -133,5 +137,48 @@ describe("service environment", () => {
     } finally {
       await rm(whisper, { recursive: true, force: true });
     }
+  });
+});
+
+describe("choosing what to share", () => {
+  it("lists the screens, then other windows, then Cancel", () => {
+    const choices = captureChoices(
+      [
+        { id: "screen:0", name: "Screen 1" },
+        { id: "screen:1", name: "Screen 2" },
+      ],
+      [
+        { id: "window:1", name: "OpenCut" },
+        { id: "window:2", name: "Visual Studio Code" },
+        { id: "window:3", name: " " },
+        { id: "window:4", name: `Slides: ${"x".repeat(80)}` },
+      ],
+      "OpenCut",
+    );
+    expect(choices.labels).toEqual([
+      "Screen 1",
+      "Screen 2",
+      "Window: Visual Studio Code",
+      `Window: Slides: ${"x".repeat(51)}…`,
+      "Cancel",
+    ]);
+    expect(choices.sources.map((source) => source?.id ?? null)).toEqual([
+      "screen:0",
+      "screen:1",
+      "window:2",
+      "window:4",
+      null,
+    ]);
+    const one = captureChoices([{ id: "screen:0", name: "Screen" }], [], "OpenCut");
+    expect(one.labels).toEqual(["Entire screen", "Cancel"]);
+    const many = captureChoices(
+      [],
+      Array.from({ length: 20 }, (_, index) => ({
+        id: `w${String(index)}`,
+        name: `W${String(index)}`,
+      })),
+      "OpenCut",
+    );
+    expect(many.labels).toHaveLength(MAX_WINDOWS + 1);
   });
 });

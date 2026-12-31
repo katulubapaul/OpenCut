@@ -42,6 +42,21 @@ async function browserLikeRecording(seconds = 2): Promise<Buffer> {
   return Buffer.concat(chunks);
 }
 
+/** A screen recording as a browser writes it: VP9 and Opus in WebM, without its length. */
+async function browserLikeScreenRecording(seconds = 2, sound = true): Promise<Buffer> {
+  const child = spawn("ffmpeg", [
+    ...["-hide_banner", "-loglevel", "error"],
+    ...["-f", "lavfi", "-i", `testsrc2=s=640x360:r=30:d=${String(seconds)}`],
+    ...(sound ? ["-f", "lavfi", "-i", `sine=f=330:d=${String(seconds)}:sample_rate=48000`] : []),
+    ...["-c:v", "libvpx-vp9", "-deadline", "realtime", "-cpu-used", "8"],
+    ...(sound ? ["-c:a", "libopus"] : []),
+    ...["-f", "webm", "pipe:1"],
+  ]);
+  const chunks: Buffer[] = [];
+  for await (const chunk of child.stdout) chunks.push(chunk as Buffer);
+  return Buffer.concat(chunks);
+}
+
 let dataRoot: string;
 let service: LocalServiceHandle;
 
@@ -71,8 +86,14 @@ async function createProject(): Promise<string> {
   return body.snapshot.projectId;
 }
 
-function upload(projectId: string, body: Buffer, type = "audio/webm;codecs=opus") {
-  return fetch(`${service.origin}/api/projects/${projectId}/recordings`, {
+function upload(
+  projectId: string,
+  body: Buffer,
+  type = "audio/webm;codecs=opus",
+  kind: string | null = null,
+) {
+  const query = kind === null ? "" : `?kind=${kind}`;
+  return fetch(`${service.origin}/api/projects/${projectId}/recordings${query}`, {
     method: "POST",
     headers: { ...auth(), "Content-Type": type },
     body: new Uint8Array(body),
@@ -140,6 +161,53 @@ describe.skipIf(!ffmpeg)("voice-over recordings", () => {
   }, 60_000);
 });
 
+describe.skipIf(!ffmpeg)("screen and camera recordings", () => {
+  it("saves a screen recording with its picture, sound and length, and a camera one", async () => {
+    const projectId = await createProject();
+    const screen = await upload(
+      projectId,
+      await browserLikeScreenRecording(2),
+      "video/webm;codecs=vp9,opus",
+      "screen",
+    );
+    expect(screen.status).toBe(201);
+    const saved = ImportAssetsResponseV1Schema.parse(await screen.json()).accepted[0];
+    expect(saved?.asset.kind).toBe("video");
+    expect(saved?.displayName).toMatch(/^Screen recording \d{4}-\d\d-\d\d .*\.webm$/);
+    expect(saved?.asset.probe.streams.map((stream) => stream.kind).sort()).toEqual([
+      "audio",
+      "video",
+    ]);
+    expect(Math.abs((saved?.asset.probe.durationUs ?? 0) - 2_000_000)).toBeLessThan(150_000);
+
+    // A camera recording made at the same time, without sound.
+    const camera = await upload(
+      projectId,
+      await browserLikeScreenRecording(2, false),
+      "video/webm;codecs=vp9",
+      "camera",
+    );
+    expect(camera.status).toBe(201);
+    const cameraAsset = ImportAssetsResponseV1Schema.parse(await camera.json()).accepted[0];
+    expect(cameraAsset?.displayName).toMatch(/^Camera /);
+    expect(cameraAsset?.asset.probe.streams.map((stream) => stream.kind)).toEqual(["video"]);
+    expect(await readdir(join(dataRoot, "projects", projectId, "recordings"))).toHaveLength(2);
+  }, 60_000);
+
+  it("accepts only video for screen recordings and only known kinds", async () => {
+    const projectId = await createProject();
+    const sound = await browserLikeRecording(1);
+    expect((await upload(projectId, sound, "audio/webm", "screen")).status).toBe(415);
+    expect((await upload(projectId, sound, "video/webm", "voice")).status).toBe(415);
+    expect((await upload(projectId, sound, "video/webm", "desktop")).status).toBe(400);
+    const silent = await upload(projectId, sound, "video/webm", "screen");
+    expect(silent.status).toBe(422);
+    expect(((await silent.json()) as { error: { message: string } }).error.message).toMatch(
+      /no readable picture/,
+    );
+  }, 60_000);
+});
+
 describe("recording size limit", () => {
   it("stops reading an upload that is too long", async () => {
     const recordings = new RecordingService({
@@ -159,5 +227,27 @@ describe("recording size limit", () => {
       }),
     ).rejects.toMatchObject({ status: 413, code: "PAYLOAD_TOO_LARGE" });
     expect(await readdir(join(dataRoot, "projects", "project-1", "temporary"))).toEqual([]);
+  });
+
+  it("allows screen recordings a larger size than voice-overs", async () => {
+    const recordings = new RecordingService({
+      storagePaths: {
+        dataRoot,
+        databaseFile: join(dataRoot, "db"),
+        projectsRoot: join(dataRoot, "projects"),
+      },
+      projects: { loadProject: () => ({}) } as never,
+      media: { ffmpeg: () => Promise.reject(new Error("stop here")) },
+      maxBytes: 10,
+      maxVideoBytes: 100,
+    });
+    // 16 bytes passes the screen limit and reaches FFmpeg (which fails here on purpose).
+    await expect(
+      recordings.save("project-1", {
+        kind: "screen",
+        contentType: "video/webm",
+        body: Readable.from([Buffer.alloc(8), Buffer.alloc(8)]),
+      }),
+    ).rejects.toMatchObject({ status: 422, code: "RECORDING_UNREADABLE" });
   });
 });

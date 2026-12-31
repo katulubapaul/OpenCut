@@ -86,8 +86,11 @@ FFmpeg on `PATH`.
   private channel; the key is never written to the output or logs.
 - The window shows only OpenCut's own pages. It has no Node.js access, runs in
   Chromium's sandbox, and can reach only the local service. Web links open in your
-  browser. Only fullscreen, copying and the microphone (for voice-overs) are allowed; the
-  camera, location and other permissions are refused.
+  browser. Only fullscreen, copying, the microphone, the camera and screen capture (for
+  voice-overs and screen recordings) are allowed; location and other permissions are
+  refused. Electron has no screen picker on Windows and Linux, so a screen recording asks
+  in a native dialog which screen or window to record (the computer's sound is offered on
+  Windows only).
 - Closing the window asks the service to finish saving and to record a clean exit, so the
   next start does not offer crash recovery. If the app itself ends unexpectedly, the
   service stops too.
