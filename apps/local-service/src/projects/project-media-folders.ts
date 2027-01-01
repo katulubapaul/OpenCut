@@ -2,4 +2,10 @@
 export const RECORDINGS_FOLDER = "recordings";
 export const FRAMES_FOLDER = "frames";
 export const CLEANED_FOLDER = "cleaned";
-export const PROJECT_MEDIA_FOLDERS = [RECORDINGS_FOLDER, FRAMES_FOLDER, CLEANED_FOLDER] as const;
+export const SLIDES_FOLDER = "slides";
+export const PROJECT_MEDIA_FOLDERS = [
+  RECORDINGS_FOLDER,
+  FRAMES_FOLDER,
+  CLEANED_FOLDER,
+  SLIDES_FOLDER,
+] as const;

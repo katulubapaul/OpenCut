@@ -292,6 +292,32 @@ export class FakeServiceClient implements ServiceClient {
     });
   }
 
+  /** Pictures returned by importSlides(); added to the snapshot. Null fails the call. */
+  public slideAssets: SourceAssetV1[] | null = null;
+  /** Thrown by importSlides() when set. */
+  public importSlidesError: Error | null = null;
+
+  public async importSlides(projectId: string, sourceUri: string): Promise<ImportAssetsResponseV1> {
+    this.record("importSlides", [projectId, sourceUri]);
+    if (this.importSlidesError !== null) throw this.importSlidesError;
+    const slides = this.slideAssets;
+    if (slides === null) throw new Error("No slides are set");
+    const revision = this.snapshot.revision + 1;
+    const assets = { ...this.snapshot.assets };
+    for (const asset of slides) assets[asset.id] = asset;
+    this.snapshot = { ...this.snapshot, revision, assets };
+    return structuredClone({
+      revision,
+      accepted: slides.map((asset, index) => ({
+        index,
+        displayName: `Slide ${String(index + 1)}.png`,
+        status: "created" as const,
+        asset,
+      })),
+      rejected: [],
+    });
+  }
+
   /** Picture returned by captureFrame(); added to the snapshot. Null fails the call. */
   public frameAsset: SourceAssetV1 | null = null;
 

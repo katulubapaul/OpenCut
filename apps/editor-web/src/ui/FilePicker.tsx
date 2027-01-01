@@ -204,7 +204,9 @@ export function FilePicker({
                           ? "audio"
                           : entry.media === "image"
                             ? "image"
-                            : "film"
+                            : entry.media === "slides"
+                              ? "slides"
+                              : "film"
                       }
                     />
                     <span className="file-name">{entry.name}</span>

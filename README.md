@@ -42,6 +42,9 @@ page lists each file's checksum, so you can check your download.
   computer's sound (Windows and Chrome) and your webcam. The webcam lands in a corner of
   the screen recording, or the bottom half of a vertical version.
 - Record a voice-over straight onto the timeline.
+- Import slides from a PDF (export it from PowerPoint, Keynote or Google Slides). Each
+  page becomes a picture, and the pages are placed one after another at the playhead,
+  for as many seconds each as you choose.
 
 **Editing**
 

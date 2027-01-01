@@ -171,6 +171,83 @@ export function buildAddAssetCommands(
   };
 }
 
+/** Slides last 5 s each unless the user picks another length. */
+export const DEFAULT_SLIDE_DURATION_US = 5_000_000;
+
+/**
+ * Places pictures (slides from a PDF) one after another from `atUs`, each for
+ * `durationUs`, on the first video Track that is free for all of them, or on a new video
+ * Track above the others when none is. Returns the commands in order (a new Track first,
+ * when one is needed) and the Clip IDs in slide order.
+ */
+export function buildAddSlidesCommands(
+  snapshot: ProjectSnapshotV1,
+  assetIds: readonly string[],
+  atUs: number,
+  durationUs: number,
+  ids: { readonly clipIds: readonly string[]; readonly trackId: string },
+):
+  | { ok: true; commands: EditCommandV1[]; trackId: string; endUs: number }
+  | { ok: false; reason: string } {
+  const refuse = (reason: string) => ({ ok: false as const, reason });
+  const variant = activeVariantOf(snapshot);
+  if (variant === undefined) return refuse("The project has no active timeline.");
+  if (assetIds.length === 0) return refuse("There are no slides to add.");
+  if (ids.clipIds.length < assetIds.length) return refuse("Not enough clip IDs.");
+  const length = Math.max(MIN_CLIP_DURATION_US, Math.round(durationUs));
+  const startUs = Math.max(0, Math.round(atUs));
+  const endUs = startUs + length * assetIds.length;
+  const clips: ClipV1[] = [];
+  for (const [index, assetId] of assetIds.entries()) {
+    const asset = snapshot.assets[assetId];
+    if (asset === undefined) return refuse("A slide is no longer in the project.");
+    if (asset.kind !== "image" || asset.availability !== "available") {
+      return refuse("Only pictures can be placed as slides.");
+    }
+    clips.push({
+      id: ids.clipIds[index]!,
+      assetId,
+      timelineStartUs: startUs + index * length,
+      timelineDurationUs: length,
+      sourceStartUs: 0,
+      sourceDurationUs: length,
+      transform: null,
+      gain: null,
+      generatedContent: null,
+    });
+  }
+  const free = orderedTracks(variant).find(
+    (track) =>
+      track.kind === "video" &&
+      track.clips.every((other) => other.timelineStartUs >= endUs || clipEndUs(other) <= startUs),
+  );
+  const trackId = free?.id ?? ids.trackId;
+  const commands: EditCommandV1[] = [];
+  if (free === undefined) {
+    const order = variant.tracks.reduce((highest, track) => Math.max(highest, track.order), -1) + 1;
+    commands.push({
+      type: "add_track",
+      variantId: variant.id,
+      track: { id: trackId, kind: "video", order, rippleEnabled: false },
+    });
+  } else {
+    // Checked against the snapshot; a new Track is empty, so its Clips cannot collide.
+    for (const clip of clips) {
+      const result = checked(snapshot, {
+        type: "add_clip",
+        variantId: variant.id,
+        trackId,
+        clip,
+      });
+      if (!result.ok) return refuse(result.reason);
+    }
+  }
+  for (const clip of clips) {
+    commands.push({ type: "add_clip", variantId: variant.id, trackId, clip });
+  }
+  return { ok: true, commands, trackId, endUs };
+}
+
 /** The latest a Clip's end can extend to without running past its Source Asset. */
 function maxEndUs(snapshot: ProjectSnapshotV1, clip: ClipV1): number {
   if (clip.assetId === null) return Number.MAX_SAFE_INTEGER;

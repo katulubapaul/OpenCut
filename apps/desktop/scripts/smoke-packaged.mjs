@@ -2,8 +2,9 @@
 /*
  * Checks a packaged OpenCut before it is released: runs the Local Service from the
  * unpacked app on the app's own Electron (as the app does), then, through its HTTP API,
- * creates a project, imports a short video, exports it as an MP4, and saves one frame as
- * a PNG. This proves the packaged files, the native modules, the workers, and FFmpeg
+ * creates a project, imports a short video, exports it as an MP4, saves one frame as
+ * a PNG, cleans up the sound, and imports a one-page PDF as a slide (pdf.js on the
+ * @napi-rs/canvas native module). This proves the packaged files, the native modules, the workers, and FFmpeg
  * (the bundled copy when there is one) work on this system.
  *
  * With a WAV file of speech as the second argument (whisper.cpp's samples/jfk.wav), it
@@ -14,7 +15,15 @@
  * Needs no display. FFmpeg comes from the app's resources/ffmpeg folder, or from PATH.
  */
 import { execFileSync, spawn } from "node:child_process";
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, rmSync, statSync } from "node:fs";
+import {
+  copyFileSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
@@ -48,6 +57,31 @@ execFileSync(tool("ffmpeg"), [
   ...["-f", "lavfi", "-i", "sine=f=440:d=2"],
   ...["-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac", "-shortest", clip],
 ]);
+
+/** A one-page 16:9 PDF with a blue box and a title in Helvetica (a standard PDF font). */
+function writeSlidesPdf(path) {
+  const stream =
+    "0.2 0.4 1 rg 60 60 300 200 re f 0 0 0 rg BT /F1 48 Tf 60 420 Td (Fractions) Tj ET";
+  const objects = [
+    "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+    `<< /Length ${String(stream.length)} >>\nstream\n${stream}\nendstream`,
+    "<< /Type /Page /Parent 4 0 R /MediaBox [0 0 960 540] /Contents 2 0 R /Resources << /Font << /F1 1 0 R >> >> >>",
+    "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+    "<< /Type /Catalog /Pages 4 0 R >>",
+  ];
+  let out = "%PDF-1.4\n";
+  const offsets = objects.map((body, index) => {
+    const offset = out.length;
+    out += `${String(index + 1)} 0 obj\n${body}\nendobj\n`;
+    return offset;
+  });
+  const xref = out.length;
+  out += `xref\n0 6\n0000000000 65535 f \n`;
+  out += offsets.map((offset) => `${String(offset).padStart(10, "0")} 00000 n \n`).join("");
+  out += `trailer\n<< /Size 6 /Root 5 0 R >>\nstartxref\n${String(xref)}\n%%EOF\n`;
+  writeFileSync(path, out, "latin1");
+}
+writeSlidesPdf(join(media, "slides.pdf"));
 
 const env = {
   ...process.env,
@@ -215,6 +249,17 @@ try {
     throw new Error(`the cleaned copy is not right: ${JSON.stringify(cleaned)}`);
   }
   console.log(`Cleaned up the sound: ${cleanedStreams}`);
+
+  // Slides from a PDF: pdf.js draws the page on @napi-rs/canvas (a native module).
+  const slides = await call("POST", `/api/projects/${snapshot.projectId}/slides`, {
+    sourceUri: join(media, "slides.pdf"),
+  });
+  const slideStream = slides.accepted[0]?.asset.probe.streams[0];
+  const slideSummary = `${String(slideStream?.codec)},${String(slideStream?.width)},${String(slideStream?.height)}`;
+  if (slides.accepted.length !== 1 || slideSummary !== "png,1920,1080") {
+    throw new Error(`the slide is not right: ${JSON.stringify(slides)}`);
+  }
+  console.log(`Imported a slide from a PDF: ${slideSummary}`);
 
   if (speech !== null) {
     const { providers } = await call("GET", "/api/transcription/providers");

@@ -20,6 +20,7 @@ export const MAX_FILE_ENTRIES = 2_000;
 
 /** Extensions shown as media in the picker. Import still checks the file's contents. */
 const MEDIA_EXTENSIONS: Readonly<Record<string, FileEntryV1["media"]>> = {
+  ".pdf": "slides",
   ".mp4": "video",
   ".m4v": "video",
   ".mov": "video",

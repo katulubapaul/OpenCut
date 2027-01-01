@@ -212,6 +212,12 @@ const ICONS: Readonly<Record<string, ReactNode>> = {
       <path d="M21 17l-5-5-9 8" />
     </>
   ),
+  slides: (
+    <>
+      <rect x="3" y="4" width="18" height="12" rx="1.5" />
+      <path d="M12 16v4M8 20h8M7 8h6M7 11h10" />
+    </>
+  ),
   browse: (
     <>
       <path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" />
