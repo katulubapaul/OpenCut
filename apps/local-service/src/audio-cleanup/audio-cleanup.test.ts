@@ -77,12 +77,12 @@ describe("clean-up filters", () => {
     expect(
       cleanupFilters(
         { noiseReduction: "medium", hum: "50", voiceClarity: true },
-        "C:\\OpenCut\\sh.rnnn",
+        "C:\\OpenCut\\cb.rnnn",
       ),
     ).toBe(
       [
         // The path is escaped for the filter graph, so Windows paths work.
-        `arnndn=m=${escapeFilterValue("C:\\OpenCut\\sh.rnnn")}:mix=0.8`,
+        `arnndn=m=${escapeFilterValue("C:\\OpenCut\\cb.rnnn")}:mix=1`,
         "bandreject=f=50:width_type=q:w=30",
         "bandreject=f=100:width_type=q:w=30",
         "bandreject=f=150:width_type=q:w=30",
@@ -96,8 +96,12 @@ describe("clean-up filters", () => {
     expect(cleanupFilters({ noiseReduction: "off", hum: "60", voiceClarity: false })).toBe(
       "bandreject=f=60:width_type=q:w=30,bandreject=f=120:width_type=q:w=30,bandreject=f=180:width_type=q:w=30,bandreject=f=240:width_type=q:w=30,alimiter=limit=0.97:level=false",
     );
+    // "Reduce a lot" runs the filter twice.
+    expect(
+      cleanupFilters({ noiseReduction: "strong", hum: "off", voiceClarity: false }, "/m"),
+    ).toBe("arnndn=m=/m:mix=1,arnndn=m=/m:mix=1,alimiter=limit=0.97:level=false");
     expect(cleanupFilters({ noiseReduction: "light", hum: "off", voiceClarity: false }, "/m")).toBe(
-      "arnndn=m=/m:mix=0.5,alimiter=limit=0.97:level=false",
+      "arnndn=m=/m:mix=0.6,alimiter=limit=0.97:level=false",
     );
   });
 });
@@ -246,23 +250,29 @@ describe.skipIf(!ffmpeg)("cleaning up sound", () => {
 
 /*
  * With real speech (whisper.cpp's samples/jfk.wav, set by OPENCUT_TEST_WHISPER_SPEECH)
- * under steady noise: the speech keeps its level while the noise is lowered.
+ * under steady noise: the speech keeps its level while the noise is lowered. The noise is
+ * seeded so every run is the same. Pink noise with seeds 3 and 5, and brown noise with
+ * seed 3, made the model used before ("somnolent-hogwash") remove the voice too.
  */
 const speech = process.env.OPENCUT_TEST_WHISPER_SPEECH ?? "";
 
 describe.skipIf(!ffmpeg || speech === "")("cleaning up a noisy voice", () => {
-  it("lowers the noise in the pauses by more than 10 dB and keeps the voice", async () => {
-    await mkdir(join(root, "media"));
-    const noisy = join(root, "media", "noisy.wav");
-    await run("ffmpeg", [
-      ...["-hide_banner", "-loglevel", "error", "-i", speech],
-      ...["-f", "lavfi", "-i", "anoisesrc=c=pink:a=0.05:d=11:r=48000"],
+  const rms = async (file: string, from: number, to: number) => {
+    const { stderr } = await run("ffmpeg", [
+      ...["-hide_banner", "-nostats", "-i", file],
       ...[
-        "-filter_complex",
-        "[0]aresample=48000[v];[v][1]amix=inputs=2:normalize=0:duration=first",
+        "-af",
+        `atrim=${String(from)}:${String(to)},astats=measure_overall=RMS_level:measure_perchannel=none`,
       ],
-      noisy,
+      ...["-f", "null", "-"],
     ]);
+    const match = /RMS level dB: (-?[\d.]+)/.exec(stderr);
+    if (match === null) throw new Error(`No level measured for ${file}`);
+    return Number(match[1]);
+  };
+
+  it("lowers the noise in the pauses and keeps the voice, whatever the noise", async () => {
+    await mkdir(join(root, "media"));
     const created = await post(
       "/api/projects",
       { schemaVersion: CONTRACT_SCHEMA_VERSION, name: "Lesson", autosaveInactivityMs: 2_000 },
@@ -270,44 +280,61 @@ describe.skipIf(!ffmpeg || speech === "")("cleaning up a noisy voice", () => {
     );
     const projectId = ((await created.json()) as { snapshot: { projectId: string } }).snapshot
       .projectId;
-    const imported = ImportAssetsResponseV1Schema.parse(
-      await (
-        await post(
-          `/api/projects/${projectId}/assets`,
-          {
-            schemaVersion: CONTRACT_SCHEMA_VERSION,
-            sourceUris: [pathToFileURL(noisy).href],
-            idempotencyKey: "import",
-          },
-          "import",
-        )
-      ).json(),
-    );
-    const response = await post(`/api/projects/${projectId}/audio-cleanup`, {
-      schemaVersion: CONTRACT_SCHEMA_VERSION,
-      assetId: imported.accepted[0]!.asset.id,
-      noiseReduction: "strong",
-      hum: "off",
-      voiceClarity: false,
-    });
-    const cleaned = fileURLToPath(
-      ImportAssetsResponseV1Schema.parse(await response.json()).accepted[0]!.asset.sourceUri,
-    );
-    const rms = async (file: string, from: number, to: number) => {
-      const { stderr } = await run("ffmpeg", [
-        ...["-hide_banner", "-nostats", "-i", file],
+    const noises = [
+      ["pink", 1],
+      ["pink", 3],
+      ["pink", 5],
+      ["brown", 3],
+      ["white", 2],
+    ] as const;
+    for (const [colour, seed] of noises) {
+      const noisy = join(root, "media", `noisy-${colour}-${String(seed)}.wav`);
+      await run("ffmpeg", [
+        ...["-hide_banner", "-loglevel", "error", "-i", speech],
+        ...["-f", "lavfi", "-i", `anoisesrc=c=${colour}:a=0.05:d=11:r=48000:seed=${String(seed)}`],
         ...[
-          "-af",
-          `atrim=${String(from)}:${String(to)},astats=measure_overall=RMS_level:measure_perchannel=none`,
+          "-filter_complex",
+          "[0]aresample=48000[v];[v][1]amix=inputs=2:normalize=0:duration=first",
         ],
-        ...["-f", "null", "-"],
+        noisy,
       ]);
-      return Number(/RMS level dB: (-?[\d.]+)/.exec(stderr)?.[1] ?? "0");
-    };
-    // After "country." at 10.6 s there is only noise; from 4 s to 6 s there is speech.
-    expect((await rms(noisy, 10.65, 10.95)) - (await rms(cleaned, 10.65, 10.95))).toBeGreaterThan(
-      10,
-    );
-    expect(Math.abs((await rms(noisy, 4, 6)) - (await rms(cleaned, 4, 6)))).toBeLessThan(4);
-  }, 60_000);
+      const imported = ImportAssetsResponseV1Schema.parse(
+        await (
+          await post(
+            `/api/projects/${projectId}/assets`,
+            {
+              schemaVersion: CONTRACT_SCHEMA_VERSION,
+              sourceUris: [pathToFileURL(noisy).href],
+              idempotencyKey: `import-${noisy}`,
+            },
+            `import-${noisy}`,
+          )
+        ).json(),
+      );
+      for (const [noiseReduction, lowered] of [
+        ["medium", 5],
+        ["strong", 7],
+      ] as const) {
+        const response = await post(`/api/projects/${projectId}/audio-cleanup`, {
+          schemaVersion: CONTRACT_SCHEMA_VERSION,
+          assetId: imported.accepted[0]!.asset.id,
+          noiseReduction,
+          hum: "off",
+          voiceClarity: false,
+        });
+        const cleaned = fileURLToPath(
+          ImportAssetsResponseV1Schema.parse(await response.json()).accepted[0]!.asset.sourceUri,
+        );
+        const label = `${colour} noise ${String(seed)}, ${noiseReduction}`;
+        // After "country." at 10.6 s there is only noise; from 4 s to 6 s there is speech.
+        expect(
+          (await rms(noisy, 10.65, 10.95)) - (await rms(cleaned, 10.65, 10.95)),
+          label,
+        ).toBeGreaterThan(lowered);
+        expect(Math.abs((await rms(noisy, 4, 6)) - (await rms(cleaned, 4, 6))), label).toBeLessThan(
+          1.5,
+        );
+      }
+    }
+  }, 120_000);
 });

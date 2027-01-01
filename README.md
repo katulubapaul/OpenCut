@@ -360,7 +360,7 @@ source are in the app's `resources/ffmpeg` folder (`FFMPEG-LICENSE.txt`,
 `FFMPEG-SOURCE.txt`), and each release also has the FFmpeg source code attached.
 When you run OpenCut from the source code, it uses the FFmpeg installed on your computer.
 
-Sound clean-up uses the "somnolent-hogwash" RNNoise model from
+Sound clean-up uses the "conjoined-burgers" RNNoise model from
 [GregorR/rnnoise-models](https://github.com/GregorR/rnnoise-models), which its authors
 say is not subject to copyright.
 
