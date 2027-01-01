@@ -51,6 +51,8 @@ page lists each file's checksum, so you can check your download.
 - A timeline with video, audio, caption and graphics tracks: split, trim, duplicate,
   move, ripple delete and snapping, with keyboard shortcuts for all of them.
 - Clip speed from 25% to 400% (the voice keeps its pitch), and freeze frames.
+- Speed up pauses: the parts of a transcribed lesson where nobody speaks (typing,
+  waiting for a program) play 2 to 4 times faster, so viewers still see what happens.
 - Timeline markers that you can name and colour, then copy as YouTube chapters.
 - 58 transitions (fades, wipes, slides, zooms and more), each with its length
   and easing, and with a crossfade for the sound.

@@ -607,6 +607,7 @@ const COMMAND_LABELS: Readonly<Record<EditCommandV1["type"], string>> = {
   duplicate_clip: "duplicate clip",
   delete_clip: "delete clip",
   remove_timeline_range: "remove range",
+  speed_up_timeline_ranges: "speed-up of pauses",
   update_caption: "caption edit",
   set_caption_clips: "caption change",
   add_track: "new track",

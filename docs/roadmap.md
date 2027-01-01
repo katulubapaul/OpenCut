@@ -22,7 +22,7 @@ Status: ✅ done (merged), 🔧 in progress, ⬜ planned.
 - ✅ Import slides from a PDF
 - ✅ Keystroke and click overlays
 - 🔧 Code callouts with syntax colours and highlighted lines
-- ⬜ Speed up dead time (no speech) automatically
+- 🔧 Speed up dead time (no speech) automatically
 - ⬜ Green screen (chroma key)
 - ⬜ Brand kit: logo, colours, fonts, intro and outro
 - ⬜ Automatic hiding of private information on screen (emails, passwords, keys)

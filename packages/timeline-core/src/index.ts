@@ -17,6 +17,7 @@ export * from "./title-presets.js";
 export * from "./overlay-commands.js";
 export * from "./audio-commands.js";
 export * from "./speed-commands.js";
+export * from "./dead-time.js";
 export * from "./freeze-frame.js";
 export * from "./marker-commands.js";
 export * from "./ducking-commands.js";

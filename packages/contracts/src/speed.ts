@@ -20,3 +20,16 @@ export function clipSpeed(clip: Pick<ClipV1, "sourceDurationUs" | "timelineDurat
 export function timelineDurationAtSpeed(sourceDurationUs: number, speed: number): number {
   return Math.max(1, Math.round(sourceDurationUs / speed));
 }
+
+/**
+ * Whether a Clip that plays `sourceDurationUs` of its file in `timelineDurationUs` is
+ * within the speeds OpenCut plays, allowing for the microsecond rounding of edits that
+ * split a Clip into sped-up pieces.
+ */
+export function isClipSpeedAllowed(sourceDurationUs: number, timelineDurationUs: number): boolean {
+  const speed = sourceDurationUs / timelineDurationUs;
+  return speed >= MIN_CLIP_SPEED * (1 - 1e-4) && speed <= MAX_CLIP_SPEED * (1 + 1e-4);
+}
+
+/** Most pauses one "speed up pauses" edit changes. */
+export const MAX_SPEED_UP_RANGES = 500;

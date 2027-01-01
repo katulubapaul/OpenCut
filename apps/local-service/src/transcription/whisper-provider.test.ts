@@ -63,6 +63,42 @@ describe("parsing whisper.cpp output", () => {
     ]);
   });
 
+  it("cuts a word stretched over the pause after it to the length of its tokens", () => {
+    // whisper.cpp with voice activity detection, after a 9 s pause (see tokenSpanMs).
+    // Token times are in the joined-up speech, so only their length is used.
+    const result = parseWhisperJson({
+      transcription: [
+        {
+          offsets: { from: 10_150, to: 19_530 },
+          text: " country.",
+          tokens: [
+            { text: " country", p: 1, offsets: { from: 7_980, to: 8_560 } },
+            { text: ".", p: 1, offsets: { from: 8_620, to: 8_860 } },
+            { text: "[_TT_444]", p: 1, offsets: { from: 8_880, to: 8_880 } },
+          ],
+        },
+        {
+          offsets: { from: 19_530, to: 19_900 },
+          text: " And",
+          tokens: [{ text: " And", p: 1, offsets: { from: 8_900, to: 9_090 } }],
+        },
+        // A word whose tokens match it (no stretch, or without token times) is kept.
+        {
+          offsets: { from: 19_900, to: 20_040 },
+          text: " so",
+          tokens: [{ text: " so", p: 1, offsets: { from: 9_250, to: 9_390 } }],
+        },
+        word("my", 20_040, 20_300),
+      ],
+    });
+    expect(result.segments.flatMap((segment) => segment.words)).toEqual([
+      { text: "country.", start: 10.15, end: 11.03, confidence: 1 },
+      { text: "And", start: 19.53, end: 19.9, confidence: 1 },
+      { text: "so", start: 19.9, end: 20.04, confidence: 1 },
+      { text: "my", start: 20.04, end: 20.3, confidence: 0.9 },
+    ]);
+  });
+
   it("rejects output that is not whisper.cpp's", () => {
     expect(() => parseWhisperJson({ text: "hello" })).toThrow(/unreadable/);
     expect(parseWhisperJson({ transcription: [] })).toEqual({ segments: [] });

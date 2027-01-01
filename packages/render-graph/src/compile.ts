@@ -2,9 +2,8 @@ import {
   colorMatrix,
   isClipAudible,
   isNeutralColor,
+  isClipSpeedAllowed,
   speechRanges,
-  MAX_CLIP_SPEED,
-  MIN_CLIP_SPEED,
   type ClipV1,
   type ProjectSnapshotV1,
   type TrackV1,
@@ -83,13 +82,6 @@ export interface CompileRenderGraphOptions {
    */
   readonly burnCaptions?: boolean;
 }
-
-/**
- * Timeline duration / source duration the encoder pipeline supports: the inverse of the
- * Clip speeds the editor offers (25% to 400%), with a little room for rounding.
- */
-export const MIN_SPEED = 1 / MAX_CLIP_SPEED - 1e-6;
-export const MAX_SPEED = 1 / MIN_CLIP_SPEED + 1e-6;
 
 const EMPHASIS_STYLE: CaptionStyleV1 = {
   ...DEFAULT_CAPTION_STYLE,
@@ -214,8 +206,12 @@ export function compileRenderGraph(
       (item) => item.kind === "video" && item.width !== null && item.height !== null,
     );
     if (stream?.width == null || stream.height == null) return null;
-    const speed = clip.timelineDurationUs / clip.sourceDurationUs;
-    if (asset.kind !== "image" && (speed < MIN_SPEED || speed > MAX_SPEED)) return null;
+    if (
+      asset.kind !== "image" &&
+      !isClipSpeedAllowed(clip.sourceDurationUs, clip.timelineDurationUs)
+    ) {
+      return null;
+    }
     const placement = placeLayer(stream.width, stream.height, canvas, clip.transform);
     if (placement === null) return null;
     return {
@@ -511,8 +507,10 @@ export function compileRenderGraph(
         });
         continue;
       }
-      const speed = clip.timelineDurationUs / clip.sourceDurationUs;
-      if (asset.kind !== "image" && (speed < MIN_SPEED || speed > MAX_SPEED)) {
+      if (
+        asset.kind !== "image" &&
+        !isClipSpeedAllowed(clip.sourceDurationUs, clip.timelineDurationUs)
+      ) {
         issues.push({
           code: CODES.speedUnsupported,
           clipId: clip.id,

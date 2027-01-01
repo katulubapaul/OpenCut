@@ -20,6 +20,7 @@ import {
   type KeyboardEvent as ReactKeyboardEvent,
 } from "react";
 
+import { SpeedUpPauses } from "./SpeedUpPauses.js";
 import { useEditor, useEditorState } from "./editor-context.js";
 import { assetDisplayName } from "./MediaBin.js";
 import { formatTimecode } from "./timecode.js";
@@ -480,7 +481,12 @@ export function TranscriptPanel() {
       {withAudio.length === 0 ? (
         <p className="hint">Import media with speech to transcribe it.</p>
       ) : (
-        withAudio.map((asset) => <AssetTranscript key={asset.id} asset={asset} />)
+        <>
+          {withAudio.map((asset) => (
+            <AssetTranscript key={asset.id} asset={asset} />
+          ))}
+          <SpeedUpPauses />
+        </>
       )}
     </section>
   );
