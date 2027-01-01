@@ -201,6 +201,10 @@ export function createPreviewInvalidations(
       });
     case "set_ducking":
       return [fullInvalidation(command.variantId, fullEndUs, ["audio"], command.type)];
+    case "replace_clip_asset":
+      return [
+        fullInvalidation(command.variantId, fullEndUs, ["composition", "audio"], command.type),
+      ];
     case "set_marker":
     case "remove_marker":
       // Markers are not drawn in the Preview or exported.

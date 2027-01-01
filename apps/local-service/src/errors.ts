@@ -25,6 +25,7 @@ export const SERVICE_ERROR_CODES = {
   projectBusy: "PROJECT_BUSY",
   recordingUnreadable: "RECORDING_UNREADABLE",
   frameUnavailable: "FRAME_UNAVAILABLE",
+  cleanupUnavailable: "AUDIO_CLEANUP_UNAVAILABLE",
   projectDataInvalid: "PROJECT_DATA_INVALID",
   idempotencyKeyRequired: "IDEMPOTENCY_KEY_REQUIRED",
   idempotencyKeyInvalid: "IDEMPOTENCY_KEY_INVALID",

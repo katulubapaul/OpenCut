@@ -2,6 +2,8 @@ import { LoudnessService } from "../loudness/loudness-service.js";
 import { loudnessRoutes } from "../loudness/loudness-routes.js";
 import { FrameService } from "../frames/frame-service.js";
 import { frameRoutes } from "../frames/frame-routes.js";
+import { AudioCleanupService } from "../audio-cleanup/audio-cleanup-service.js";
+import { audioCleanupRoutes } from "../audio-cleanup/audio-cleanup-routes.js";
 import { RecordingService, type RecordingMedia } from "../recordings/recording-service.js";
 import { recordingRoutes } from "../recordings/recording-routes.js";
 import { ProjectSnapshotStore, type AtomicWriteFileSystem } from "@opencut/project-store/snapshots";
@@ -363,6 +365,14 @@ export function createProjectApi(options: ProjectApiOptions = {}): ProjectApi {
         ),
         ...frameRoutes(
           new FrameService({
+            storagePaths: context.storage.paths,
+            projects: projectService,
+            media: options.recordings?.media ?? createMediaProcessAdapters(),
+            mediaRoots: options.assetImport?.mediaRoots ?? [],
+          }),
+        ),
+        ...audioCleanupRoutes(
+          new AudioCleanupService({
             storagePaths: context.storage.paths,
             projects: projectService,
             media: options.recordings?.media ?? createMediaProcessAdapters(),

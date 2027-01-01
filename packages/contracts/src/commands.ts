@@ -245,6 +245,19 @@ export const EditCommandV1Schema = z.discriminatedUnion("type", [
     .strict(),
   z
     .object({
+      /**
+       * Makes every Clip of the variant that plays `fromAssetId` play `toAssetId` instead,
+       * with the same timing: for a copy of a file, such as one with cleaned-up sound.
+       * The source's Transcripts are copied to the new file when it has none.
+       */
+      type: z.literal("replace_clip_asset"),
+      ...commandTargetSchema,
+      fromAssetId: IdSchema,
+      toAssetId: IdSchema,
+    })
+    .strict(),
+  z
+    .object({
       /** Changes an annotation: its shape, where it is, its colour, line and label. */
       type: z.literal("update_annotation"),
       ...commandTargetSchema,

@@ -68,6 +68,29 @@ export const CaptureFrameRequestV1Schema = z
 
 export type CaptureFrameRequestV1 = z.infer<typeof CaptureFrameRequestV1Schema>;
 
+/**
+ * Makes a copy of a file with cleaner sound, for voices recorded on laptop or classroom
+ * microphones: background noise reduced, mains hum removed, and the voice made clearer.
+ * A video keeps its picture untouched.
+ */
+export const CleanAudioRequestV1Schema = z
+  .object({
+    ...versionedRequest,
+    assetId: z.string().min(1).max(256),
+    noiseReduction: z.enum(["off", "light", "medium", "strong"]),
+    /** Mains hum at 50 Hz (most of the world) or 60 Hz (the Americas and parts of Asia). */
+    hum: z.enum(["off", "50", "60"]),
+    /** Cuts rumble and boxiness, and lifts the range where speech is understood. */
+    voiceClarity: z.boolean(),
+  })
+  .strict()
+  .refine(
+    (value) => value.noiseReduction !== "off" || value.hum !== "off" || value.voiceClarity,
+    "Choose at least one clean-up.",
+  );
+
+export type CleanAudioRequestV1 = z.infer<typeof CleanAudioRequestV1Schema>;
+
 /** Measures how loud part of an audio or video asset is (EBU R128), for levelling. */
 export const MeasureLoudnessRequestV1Schema = z
   .object({

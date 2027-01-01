@@ -5,6 +5,8 @@ import {
   HistoryRequestV1Schema,
   ImportAssetsRequestV1Schema,
   CaptureFrameRequestV1Schema,
+  CleanAudioRequestV1Schema,
+  type CleanAudioRequestV1,
   LoudnessV1Schema,
   MeasureLoudnessRequestV1Schema,
   ImportAssetsResponseV1Schema,
@@ -217,6 +219,11 @@ export interface ServiceClient {
     sourceStartUs: number,
     sourceDurationUs: number,
   ): Promise<LoudnessV1>;
+  /** Makes a copy of a file with cleaner sound and imports it. */
+  cleanAudio(
+    projectId: string,
+    input: Omit<CleanAudioRequestV1, "schemaVersion">,
+  ): Promise<ImportAssetsResponseV1>;
   /** Saves one frame of a video asset as a picture in the Project and imports it. */
   captureFrame(
     projectId: string,
@@ -651,6 +658,22 @@ export function createServiceClient(options: ServiceClientOptions): ServiceClien
         "POST",
         projectPath(projectId, "/loudness"),
         LoudnessV1Schema,
+        body,
+        undefined,
+        Math.max(timeoutMs, RECORDING_UPLOAD_TIMEOUT_MS),
+      );
+    },
+
+    async cleanAudio(projectId, input) {
+      const body = validateRequest(CleanAudioRequestV1Schema, {
+        schemaVersion: CONTRACT_SCHEMA_VERSION,
+        ...input,
+      });
+      // Cleaning goes through the whole file twice, so long lectures get more time.
+      return request(
+        "POST",
+        projectPath(projectId, "/audio-cleanup"),
+        ImportAssetsResponseV1Schema,
         body,
         undefined,
         Math.max(timeoutMs, RECORDING_UPLOAD_TIMEOUT_MS),

@@ -202,6 +202,20 @@ try {
     throw new Error(`unexpected files: ${JSON.stringify(outputs)}`);
   }
 
+  // Sound clean-up (the bundled RNNoise model and FFmpeg's filters) makes a cleaned copy.
+  const cleaned = await call("POST", `/api/projects/${snapshot.projectId}/audio-cleanup`, {
+    assetId: asset.id,
+    noiseReduction: "medium",
+    hum: "50",
+    voiceClarity: true,
+  });
+  const cleanedAsset = cleaned.accepted[0]?.asset;
+  const cleanedStreams = cleanedAsset?.probe.streams.map((stream) => stream.codec).join(" + ");
+  if (cleanedStreams !== "h264 + flac") {
+    throw new Error(`the cleaned copy is not right: ${JSON.stringify(cleaned)}`);
+  }
+  console.log(`Cleaned up the sound: ${cleanedStreams}`);
+
   if (speech !== null) {
     const { providers } = await call("GET", "/api/transcription/providers");
     const whisper = providers.find((provider) => provider.id === "whisper-local");

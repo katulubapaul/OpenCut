@@ -1,4 +1,5 @@
 import type {
+  CleanAudioRequestV1,
   FileListingResponseV1,
   CommandEnvelopeV1,
   ImportAssetsResponseV1,
@@ -266,6 +267,29 @@ export class FakeServiceClient implements ServiceClient {
     this.record("measureLoudness", [projectId, assetId, sourceStartUs, sourceDurationUs]);
     if (this.loudness === null) throw new Error("No loudness is set");
     return { ...this.loudness };
+  }
+
+  /** File returned by cleanAudio(); added to the snapshot. Null fails the call. */
+  public cleanedAsset: SourceAssetV1 | null = null;
+
+  public async cleanAudio(
+    projectId: string,
+    input: Omit<CleanAudioRequestV1, "schemaVersion">,
+  ): Promise<ImportAssetsResponseV1> {
+    this.record("cleanAudio", [projectId, input]);
+    const asset = this.cleanedAsset;
+    if (asset === null) throw new Error("No cleaned asset is set");
+    const revision = this.snapshot.revision + 1;
+    this.snapshot = {
+      ...this.snapshot,
+      revision,
+      assets: { ...this.snapshot.assets, [asset.id]: asset },
+    };
+    return structuredClone({
+      revision,
+      accepted: [{ index: 0, displayName: "cleaned.mkv", status: "created" as const, asset }],
+      rejected: [],
+    });
   }
 
   /** Picture returned by captureFrame(); added to the snapshot. Null fails the call. */
