@@ -3262,6 +3262,24 @@ p.media-rejected {
   background: radial-gradient(circle, #ffeb3b 30%, transparent 32%);
 }
 
+.annotation-icon-code {
+  width: 26px;
+  border-radius: 3px;
+  background:
+    linear-gradient(#c792ea, #c792ea) 4px 4px / 10px 2px no-repeat,
+    linear-gradient(#82aaff, #82aaff) 8px 8px / 12px 2px no-repeat,
+    linear-gradient(#c3e88d, #c3e88d) 8px 12px / 8px 2px no-repeat,
+    #1e1f29;
+}
+
+.code-input {
+  font-family: "OpenCut JetBrains Mono", "JetBrains Mono", ui-monospace, monospace;
+  font-size: 12.5px;
+  tab-size: 4;
+  white-space: pre;
+  overflow-x: auto;
+}
+
 .annotation-swatches {
   display: flex;
   flex-wrap: wrap;

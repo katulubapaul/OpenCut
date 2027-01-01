@@ -2,12 +2,26 @@ import {
   ANNOTATION_SHAPES,
   annotationSettings,
   MAX_ANNOTATION_STROKE_PX,
+  CODE_LANGUAGE_NAMES,
+  CODE_LANGUAGES,
+  formatLineRanges,
+  MAX_CODE_CHARS,
+  MAX_CODE_LINES,
   MAX_KEYS_LABEL,
+  parseLineRanges,
   shortcutFromKeyboard,
+  type CodeLanguage,
+  type CodeSettings,
   type AnnotationSettings,
   type AnnotationShape,
 } from "@opencut/contracts";
-import { useId, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
+import {
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type PointerEvent as ReactPointerEvent,
+} from "react";
 
 import { activeVariant } from "../store/editor-store.js";
 import { buildAddAnnotation } from "../timeline/timeline-edits.js";
@@ -17,7 +31,8 @@ import { ANNOTATION_NAMES } from "./Timeline.js";
 
 /*
  * The Annotate tab: arrows, boxes, circles, highlighter marks, spotlights, numbered step
- * badges, keyboard shortcuts and click ripples, to point at things in a lesson. Add one at the playhead, then drag its two
+ * badges, keyboard shortcuts, click ripples and code callouts, to point at things in a
+ * lesson. Add one at the playhead, then drag its two
  * handles (or the shape itself) on the paused Preview, and choose its colour, line and
  * label, and whether it fades in and out. An arrow draws itself from its tail in a
  * moment. Each change is one undoable edit.
@@ -45,6 +60,7 @@ const ADD_LABELS: Readonly<Record<AnnotationShape, string>> = {
   step: "Step number",
   keys: "Keys",
   click: "Click",
+  code: "Code",
 };
 
 const HINTS: Readonly<Record<AnnotationShape, string>> = {
@@ -56,6 +72,7 @@ const HINTS: Readonly<Record<AnnotationShape, string>> = {
   step: "Drag the badge where the step happens. Its number is below.",
   keys: "The keys are centred in the frame, and its height sets their size. Drag its corner handles, or the keys themselves.",
   click: "A dot and a ripple show where you clicked. Drag the circle onto the button or link.",
+  code: "The code is drawn as large as fits in the frame, and the panel is as tall as the code. Drag the corner handles to size the frame, or the frame to move it.",
 };
 
 /** The selected annotation, if exactly one clip is selected and it is an annotation. */
@@ -150,6 +167,9 @@ function AnnotationEditor({
         {settings.shape === "keys" ? (
           <KeysField keys={settings.label} onChange={(label) => apply({ label })} />
         ) : null}
+        {settings.code !== undefined ? (
+          <CodeFields code={settings.code} onChange={(code) => apply({ code })} />
+        ) : null}
         {settings.shape === "arrow" ||
         settings.shape === "box" ||
         settings.shape === "circle" ||
@@ -199,6 +219,141 @@ function AnnotationEditor({
         </div>
         <p className="hint">Trim it on the Timeline to set how long it shows.</p>
       </fieldset>
+    </>
+  );
+}
+
+/**
+ * A code callout's code (pasted), language, highlighted lines ("2, 4-6"), theme and line
+ * numbers. Text fields apply when they lose focus, so each change is one undoable edit.
+ */
+function CodeFields({
+  code,
+  onChange,
+}: {
+  code: CodeSettings;
+  onChange: (code: CodeSettings) => void;
+}) {
+  const [text, setText] = useState(code.text);
+  const [lines, setLines] = useState(formatLineRanges(code.highlightLines));
+  const codeRef = useRef<HTMLTextAreaElement>(null);
+  // Where the cursor goes after an indent, set as soon as React has put the new text in,
+  // before the next key is typed.
+  const caret = useRef<number | null>(null);
+  useLayoutEffect(() => {
+    const input = codeRef.current;
+    if (caret.current === null || input === null) return;
+    input.selectionStart = caret.current;
+    input.selectionEnd = caret.current;
+    caret.current = null;
+  }, [text]);
+  const codeId = useId();
+  const codeHintId = useId();
+  const languageId = useId();
+  const linesId = useId();
+  const linesHintId = useId();
+  const themeId = useId();
+  const numbersId = useId();
+  const count = text.split(/\r?\n/).length;
+  const tooLong = count > MAX_CODE_LINES;
+  return (
+    <>
+      <div className="field">
+        <label htmlFor={codeId}>Code</label>
+        <textarea
+          ref={codeRef}
+          id={codeId}
+          className="code-input"
+          rows={8}
+          value={text}
+          maxLength={MAX_CODE_CHARS}
+          spellCheck={false}
+          aria-describedby={codeHintId}
+          aria-invalid={tooLong}
+          onChange={(event) => setText(event.target.value)}
+          onKeyDown={(event) => {
+            // Tab indents, as in a code editor; Escape then Tab leaves the field.
+            if (event.key === "Tab" && !event.shiftKey && !event.ctrlKey && !event.altKey) {
+              const input = event.currentTarget;
+              if (input.dataset["escaped"] === "true") return;
+              event.preventDefault();
+              const { selectionStart, selectionEnd, value } = input;
+              caret.current = selectionStart + 4;
+              setText(`${value.slice(0, selectionStart)}    ${value.slice(selectionEnd)}`);
+            }
+            event.currentTarget.dataset["escaped"] = String(event.key === "Escape");
+          }}
+          onBlur={() => {
+            if (tooLong) return;
+            if (text !== code.text) onChange({ ...code, text });
+          }}
+        />
+        <p id={codeHintId} className={tooLong ? "inline-alert" : "hint"}>
+          {tooLong
+            ? `A callout shows up to ${String(MAX_CODE_LINES)} lines; this has ${String(count)}. Split it into two callouts.`
+            : "Paste the code. Tab indents; press Escape, then Tab, to leave the box."}
+        </p>
+      </div>
+      <div className="field">
+        <label htmlFor={languageId}>Language</label>
+        <select
+          id={languageId}
+          value={code.language}
+          onChange={(event) => onChange({ ...code, language: event.target.value as CodeLanguage })}
+        >
+          {CODE_LANGUAGES.map((language) => (
+            <option key={language} value={language}>
+              {CODE_LANGUAGE_NAMES[language]}
+            </option>
+          ))}
+        </select>
+      </div>
+      <div className="field">
+        <label htmlFor={linesId}>Highlight lines</label>
+        <input
+          id={linesId}
+          value={lines}
+          inputMode="numeric"
+          aria-describedby={linesHintId}
+          onChange={(event) => setLines(event.target.value)}
+          onBlur={() => {
+            const parsed = parseLineRanges(lines);
+            setLines(formatLineRanges(parsed));
+            if (formatLineRanges(parsed) !== formatLineRanges(code.highlightLines)) {
+              onChange({ ...code, highlightLines: parsed });
+            }
+          }}
+          onKeyDown={(event) => {
+            if (event.key === "Enter") event.currentTarget.blur();
+          }}
+        />
+        <p id={linesHintId} className="hint">
+          For example 2, 4-6. The other lines are dimmed. Leave it empty to show all lines alike.
+          The colour above is the highlight colour.
+        </p>
+      </div>
+      <div className="field">
+        <label htmlFor={themeId}>Theme</label>
+        <select
+          id={themeId}
+          value={code.theme}
+          onChange={(event) =>
+            onChange({ ...code, theme: event.target.value === "light" ? "light" : "dark" })
+          }
+        >
+          <option value="dark">Dark</option>
+          <option value="light">Light</option>
+        </select>
+      </div>
+      <div className="field field-inline">
+        <input
+          id={numbersId}
+          type="checkbox"
+          checked={code.lineNumbers}
+          onChange={(event) => onChange({ ...code, lineNumbers: event.target.checked })}
+        />
+        <label htmlFor={numbersId}>Line numbers</label>
+      </div>
     </>
   );
 }
@@ -312,8 +467,8 @@ export function AnnotatePanel() {
       ) : (
         <p className="hint" data-testid="annotate-selection-hint">
           Point at things in your lesson: add an arrow, a box, a circle, a highlight, a spotlight, a
-          numbered step, the keys of a shortcut or a click at the playhead, then drag it into place
-          on the Preview. Select an annotation on the Timeline to change it.
+          numbered step, the keys of a shortcut, a click or a block of code at the playhead, then
+          drag it into place on the Preview. Select an annotation on the Timeline to change it.
         </p>
       )}
     </section>

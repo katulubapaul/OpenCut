@@ -1,5 +1,6 @@
 import {
   clipSpeed as clipSpeedOf,
+  CODE_LANGUAGE_NAMES,
   type AnnotationShape,
   type ClipV1,
   type ProjectSnapshotV1,
@@ -164,6 +165,7 @@ export const ANNOTATION_NAMES: Readonly<Record<AnnotationShape, string>> = {
   step: "Step",
   keys: "Keys",
   click: "Click",
+  code: "Code",
 };
 
 const UNAVAILABLE_TEXT: Readonly<Record<UnavailableClip["reason"], string>> = {
@@ -194,7 +196,9 @@ export function clipName(snapshot: ProjectSnapshotV1, clip: ClipV1): string {
         ? `Step ${clip.generatedContent.label}`
         : clip.generatedContent.shape === "keys"
           ? `Keys: ${clip.generatedContent.label}`
-          : ANNOTATION_NAMES[clip.generatedContent.shape];
+          : clip.generatedContent.code !== undefined
+            ? `Code (${CODE_LANGUAGE_NAMES[clip.generatedContent.code.language]})`
+            : ANNOTATION_NAMES[clip.generatedContent.shape];
     case undefined:
       return "Clip";
   }

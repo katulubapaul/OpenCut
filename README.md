@@ -66,6 +66,9 @@ page lists each file's checksum, so you can check your download.
   highlighter marks, spotlights and numbered step badges, with fades.
 - Keyboard shortcuts shown as key caps (press the keys to fill them in, such as
   Ctrl + Shift + P), and click ripples that show where you clicked in a tutorial.
+- Code callouts for programming lessons: paste code and it is shown with syntax colours
+  (Python, JavaScript, TypeScript, Java, C, C++, C#, Go, Rust, HTML, CSS, SQL, shell and
+  JSON), line numbers, and the lines you are talking about highlighted.
 - Zoom and pan into part of the picture, so small text, code or menus in a screen
   recording can be read. It eases in and out smoothly.
 - Blur, to hide a face, a name or a screen.

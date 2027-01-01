@@ -1,7 +1,9 @@
+import type { CodeSettings } from "./code.js";
+
 /*
  * Annotations: arrows, boxes, circles, highlighter marks, spotlights, numbered step
- * badges, keyboard shortcuts (key caps such as Ctrl + Shift + P) and click ripples drawn
- * over a lesson to point at things. Each is set by two points on the canvas (fractions of
+ * badges, keyboard shortcuts (key caps such as Ctrl + Shift + P), click ripples and code
+ * callouts (see code.ts) drawn over a lesson to point at things. Each is set by two points on the canvas (fractions of
  * its width and height): an arrow runs from the first to the second; every other shape
  * fills the rectangle between them. The Preview and the export draw them with the same
  * code.
@@ -16,6 +18,7 @@ export const ANNOTATION_SHAPES = [
   "step",
   "keys",
   "click",
+  "code",
 ] as const;
 export type AnnotationShape = (typeof ANNOTATION_SHAPES)[number];
 
@@ -136,9 +139,12 @@ export interface AnnotationSettings {
   readonly color: string;
   readonly strokeWidthPx: number;
   readonly label: string;
+  /** A code callout's code (only for the "code" shape). */
+  readonly code?: CodeSettings | undefined;
 }
 
 export function annotationSettings(content: AnnotationSettings): AnnotationSettings {
-  const { shape, x1, y1, x2, y2, color, strokeWidthPx, label } = content;
-  return { shape, x1, y1, x2, y2, color, strokeWidthPx, label };
+  const { shape, x1, y1, x2, y2, color, strokeWidthPx, label, code } = content;
+  const settings = { shape, x1, y1, x2, y2, color, strokeWidthPx, label };
+  return code === undefined ? settings : { ...settings, code };
 }

@@ -1,6 +1,14 @@
-import { MAX_STEP_LABEL, type EditCommandV1, type TimelineVariantV1 } from "@opencut/contracts";
+import {
+  MAX_CODE_LINES,
+  MAX_STEP_LABEL,
+  type EditCommandV1,
+  type TimelineVariantV1,
+} from "@opencut/contracts";
 
-/* `update_annotation`: an annotation's shape, points, colour, line and label. Timing is unchanged. */
+/*
+ * `update_annotation`: an annotation's shape, points, colour, line, label and (for a code
+ * callout) code. Timing is unchanged.
+ */
 
 export type AnnotationCommand = Extract<EditCommandV1, { type: "update_annotation" }>;
 
@@ -10,14 +18,31 @@ function find(variant: TimelineVariantV1, command: AnnotationCommand) {
     ?.clips.find((clip) => clip.id === command.clipId);
 }
 
-/** A step badge holds up to 3 characters; a shortcut's keys may be longer. */
+/**
+ * A step badge holds up to 3 characters (a shortcut's keys may be longer), and only a code
+ * callout has code, up to MAX_CODE_LINES lines.
+ */
 export function annotationLabelError(
   clipId: string,
-  content: { readonly shape: string; readonly label: string },
+  content: {
+    readonly shape: string;
+    readonly label: string;
+    readonly code?: { readonly text: string } | undefined;
+  },
 ): string | null {
-  return content.shape === "step" && content.label.length > MAX_STEP_LABEL
-    ? `Step badge ${clipId} may show up to ${String(MAX_STEP_LABEL)} characters`
-    : null;
+  if (content.shape === "step" && content.label.length > MAX_STEP_LABEL) {
+    return `Step badge ${clipId} may show up to ${String(MAX_STEP_LABEL)} characters`;
+  }
+  if (content.shape === "code" && content.code === undefined) {
+    return `Code callout ${clipId} has no code`;
+  }
+  if (content.shape !== "code" && content.code !== undefined) {
+    return `Annotation ${clipId} is not a code callout, so it cannot have code`;
+  }
+  if (content.code !== undefined && content.code.text.split(/\r?\n/).length > MAX_CODE_LINES) {
+    return `Code callout ${clipId} may show up to ${String(MAX_CODE_LINES)} lines`;
+  }
+  return null;
 }
 
 export function validateAnnotationCommand(
@@ -53,5 +78,6 @@ export function reduceAnnotationCommand(
     color: command.color,
     strokeWidthPx: command.strokeWidthPx,
     label: command.label,
+    ...(command.code === undefined ? {} : { code: structuredClone(command.code) }),
   };
 }

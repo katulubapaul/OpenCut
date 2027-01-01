@@ -3,6 +3,7 @@ import { z } from "zod";
 import { ClipAnimationV1Schema, TextStyleV1Schema, TransitionV1Schema } from "./overlays.js";
 import { MAX_ZOOM_RAMP_US, MAX_ZOOM_SCALE, MIN_ZOOM_SCALE } from "./zoom.js";
 import { ANNOTATION_SHAPES, MAX_ANNOTATION_STROKE_PX, MAX_KEYS_LABEL } from "./annotations.js";
+import { CODE_LANGUAGES, CODE_THEMES, MAX_CODE_CHARS, MAX_CODE_LINES } from "./code.js";
 
 import {
   IdSchema,
@@ -136,6 +137,17 @@ export const AnnotationFields = {
    * shortcut, such as "Ctrl + Shift + P" (see keyCaps).
    */
   label: z.string().max(MAX_KEYS_LABEL),
+  /** A code callout's code, language, highlighted lines and look (see code.ts). */
+  code: z
+    .object({
+      text: z.string().max(MAX_CODE_CHARS),
+      language: z.enum(CODE_LANGUAGES),
+      highlightLines: z.array(z.number().int().min(1).max(MAX_CODE_LINES)).max(MAX_CODE_LINES),
+      theme: z.enum(CODE_THEMES),
+      lineNumbers: z.boolean(),
+    })
+    .strict()
+    .optional(),
 };
 
 export const GeneratedContentSchema = z.discriminatedUnion("type", [

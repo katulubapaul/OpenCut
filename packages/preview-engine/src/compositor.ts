@@ -1,4 +1,11 @@
-import { colorMatrix, keyCaps, type ColorMatrix } from "@opencut/contracts";
+import {
+  CODE_THEME_COLORS,
+  codeLines,
+  colorMatrix,
+  keyCaps,
+  tokenizeCode,
+  type ColorMatrix,
+} from "@opencut/contracts";
 import type { MotionState } from "@opencut/motion";
 import { drawTextOverlay, type TextCanvasContext } from "@opencut/text-render";
 
@@ -603,11 +610,112 @@ function drawClick(
   context.stroke?.();
 }
 
+/** The font of code callouts: the bundled JetBrains Mono, as for key caps and Inter. */
+export const CODE_FONT_FAMILY = '"OpenCut JetBrains Mono", "JetBrains Mono", monospace';
+
+/** Lines are 1.5 times the font size apart; the panel's padding is 0.9 times it. */
+const CODE_LINE_HEIGHT = 1.5;
+const CODE_PADDING = 0.9;
+/** The largest font a code callout uses, in pixels of the canvas, however big its panel. */
+export const MAX_CODE_FONT_PX = 44;
+
+/** The font size that fits a callout's lines (and line numbers) in a panel. */
+export function codeFontSize(
+  context: Pick<Canvas2DLike, "measureText" | "font">,
+  lines: readonly string[],
+  lineNumbers: boolean,
+  box: { width: number; height: number },
+): number {
+  const rows = Math.max(1, lines.length);
+  const columns =
+    Math.max(1, ...lines.map((line) => [...line].length)) +
+    (lineNumbers ? String(rows).length + 2 : 0);
+  context.font = `400 100px ${CODE_FONT_FAMILY}`;
+  // A monospace font: every character is as wide as "M".
+  const advance = Math.max(0.3, context.measureText("M").width / 100 || 0.6);
+  const byHeight = box.height / (rows * CODE_LINE_HEIGHT + 2 * CODE_PADDING);
+  const byWidth = box.width / (columns * advance + 2 * CODE_PADDING);
+  return Math.max(4, Math.min(MAX_CODE_FONT_PX, byHeight, byWidth));
+}
+
+/**
+ * A code callout: the code on a rounded panel at the top of the rectangle between the
+ * points (as tall as the code, up to the rectangle), in a monospace font sized to fit, coloured by the tokenizer. Highlighted lines get a band of
+ * the annotation's colour with a bar at its left, and the other lines are dimmed.
+ */
+function drawCode(
+  context: Canvas2DLike,
+  layer: AnnotationLayer,
+  box: { left: number; top: number; width: number; height: number },
+  baseAlpha: number,
+): void {
+  const code = layer.annotation.code;
+  if (code === undefined || box.width < 4 || box.height < 4) return;
+  const colors = CODE_THEME_COLORS[code.theme];
+  const lines = codeLines(code.text);
+  const tokens = tokenizeCode(code.text, code.language);
+  const size = codeFontSize(context, lines, code.lineNumbers, box);
+  const pad = size * CODE_PADDING;
+  const lineHeight = size * CODE_LINE_HEIGHT;
+  const highlighted = new Set(code.highlightLines);
+  const dim = highlighted.size > 0;
+
+  // The panel is as tall as its code, up to the frame: a short snippet in a big frame does
+  // not leave an empty panel below it.
+  const panelHeight = Math.min(box.height, lines.length * lineHeight + 2 * pad);
+  context.globalAlpha = baseAlpha;
+  context.fillStyle = colors.background;
+  roundedRect(context, box.left, box.top, box.width, panelHeight, Math.min(18, size * 0.6));
+  context.fill?.();
+
+  context.font = `400 ${size.toFixed(2)}px ${CODE_FONT_FAMILY}`;
+  const digits = String(Math.max(1, lines.length)).length;
+  const gutter = code.lineNumbers ? context.measureText("0".repeat(digits + 2)).width : 0;
+  const textLeft = box.left + pad + gutter;
+  const space = context.measureText(" ").width;
+  context.textBaseline = "middle";
+  lines.forEach((_, index) => {
+    const number = index + 1;
+    const centreY = box.top + pad + lineHeight * index + lineHeight / 2;
+    const on = highlighted.has(number);
+    if (on) {
+      context.fillStyle = layer.annotation.color;
+      context.globalAlpha = baseAlpha * 0.22;
+      context.beginPath?.();
+      context.rect?.(box.left, centreY - lineHeight / 2, box.width, lineHeight);
+      context.fill?.();
+      context.globalAlpha = baseAlpha;
+      context.beginPath?.();
+      context.rect?.(box.left, centreY - lineHeight / 2, Math.max(3, size * 0.15), lineHeight);
+      context.fill?.();
+    }
+    const alpha = baseAlpha * (dim && !on ? 0.45 : 1);
+    if (code.lineNumbers) {
+      context.globalAlpha = alpha;
+      context.fillStyle = colors.lineNumber;
+      context.textAlign = "right";
+      context.fillText(String(number), box.left + pad + gutter - size, centreY);
+    }
+    context.textAlign = "left";
+    context.globalAlpha = alpha;
+    let x = textLeft;
+    // One character at a time: JetBrains Mono joins "->", "!=" and "<!--" into single
+    // symbols (ligatures), which a learner copying the code would not find on the keyboard.
+    for (const token of tokens[index] ?? []) {
+      context.fillStyle = colors.tokens[token.kind];
+      for (const character of token.text) {
+        if (character !== " ") context.fillText(character, x, centreY);
+        x += character === " " ? space : context.measureText(character).width;
+      }
+    }
+  });
+}
+
 /**
  * Draws an annotation in canvas units (the context is already scaled): an arrow from the
  * first point to the second, drawn up to `progress`; a rounded box, an oval, a highlighter
  * mark, a spotlight (everything outside an oval dimmed), a numbered badge, the key caps of
- * a shortcut, or a click ripple in the rectangle between the points. Sizes are in pixels of the Timeline's canvas, so the
+ * a shortcut, a click ripple, or a code callout in the rectangle between the points. Sizes are in pixels of the Timeline's canvas, so the
  * export draws them the same at any resolution.
  */
 export function drawAnnotation(
@@ -735,6 +843,9 @@ export function drawAnnotation(
       break;
     case "click":
       drawClick(context, layer, { left, top, width, height }, previousAlpha * layer.opacity);
+      break;
+    case "code":
+      drawCode(context, layer, { left, top, width, height }, previousAlpha * layer.opacity);
       break;
   }
   context.restore();

@@ -22,7 +22,9 @@ export interface BundleBudget {
 export const EDITOR_BUNDLE_BUDGET: BundleBudget = {
   entryKb: 130,
   lazyChunkKb: 80,
-  totalKb: 200,
+  // 205 from 200 for code callouts: their syntax colouring (packages/contracts/src/code.ts,
+  // 3.3 kB compressed) is drawn by the Preview, so it ships with the editor.
+  totalKb: 205,
   cssKb: 12,
 };
 

@@ -525,13 +525,26 @@ const NEW_ANNOTATION_POINTS: Readonly<
   keys: [0.25, 0.72, 0.75, 0.8],
   // A circle 8% of the width across.
   click: [0.46, 0.4289, 0.54, 0.5711],
+  // A panel over most of the picture, leaving room for a title above and captions below.
+  code: [0.1, 0.2, 0.9, 0.78],
 };
 
 /** How long each new annotation lasts: a click is brief, a shortcut long enough to read. */
 const NEW_ANNOTATION_DURATIONS_US: Readonly<Partial<Record<AnnotationShape, number>>> = {
   keys: 2_000_000,
   click: 1_000_000,
+  code: 6_000_000,
 };
+
+/** The code a new code callout shows, to be replaced with the lesson's own. */
+export const NEW_CODE_SAMPLE = [
+  "def average(numbers):",
+  '    """The mean of a list of numbers."""',
+  "    total = sum(numbers)",
+  "    return total / len(numbers)",
+  "",
+  "print(average([4, 8, 15, 16]))  # 10.75",
+].join("\n");
 
 const NEW_ANNOTATION_COLORS: Readonly<Record<AnnotationShape, string>> = {
   arrow: "#ff5722",
@@ -542,11 +555,12 @@ const NEW_ANNOTATION_COLORS: Readonly<Record<AnnotationShape, string>> = {
   step: "#3d5afe",
   keys: "#f5f5f5",
   click: "#ffeb3b",
+  code: "#ffd54f",
 };
 
 /**
  * An annotation at `atUs` on a free graphics Track above the video, for 3 seconds (a
- * shortcut 2 s, a click 1 s). A step badge gets the next number: one more than the steps
+ * shortcut 2 s, a click 1 s, code 6 s). A step badge gets the next number: one more than the steps
  * already in the version. A shortcut shows `keys` (Ctrl + C when not given).
  */
 export function buildAddAnnotation(
@@ -592,6 +606,17 @@ export function buildAddAnnotation(
             : shape === "keys"
               ? keys.trim().slice(0, MAX_KEYS_LABEL)
               : "",
+        ...(shape === "code"
+          ? {
+              code: {
+                text: NEW_CODE_SAMPLE,
+                language: "python" as const,
+                highlightLines: [3, 4],
+                theme: "dark" as const,
+                lineNumbers: true,
+              },
+            }
+          : {}),
       },
     },
     ids.trackId,

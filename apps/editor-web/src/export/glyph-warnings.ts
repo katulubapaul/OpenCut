@@ -47,8 +47,8 @@ function textOverlays(variant: TimelineVariantV1) {
 }
 
 /**
- * The font files a version's Text Overlays use, and Inter when it has step badges or key
- * caps, which are drawn in it.
+ * The font files a version's Text Overlays use, Inter when it has step badges or key
+ * caps, and JetBrains Mono when it has code callouts, which are drawn in them.
  */
 export function fontFilesUsed(variant: TimelineVariantV1): string[] {
   const files = textOverlays(variant).map((item) => item.font.file);
@@ -61,6 +61,14 @@ export function fontFilesUsed(variant: TimelineVariantV1): string[] {
   );
   const inter = bundledFont(DEFAULT_FONT_ID)?.file;
   if (annotationText && inter !== undefined) files.push(inter);
+  const code = variant.tracks.some((track) =>
+    track.clips.some(
+      (clip) =>
+        clip.generatedContent?.type === "annotation" && clip.generatedContent.shape === "code",
+    ),
+  );
+  const mono = bundledFont("jetbrains_mono")?.file;
+  if (code && mono !== undefined) files.push(mono);
   return [...new Set(files)];
 }
 

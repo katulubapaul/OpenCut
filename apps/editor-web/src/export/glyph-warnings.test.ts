@@ -55,7 +55,7 @@ describe("glyph warnings", () => {
     expect(fontFilesUsed(sample)).toEqual(["Inter.ttf", "Lora-Italic.ttf", "BebasNeue.ttf"]);
   });
 
-  it("loads Inter for key caps and step badges, which are drawn in it", () => {
+  it("loads Inter for key caps and step badges, and JetBrains Mono for code", () => {
     const keys = variant([["title", 0, "Title", "lora", false]]);
     expect(fontFilesUsed(keys)).toEqual(["Lora.ttf"]);
     keys.tracks[0]!.clips.push({
@@ -74,6 +74,29 @@ describe("glyph warnings", () => {
       },
     });
     expect(fontFilesUsed(keys)).toEqual(["Lora.ttf", "Inter.ttf"]);
+    keys.tracks[0]!.clips.push({
+      ...keys.tracks[0]!.clips[0]!,
+      id: "snippet",
+      generatedContent: {
+        type: "annotation",
+        shape: "code",
+        x1: 0.1,
+        y1: 0.2,
+        x2: 0.9,
+        y2: 0.8,
+        color: "#ffd54f",
+        strokeWidthPx: 8,
+        label: "",
+        code: {
+          text: "x",
+          language: "python",
+          highlightLines: [],
+          theme: "dark",
+          lineNumbers: true,
+        },
+      },
+    });
+    expect(fontFilesUsed(keys)).toEqual(["Lora.ttf", "Inter.ttf", "JetBrainsMono.ttf"]);
   });
 
   it("names the characters each font file lacks, in Timeline order", () => {

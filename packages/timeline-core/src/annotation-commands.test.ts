@@ -109,4 +109,62 @@ describe("annotation clips", () => {
     });
     expect(added.valid ? [] : added.errors).toContain("Step badge b may show up to 3 characters");
   });
+
+  it("gives code only to code callouts, and keeps them to 40 lines", () => {
+    const snapshot = project();
+    const code = {
+      text: "print(1)",
+      language: "python" as const,
+      highlightLines: [1],
+      theme: "dark" as const,
+      lineNumbers: true,
+    };
+    const update = (shape: "code" | "box", withCode: typeof code | undefined) =>
+      validateEditCommand(snapshot, {
+        type: "update_annotation",
+        variantId: snapshot.activeVariantId,
+        trackId: "g",
+        clipId: "a",
+        ...ARROW,
+        shape,
+        ...(withCode === undefined ? {} : { code: withCode }),
+      });
+    expect(update("code", code)).toEqual({ valid: true });
+    expect(update("code", undefined)).toMatchObject({
+      errors: ["Code callout a has no code"],
+    });
+    expect(update("box", code)).toMatchObject({
+      errors: ["Annotation a is not a code callout, so it cannot have code"],
+    });
+    expect(update("code", { ...code, text: "x\n".repeat(40) })).toMatchObject({
+      errors: ["Code callout a may show up to 40 lines"],
+    });
+    const after = reduceEditCommand(snapshot, {
+      type: "update_annotation",
+      variantId: snapshot.activeVariantId,
+      trackId: "g",
+      clipId: "a",
+      ...ARROW,
+      shape: "code",
+      code,
+    });
+    expect(
+      after.variants[after.activeVariantId]?.tracks[0]?.clips[0]?.generatedContent,
+    ).toMatchObject({
+      shape: "code",
+      code,
+    });
+    expect(validateProject(after).success).toBe(true);
+    // Switching back to another shape drops the code.
+    const back = reduceEditCommand(after, {
+      type: "update_annotation",
+      variantId: after.activeVariantId,
+      trackId: "g",
+      clipId: "a",
+      ...ARROW,
+    });
+    expect(
+      back.variants[back.activeVariantId]?.tracks[0]?.clips[0]?.generatedContent,
+    ).not.toHaveProperty("code");
+  });
 });
