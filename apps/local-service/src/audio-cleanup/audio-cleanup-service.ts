@@ -32,10 +32,13 @@ import type { MutationResult, ProjectService } from "../projects/project-service
  * - hum: notch filters at the mains frequency and its next three harmonics;
  * - voice clarity: a high-pass at 80 Hz (rumble, handling noise), less boxiness around
  *   300 Hz, and a lift around 3 kHz, where consonants are;
- * - noise reduction: FFmpeg's RNNoise filter (arnndn) with a model trained to keep speech
- *   and remove recording noise (fans, air conditioning, hiss, traffic). It lowered the
- *   noise in pauses by 14 dB on a test lecture, where FFmpeg's FFT denoiser managed 2 dB.
- *   "A little" and "Reduce" mix some of the original back in;
+ * - noise reduction: FFmpeg's RNNoise filter (arnndn) with the "conjoined-burgers" model,
+ *   trained to keep voices (and other wanted sound) and remove the noise of an ordinary
+ *   room: fans, air conditioning, computers, hiss. "Reduce a little" mixes some of the
+ *   original back in and "Reduce a lot" runs the filter twice. On the README's noisy lecture it lowers
+ *   the noise in pauses by about 4, 6.5 and 9 dB, and the voice by less than 0.5 dB.
+ *   (The "somnolent-hogwash" model used before removed more noise, but with some noise
+ *   it removed the voice as well, by up to 40 dB. See audio-cleanup.test.ts.);
  * - a limiter, so the lift never clips.
  * The sound is written losslessly (FLAC), so cleaning never adds compression artefacts.
  */
@@ -51,12 +54,16 @@ export interface AudioCleanupServiceOptions {
   readonly createId?: () => string;
 }
 
-/** How much of the denoised sound is used (the rest is the original). */
-const NOISE_MIX = { light: 0.5, medium: 0.8, strong: 1 } as const;
+/** How much of the denoised sound is used (the rest is the original), and how many passes. */
+const NOISE_REDUCTION = {
+  light: { mix: 0.6, passes: 1 },
+  medium: { mix: 1, passes: 1 },
+  strong: { mix: 1, passes: 2 },
+} as const;
 
 /** The bundled RNNoise model (see assets/rnnoise/README.md). */
 export const RNNOISE_MODEL = fileURLToPath(
-  new URL("../../assets/rnnoise/somnolent-hogwash.rnnn", import.meta.url),
+  new URL("../../assets/rnnoise/conjoined-burgers.rnnn", import.meta.url),
 );
 
 /** The FFmpeg audio filters for the chosen clean-up. */
@@ -67,9 +74,10 @@ export function cleanupFilters(
   const filters: string[] = [];
   // Noise first: the model was trained on unfiltered recordings.
   if (request.noiseReduction !== "off") {
-    filters.push(
-      `arnndn=m=${escapeFilterValue(model)}:mix=${String(NOISE_MIX[request.noiseReduction])}`,
-    );
+    const { mix, passes } = NOISE_REDUCTION[request.noiseReduction];
+    for (let pass = 0; pass < passes; pass += 1) {
+      filters.push(`arnndn=m=${escapeFilterValue(model)}:mix=${String(mix)}`);
+    }
   }
   if (request.hum !== "off") {
     const base = Number(request.hum);
