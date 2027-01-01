@@ -236,4 +236,56 @@ describe("annotations", () => {
       content: { shape: "click", color: "#ffeb3b", strokeWidthPx: 6 },
     });
   });
+
+  it("adds a code callout and changes its code, language, highlight and look", async () => {
+    const { store } = await open();
+    add("Code");
+    const editor = await within(panel()).findByRole("group", { name: "Code" });
+    expect(annotations(store)[0]).toMatchObject({
+      clip: { timelineDurationUs: 6_000_000 },
+      content: {
+        shape: "code",
+        code: { language: "python", highlightLines: [3, 4], theme: "dark", lineNumbers: true },
+      },
+    });
+    const code = within(editor).getByLabelText("Code") as HTMLTextAreaElement;
+    fireEvent.change(code, { target: { value: "const a = 1;\nconsole.log(a);" } });
+    fireEvent.blur(code);
+    await waitFor(() =>
+      expect(annotations(store)[0]?.content.code?.text).toBe("const a = 1;\nconsole.log(a);"),
+    );
+    fireEvent.change(within(editor).getByLabelText("Language"), {
+      target: { value: "javascript" },
+    });
+    await waitFor(() => expect(annotations(store)[0]?.content.code?.language).toBe("javascript"));
+    expect(screen.getByRole("button", { name: /Code \(JavaScript\)/ })).toBeTruthy();
+
+    const lines = within(editor).getByLabelText("Highlight lines") as HTMLInputElement;
+    fireEvent.change(lines, { target: { value: "2 1-1, 9" } });
+    fireEvent.blur(lines);
+    await waitFor(() =>
+      expect(annotations(store)[0]?.content.code?.highlightLines).toEqual([1, 2, 9]),
+    );
+    expect(lines.value).toBe("1-2, 9");
+    fireEvent.change(within(editor).getByLabelText("Theme"), { target: { value: "light" } });
+    fireEvent.click(within(editor).getByLabelText("Line numbers"));
+    await waitFor(() =>
+      expect(annotations(store)[0]?.content.code).toMatchObject({
+        theme: "light",
+        lineNumbers: false,
+      }),
+    );
+
+    // Tab indents inside the code, and 41 lines are refused with a reason.
+    const before = code.value;
+    code.setSelectionRange(0, 0);
+    fireEvent.keyDown(code, { key: "Tab" });
+    expect(code.value).toBe(`    ${before}`);
+    // The cursor stays after the indent, so the next key goes there.
+    expect([code.selectionStart, code.selectionEnd]).toEqual([4, 4]);
+    fireEvent.change(code, { target: { value: "x\n".repeat(40) } });
+    expect(within(editor).getByText(/up to 40 lines; this has 41/)).toBeTruthy();
+    fireEvent.blur(code);
+    expect(annotations(store)[0]?.content.code?.text).toBe(before);
+  });
 });

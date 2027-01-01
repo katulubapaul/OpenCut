@@ -91,11 +91,22 @@ const annotation = (
     color,
     strokeWidthPx: 8,
     label: shape === "step" ? "2" : shape === "keys" ? "Ctrl + Shift + P" : "",
+    ...(shape === "code"
+      ? {
+          code: {
+            text: 'def hello(name):\n    return f"Hi {name}"  # greet',
+            language: "python" as const,
+            highlightLines: [2],
+            theme: "dark" as const,
+            lineNumbers: true,
+          },
+        }
+      : {}),
   },
 });
 
 /**
- * 2 s over a slide: one of each annotation; the keys pop in at 0.5 s, and an arrow and a
+ * 2 s over a slide: one of each annotation (with a code callout); the keys pop in at 0.5 s, and an arrow and a
  * click ripple start at 1 s.
  */
 function project(slideUri: string): ProjectSnapshotV1 {
@@ -119,6 +130,7 @@ function project(slideUri: string): ProjectSnapshotV1 {
     annotation("pointer", S, "arrow", [0.2, 0.9, 0.55, 0.6], "#ff9800"),
     annotation("shortcut", 0.5 * S, "keys", [0.3, 0.02, 0.7, 0.12], "#f5f5f5"),
     annotation("press", S, "click", [0.44, 0.7, 0.52, 0.84], "#ffeb3b"),
+    annotation("snippet", 0, "code", [0.55, 0.5, 0.98, 0.7], "#ffd54f"),
   ];
   clips.forEach((clip, index) => {
     builder.withTrack("graphic", { id: `g${String(index)}`, order: index + 1 });
@@ -201,6 +213,7 @@ describe.skipIf(!ffmpegAvailable)("annotations drawn by the Render Worker", () =
       ["pointer", "annotation"],
       ["shortcut", "annotation"],
       ["press", "annotation"],
+      ["snippet", "annotation"],
     ]);
     const output = await runRenderJob(
       RenderWorkerJobSchema.parse({
@@ -256,5 +269,22 @@ describe.skipIf(!ffmpegAvailable)("annotations drawn by the Render Worker", () =
       return count;
     };
     expect(capsAt(await exported(10))).toBeLessThan(capsAt(await exported(20)) / 4);
+    // The code callout's dark panel (#1e1f29) is in the export, behind its code.
+    const panel = (rgb: Buffer) => {
+      let count = 0;
+      for (let i = 0; i < rgb.length; i += 3) {
+        if (
+          Math.abs(rgb[i]! - 30) < 8 &&
+          Math.abs(rgb[i + 1]! - 31) < 8 &&
+          Math.abs(rgb[i + 2]! - 41) < 8
+        ) {
+          count += 1;
+        }
+      }
+      return count;
+    };
+    // The frame is 43% by 20% of the picture; the panel is as tall as its two lines, and
+    // the code covers some of it.
+    expect(panel(await exported(50))).toBeGreaterThan(W * H * 0.43 * 0.2 * 0.3);
   }, 120_000);
 });

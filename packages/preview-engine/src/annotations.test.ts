@@ -159,4 +159,50 @@ describe("annotations in the Preview", () => {
     drawAnnotation(done.context, layer("click", 1), canvas);
     expect(done.calls.filter((call) => call.startsWith("arc"))).toEqual(["arc 960 675 27"]);
   });
+
+  it("draws code on a panel, sized to fit, with line numbers and a highlighted line", () => {
+    const { context, calls } = recorder();
+    const fills: string[] = [];
+    const base = layer("code");
+    const code = {
+      text: "x = 1\nprint(x)",
+      language: "python" as const,
+      highlightLines: [2],
+      theme: "dark" as const,
+      lineNumbers: true,
+    };
+    const spy = new Proxy(context, {
+      set(target, key, value) {
+        if (key === "fillStyle") fills.push(String(value));
+        return Reflect.set(target, key, value);
+      },
+    });
+    drawAnnotation(spy, { ...base, annotation: { ...base.annotation, code } }, canvas);
+    // 2 lines in 270 px: 270 / (2 x 1.5 + 1.8) = 56 px, above the 44 px most, so 44 px:
+    // 39.6 px of padding, lines 66 px apart. (The test context's characters are 10 px
+    // wide at any size.) The line numbers' gutter is "000", 30 px.
+    const text = calls.filter((call) => call.startsWith("text"));
+    expect(text.slice(0, 4)).toEqual([
+      // Line 1's number, then "x" (spaces are skipped), "=", "1".
+      "text 1 506 613",
+      "text x 550 613",
+      "text = 570 613",
+      "text 1 590 613",
+    ]);
+    // The panel, then line 2's band across it and the bar at its left.
+    expect(calls.filter((call) => call.startsWith("rect") || call.startsWith("roundRect"))).toEqual(
+      ["roundRect 480 540 960 211 18", "rect 480 646 960 66", "rect 480 646 7 66"],
+    );
+    // The annotation colour is set first; then the panel, the line number and "x".
+    expect(fills.slice(0, 4)).toEqual(["#ff0000", "#1e1f29", "#6b7089", "#e6e6ef"]);
+    // The highlight band, and "print", a Python keyword here.
+    expect(fills).toContain("#ff0000");
+    expect(fills).toContain("#c792ea");
+  });
+
+  it("draws no code for a code callout without any", () => {
+    const { context, calls } = recorder();
+    drawAnnotation(context, layer("code"), canvas);
+    expect(calls).toEqual(["save", "path", "restore"]);
+  });
 });

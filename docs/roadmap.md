@@ -20,8 +20,8 @@ Status: ✅ done (merged), 🔧 in progress, ⬜ planned.
 ## 2. Teaching and tutorials
 
 - ✅ Import slides from a PDF
-- 🔧 Keystroke and click overlays
-- ⬜ Code callouts with syntax colours and highlighted lines
+- ✅ Keystroke and click overlays
+- 🔧 Code callouts with syntax colours and highlighted lines
 - ⬜ Speed up dead time (no speech) automatically
 - ⬜ Green screen (chroma key)
 - ⬜ Brand kit: logo, colours, fonts, intro and outro
