@@ -191,6 +191,7 @@ export class ProjectBuilder {
     if (
       asset !== null &&
       asset !== undefined &&
+      asset.kind !== "image" &&
       clip.sourceStartUs + clip.sourceDurationUs > asset.probe.durationUs
     ) {
       throw new RangeError("Clip source range exceeds the source asset duration");

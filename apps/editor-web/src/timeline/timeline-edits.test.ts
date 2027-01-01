@@ -1,7 +1,7 @@
 import type { EditCommandV1, ProjectSnapshotV1 } from "@opencut/contracts";
 import { ProjectBuilder } from "@opencut/test-fixtures/builders";
 import { MEDIA_FIXTURES } from "@opencut/test-fixtures/media";
-import { reduceEditCommand } from "@opencut/timeline-core";
+import { reduceEditCommand, validateProject } from "@opencut/timeline-core";
 import { describe, expect, it } from "vitest";
 
 import {
@@ -97,6 +97,33 @@ describe("buildAddAsset", () => {
 });
 
 describe("buildTrim", () => {
+  it("holds a still picture for longer than its 5 s probe, at either edge", () => {
+    const builder = new ProjectBuilder("still");
+    builder.withAsset(MEDIA_FIXTURES.youtubeImage, { id: "slide" });
+    builder.withTrack("video", { id: "video-1" });
+    builder.withClip("video-1", "slide", {
+      id: "s",
+      timelineStartUs: 10_000_000,
+      timelineDurationUs: 5_000_000,
+      sourceStartUs: 0,
+      sourceDurationUs: 5_000_000,
+    });
+    const snapshot = builder.build();
+    const still = { trackId: "video-1", clipId: "s" };
+    expect(MEDIA_FIXTURES.youtubeImage.expectedProbe.durationUs).toBeLessThanOrEqual(5_000_000);
+    expect(clipAfter(snapshot, buildTrim(snapshot, still, "end", 75_000_000), "s")).toMatchObject({
+      timelineDurationUs: 65_000_000,
+      sourceStartUs: 0,
+      sourceDurationUs: 65_000_000,
+    });
+    expect(clipAfter(snapshot, buildTrim(snapshot, still, "start", 2_000_000), "s")).toMatchObject({
+      timelineStartUs: 2_000_000,
+      timelineDurationUs: 13_000_000,
+      sourceStartUs: 0,
+      sourceDurationUs: 13_000_000,
+    });
+  });
+
   it("trims the start later and moves the source start with it", () => {
     const snapshot = fixture();
     expect(clipAfter(snapshot, buildTrim(snapshot, ref, "start", 2_000_000))).toMatchObject({
@@ -287,6 +314,21 @@ describe("buildAddSlidesCommands", () => {
     const next = apply(snapshot, result.commands);
     const track = activeVariantOf(next)?.tracks.find((item) => item.id === "new-track");
     expect(track?.clips.map((clip) => clip.timelineStartUs)).toEqual([1_000_000, 6_000_000]);
+  });
+
+  it("holds slides longer than a picture's 5 s probe", () => {
+    const snapshot = withSlides();
+    const result = buildAddSlidesCommands(
+      snapshot,
+      ["slide-1", "slide-2"],
+      4_000_000,
+      30_000_000,
+      ids,
+    );
+    if (!result.ok) throw new Error(result.reason);
+    const next = apply(snapshot, result.commands);
+    expect(validateProject(next).success).toBe(true);
+    expect(result.endUs).toBe(64_000_000);
   });
 
   it("refuses anything that is not a picture", () => {

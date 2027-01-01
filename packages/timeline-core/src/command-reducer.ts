@@ -143,7 +143,9 @@ function validateClipForTrack(
     errors.push(`Asset ${asset.id} is incompatible with ${track.kind} track ${track.id}`);
   }
 
-  if (sourceEndUs !== null && sourceEndUs > asset.probe.durationUs) {
+  // A still picture has no length of its own (it is probed as 5 s), so it can be held for
+  // as long as the Clip lasts: a slide while the teacher talks, a title card.
+  if (sourceEndUs !== null && sourceEndUs > asset.probe.durationUs && asset.kind !== "image") {
     errors.push(`Clip ${clip.id} source range exceeds asset ${asset.id}`);
   }
 }

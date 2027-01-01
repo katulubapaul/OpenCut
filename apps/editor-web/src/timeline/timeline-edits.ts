@@ -254,6 +254,8 @@ function maxEndUs(snapshot: ProjectSnapshotV1, clip: ClipV1): number {
   if (clip.assetId === null) return Number.MAX_SAFE_INTEGER;
   const asset = snapshot.assets[clip.assetId];
   if (asset === undefined) return clipEndUs(clip);
+  // A still picture can be held for any length.
+  if (asset.kind === "image") return Number.MAX_SAFE_INTEGER;
   const remainingSourceUs = asset.probe.durationUs - clip.sourceStartUs;
   return clip.timelineStartUs + Math.floor(remainingSourceUs / sourceRate(clip));
 }
@@ -266,7 +268,8 @@ function minStartUs(clip: ClipV1): number {
 
 /**
  * Moves one edge of a Clip to `targetUs`, clamped so the Clip keeps at least
- * MIN_CLIP_DURATION_US and stays inside its Source Asset. The opposite edge stays put.
+ * MIN_CLIP_DURATION_US and stays inside its Source Asset (a still picture can be held for
+ * any length). The opposite edge stays put.
  */
 export function buildTrim(
   snapshot: ProjectSnapshotV1,
@@ -278,6 +281,7 @@ export function buildTrim(
   const located = locateClip(variant, ref);
   if (variant === undefined || located === undefined) return failure("The clip no longer exists.");
   const { clip } = located;
+  const still = clip.assetId !== null && snapshot.assets[clip.assetId]?.kind === "image";
   const rate = sourceRate(clip);
   const endUs = clipEndUs(clip);
   const target = Math.round(targetUs);
@@ -289,16 +293,22 @@ export function buildTrim(
 
   if (edge === "start") {
     const latest = endUs - MIN_CLIP_DURATION_US;
-    const start = Math.min(Math.max(target, minStartUs(clip)), latest);
+    const start = Math.min(Math.max(target, still ? 0 : minStartUs(clip)), latest);
     if (start === clip.timelineStartUs) return failure("The clip start is already there.");
     const sourceEndUs = clip.sourceStartUs + clip.sourceDurationUs;
     timelineStartUs = start;
     timelineDurationUs = endUs - start;
-    sourceStartUs = Math.max(
-      0,
-      Math.round(clip.sourceStartUs + (start - clip.timelineStartUs) * rate),
-    );
-    sourceDurationUs = sourceEndUs - sourceStartUs;
+    if (still) {
+      // A picture shows the same at every moment: its source is as long as the Clip.
+      sourceStartUs = 0;
+      sourceDurationUs = timelineDurationUs;
+    } else {
+      sourceStartUs = Math.max(
+        0,
+        Math.round(clip.sourceStartUs + (start - clip.timelineStartUs) * rate),
+      );
+      sourceDurationUs = sourceEndUs - sourceStartUs;
+    }
   } else {
     const earliest = clip.timelineStartUs + MIN_CLIP_DURATION_US;
     const end = Math.max(Math.min(target, maxEndUs(snapshot, clip)), earliest);
