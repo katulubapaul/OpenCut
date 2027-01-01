@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 import { MAX_CLIP_GAIN } from "./audio.js";
-import { MAX_CLIP_SPEED, MIN_CLIP_SPEED } from "./speed.js";
+import { MAX_CLIP_SPEED, MAX_SPEED_UP_RANGES, MIN_CLIP_SPEED } from "./speed.js";
 
 import {
   IdSchema,
@@ -327,6 +327,21 @@ export const EditCommandV1Schema = z.discriminatedUnion("type", [
       clipId: IdSchema,
       speed: z.number().finite().min(MIN_CLIP_SPEED).max(MAX_CLIP_SPEED),
       ripple: z.boolean(),
+    })
+    .strict(),
+  z
+    .object({
+      /**
+       * Plays parts of the Timeline faster, such as pauses without speech: on every
+       * ripple Track, what plays in each range is played `speed` times faster (video and
+       * sound pieces are split off and sped up; text, pictures and graphics get shorter),
+       * and everything after it moves earlier. Ranges are in today's Timeline time, in
+       * order, without overlaps.
+       */
+      type: z.literal("speed_up_timeline_ranges"),
+      ...commandTargetSchema,
+      ranges: z.array(TimeRangeSchema).min(1).max(MAX_SPEED_UP_RANGES),
+      speed: z.number().finite().gt(1).max(MAX_CLIP_SPEED),
     })
     .strict(),
   z

@@ -113,9 +113,40 @@ interface WhisperJson {
   readonly transcription?: readonly {
     readonly offsets?: { readonly from?: number; readonly to?: number };
     readonly text?: string;
-    readonly tokens?: readonly { readonly text?: string; readonly p?: number }[];
+    readonly tokens?: readonly {
+      readonly text?: string;
+      readonly p?: number;
+      readonly offsets?: { readonly from?: number; readonly to?: number };
+    }[];
   }[];
 }
+
+/**
+ * How long a word's own tokens last, in milliseconds, or null when they do not say.
+ *
+ * With voice activity detection, whisper.cpp recognizes only the speech, joined up, and
+ * maps times back to the recording. It stretches the last word before a silence to the
+ * start of the next speech: after a 9 s pause, "country." lasted from 10.2 s to 19.5 s.
+ * The word's tokens keep their real length (0.9 s), so the word is cut to that.
+ */
+function tokenSpanMs(
+  tokens: NonNullable<WhisperJson["transcription"]>[number]["tokens"],
+): number | null {
+  const timed = (tokens ?? []).filter(
+    (token) =>
+      !/^\[.*\]$/.test((token.text ?? "").trim()) &&
+      typeof token.offsets?.from === "number" &&
+      typeof token.offsets.to === "number",
+  );
+  const first = timed[0]?.offsets?.from;
+  const last = timed.at(-1)?.offsets?.to;
+  return typeof first === "number" && typeof last === "number" && last >= first
+    ? last - first
+    : null;
+}
+
+/** A word lasting this much longer than its tokens, in milliseconds, is cut to them. */
+const STRETCH_TOLERANCE_MS = 200;
 
 interface Word {
   readonly text: string;
@@ -156,7 +187,9 @@ export function parseWhisperJson(json: unknown): ProviderTranscriptionResult {
             1,
             Math.max(0, spoken.reduce((sum, token) => sum + (token.p ?? 0), 0) / spoken.length),
           );
-    words.push({ text, start: from / 1000, end: to / 1000, confidence });
+    const span = tokenSpanMs(entry.tokens);
+    const end = span !== null && to - from > span + STRETCH_TOLERANCE_MS ? from + span : to;
+    words.push({ text, start: from / 1000, end: end / 1000, confidence });
   }
 
   const segments: ProviderTranscriptionResult["segments"] = [];

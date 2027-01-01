@@ -3392,3 +3392,11 @@ p.media-rejected {
 .caption-file-row span {
   flex: 1 1 auto;
 }
+
+.speed-up-list {
+  max-height: 160px;
+  margin: 6px 0 10px;
+  padding-left: 18px;
+  overflow-y: auto;
+  font-variant-numeric: tabular-nums;
+}

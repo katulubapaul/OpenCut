@@ -26,6 +26,7 @@ import { reduceDuckingCommand, validateDuckingCommand } from "./ducking-commands
 import { reduceClipColorCommand, validateClipColorCommand } from "./color-commands.js";
 import { reduceBlurCommand, validateBlurCommand } from "./blur-commands.js";
 import { reduceZoomCommand, validateZoomCommand } from "./zoom-commands.js";
+import { reduceSpeedUpCommand, validateSpeedUpCommand } from "./dead-time.js";
 import { reduceReplaceAsset, validateReplaceAsset } from "./replace-asset.js";
 import {
   annotationLabelError,
@@ -446,6 +447,9 @@ function validateVariantCommand(
     case "set_clip_speed":
       validateClipSpeedCommand(snapshot, variant, command, errors);
       return;
+    case "speed_up_timeline_ranges":
+      validateSpeedUpCommand(snapshot, variant, command, errors);
+      return;
     case "set_marker":
     case "remove_marker":
       validateMarkerCommand(variant, command, errors);
@@ -740,6 +744,9 @@ export function reduceEditCommand(
       break;
     case "set_clip_speed":
       reduceClipSpeedCommand(variant, command);
+      break;
+    case "speed_up_timeline_ranges":
+      reduceSpeedUpCommand(result, variant, command);
       break;
     case "set_marker":
     case "remove_marker":
