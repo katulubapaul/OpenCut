@@ -1,4 +1,4 @@
-import { colorMatrix, type ColorMatrix } from "@opencut/contracts";
+import { colorMatrix, keyCaps, type ColorMatrix } from "@opencut/contracts";
 import type { MotionState } from "@opencut/motion";
 import { drawTextOverlay, type TextCanvasContext } from "@opencut/text-render";
 
@@ -485,10 +485,129 @@ function drawZoom(
 }
 
 /**
+ * The font of step badges and key caps: the bundled Inter, which the Preview loads and the
+ * export registers under this name, so both draw the same letters.
+ */
+export const ANNOTATION_FONT_FAMILY = '"OpenCut Inter", Inter, sans-serif';
+
+/** Whether text on this #rrggbb colour should be dark (the colour is light). */
+function isLight(color: string): boolean {
+  const value = Number.parseInt(color.slice(1), 16);
+  if (!Number.isFinite(value)) return false;
+  const r = (value >> 16) & 255;
+  const g = (value >> 8) & 255;
+  const b = value & 255;
+  return 0.299 * r + 0.587 * g + 0.114 * b > 160;
+}
+
+function roundedRect(
+  context: Canvas2DLike,
+  x: number,
+  y: number,
+  width: number,
+  height: number,
+  radius: number,
+): void {
+  context.beginPath?.();
+  if (context.roundRect !== undefined) context.roundRect(x, y, width, height, radius);
+  else context.rect?.(x, y, width, height);
+}
+
+/**
+ * Key caps for a shortcut, centred in the rectangle between the points, whose height sets
+ * their size: each key on a cap of the annotation's colour, joined by "+" signs, on a
+ * dark see-through bar so they read on any picture. They pop in as `progress` goes to 1.
+ */
+function drawKeys(
+  context: Canvas2DLike,
+  layer: AnnotationLayer,
+  box: { left: number; top: number; width: number; height: number },
+  baseAlpha: number,
+): void {
+  const keys = keyCaps(layer.annotation.label);
+  if (keys.length === 0) return;
+  const size = Math.max(12, box.height) * (0.85 + 0.15 * layer.progress);
+  const pad = size * 0.14;
+  const capHeight = size - pad * 2;
+  const depth = capHeight * 0.07;
+  const fontSize = Math.round(capHeight * 0.46);
+  context.font = `600 ${String(fontSize)}px ${ANNOTATION_FONT_FAMILY}`;
+  const capWidths = keys.map((key) =>
+    Math.max(capHeight, context.measureText(key).width + capHeight * 0.6),
+  );
+  const plusWidth = context.measureText("+").width + capHeight * 0.36;
+  const total =
+    pad * 2 + capWidths.reduce((sum, width) => sum + width, 0) + plusWidth * (keys.length - 1);
+  const centreX = box.left + box.width / 2;
+  const centreY = box.top + box.height / 2;
+  let x = centreX - total / 2;
+  const top = centreY - size / 2;
+  context.textAlign = "center";
+  context.textBaseline = "middle";
+  context.fillStyle = "#000000";
+  context.globalAlpha = baseAlpha * 0.55;
+  roundedRect(context, x, top, total, size, size * 0.22);
+  context.fill?.();
+  x += pad;
+  const capTop = top + pad;
+  const dark = isLight(layer.annotation.color);
+  for (const [index, key] of keys.entries()) {
+    const width = capWidths[index] ?? capHeight;
+    // The cap's side, a little darker, shows below its face.
+    context.fillStyle = "#000000";
+    context.globalAlpha = baseAlpha * 0.5;
+    roundedRect(context, x, capTop + depth, width, capHeight - depth, capHeight * 0.18);
+    context.fill?.();
+    context.fillStyle = layer.annotation.color;
+    context.globalAlpha = baseAlpha;
+    roundedRect(context, x, capTop, width, capHeight - depth, capHeight * 0.18);
+    context.fill?.();
+    context.fillStyle = dark ? "#111111" : "#ffffff";
+    context.fillText(key, x + width / 2, capTop + (capHeight - depth) / 2 + fontSize * 0.04);
+    x += width;
+    if (index < keys.length - 1) {
+      context.fillStyle = "#ffffff";
+      context.fillText("+", x + plusWidth / 2, centreY);
+      x += plusWidth;
+    }
+  }
+}
+
+/**
+ * A click: a dot where the pointer was, and a ring that spreads out from it and fades as
+ * `progress` goes to 1, inside the rectangle between the points.
+ */
+function drawClick(
+  context: Canvas2DLike,
+  layer: AnnotationLayer,
+  box: { left: number; top: number; width: number; height: number },
+  baseAlpha: number,
+): void {
+  const radius = Math.max(8, Math.min(box.width, box.height) / 2);
+  const cx = box.left + box.width / 2;
+  const cy = box.top + box.height / 2;
+  const p = layer.progress;
+  if (p < 1) {
+    context.beginPath?.();
+    context.arc?.(cx, cy, radius * (0.25 + 0.75 * p), 0, Math.PI * 2);
+    context.globalAlpha = baseAlpha * (1 - p);
+    context.stroke?.();
+  }
+  context.beginPath?.();
+  context.arc?.(cx, cy, radius * 0.2, 0, Math.PI * 2);
+  context.globalAlpha = baseAlpha * 0.9;
+  context.fill?.();
+  context.strokeStyle = "#ffffff";
+  context.lineWidth = Math.max(2, radius * 0.04);
+  context.globalAlpha = baseAlpha;
+  context.stroke?.();
+}
+
+/**
  * Draws an annotation in canvas units (the context is already scaled): an arrow from the
  * first point to the second, drawn up to `progress`; a rounded box, an oval, a highlighter
- * mark, a spotlight (everything outside an oval dimmed), or a numbered badge in the
- * rectangle between the points. Sizes are in pixels of the Timeline's canvas, so the
+ * mark, a spotlight (everything outside an oval dimmed), a numbered badge, the key caps of
+ * a shortcut, or a click ripple in the rectangle between the points. Sizes are in pixels of the Timeline's canvas, so the
  * export draws them the same at any resolution.
  */
 export function drawAnnotation(
@@ -605,12 +724,18 @@ export function drawAnnotation(
       context.arc?.(cx, cy, radius, 0, Math.PI * 2);
       context.fill?.();
       context.fillStyle = "#ffffff";
-      context.font = `700 ${String(Math.round(radius * 1.1))}px Inter, sans-serif`;
+      context.font = `700 ${String(Math.round(radius * 1.1))}px ${ANNOTATION_FONT_FAMILY}`;
       context.textAlign = "center";
       context.textBaseline = "middle";
       context.fillText(a.label, cx, cy + radius * 0.05);
       break;
     }
+    case "keys":
+      drawKeys(context, layer, { left, top, width, height }, previousAlpha * layer.opacity);
+      break;
+    case "click":
+      drawClick(context, layer, { left, top, width, height }, previousAlpha * layer.opacity);
+      break;
   }
   context.restore();
   context.globalAlpha = previousAlpha;

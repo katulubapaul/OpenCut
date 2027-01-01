@@ -46,9 +46,22 @@ function textOverlays(variant: TimelineVariantV1) {
     );
 }
 
-/** The font files a version's Text Overlays use. */
+/**
+ * The font files a version's Text Overlays use, and Inter when it has step badges or key
+ * caps, which are drawn in it.
+ */
 export function fontFilesUsed(variant: TimelineVariantV1): string[] {
-  return [...new Set(textOverlays(variant).map((item) => item.font.file))];
+  const files = textOverlays(variant).map((item) => item.font.file);
+  const annotationText = variant.tracks.some((track) =>
+    track.clips.some(
+      (clip) =>
+        clip.generatedContent?.type === "annotation" &&
+        (clip.generatedContent.shape === "step" || clip.generatedContent.shape === "keys"),
+    ),
+  );
+  const inter = bundledFont(DEFAULT_FONT_ID)?.file;
+  if (annotationText && inter !== undefined) files.push(inter);
+  return [...new Set(files)];
 }
 
 /**

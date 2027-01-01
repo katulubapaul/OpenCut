@@ -6,7 +6,7 @@ import { pathToFileURL } from "node:url";
 import { promisify } from "node:util";
 
 import { createCanvas, loadImage } from "@napi-rs/canvas";
-import type { ClipV1, ProjectSnapshotV1, SourceAssetV1 } from "@opencut/contracts";
+import type { AnnotationShape, ClipV1, ProjectSnapshotV1, SourceAssetV1 } from "@opencut/contracts";
 import { createMediaProcessAdapters, resolveMediaExecutable } from "@opencut/media-process";
 import { composeAt, drawComposition, type Canvas2DLike } from "@opencut/preview-engine";
 import { compileRenderGraph, EXPORT_PRESETS, type ExportPreset } from "@opencut/render-graph";
@@ -74,7 +74,7 @@ function slide(uri: string): Partial<SourceAssetV1> {
 const annotation = (
   id: string,
   startUs: number,
-  shape: "arrow" | "box" | "circle" | "highlight" | "spotlight" | "step",
+  shape: AnnotationShape,
   points: [number, number, number, number],
   color: string,
 ): Partial<ClipV1> => ({
@@ -90,11 +90,14 @@ const annotation = (
     y2: points[3],
     color,
     strokeWidthPx: 8,
-    label: shape === "step" ? "2" : "",
+    label: shape === "step" ? "2" : shape === "keys" ? "Ctrl + Shift + P" : "",
   },
 });
 
-/** 2 s over a slide: one of each annotation, and an arrow that starts at 1 s. */
+/**
+ * 2 s over a slide: one of each annotation; the keys pop in at 0.5 s, and an arrow and a
+ * click ripple start at 1 s.
+ */
 function project(slideUri: string): ProjectSnapshotV1 {
   const builder = new ProjectBuilder("annotations");
   builder.withAsset(MEDIA_FIXTURES.youtubeImage, slide(slideUri));
@@ -114,6 +117,8 @@ function project(slideUri: string): ProjectSnapshotV1 {
     annotation("ring", 0, "circle", [0.65, 0.55, 0.9, 0.9], "#1e88e5"),
     annotation("badge", 0, "step", [0.04, 0.78, 0.12, 0.92], "#43a047"),
     annotation("pointer", S, "arrow", [0.2, 0.9, 0.55, 0.6], "#ff9800"),
+    annotation("shortcut", 0.5 * S, "keys", [0.3, 0.02, 0.7, 0.12], "#f5f5f5"),
+    annotation("press", S, "click", [0.44, 0.7, 0.52, 0.84], "#ffeb3b"),
   ];
   clips.forEach((clip, index) => {
     builder.withTrack("graphic", { id: `g${String(index)}`, order: index + 1 });
@@ -194,6 +199,8 @@ describe.skipIf(!ffmpegAvailable)("annotations drawn by the Render Worker", () =
       ["ring", "annotation"],
       ["badge", "annotation"],
       ["pointer", "annotation"],
+      ["shortcut", "annotation"],
+      ["press", "annotation"],
     ]);
     const output = await runRenderJob(
       RenderWorkerJobSchema.parse({
@@ -221,8 +228,9 @@ describe.skipIf(!ffmpegAvailable)("annotations drawn by the Render Worker", () =
           { encoding: "buffer", maxBuffer: 1 << 24 },
         )
       ).stdout;
-    // Before the arrow, while it draws itself (0.1 s into it), and drawn.
-    for (const frame of [15, 33, 50]) {
+    // Before the arrow, while the keys pop in, while the arrow draws itself and the click
+    // ripples (0.1 s into them), and drawn.
+    for (const frame of [15, 17, 33, 40, 50]) {
       const preview = await previewFrame(snapshot, Math.round((frame * S) / 30), slidePath);
       expect(compare(await exported(frame), preview), `frame ${String(frame)}`).toBeLessThan(0.6);
     }
@@ -236,5 +244,17 @@ describe.skipIf(!ffmpegAvailable)("annotations drawn by the Render Worker", () =
     };
     expect(orange(await exported(33))).toBeLessThan(orange(await exported(36)));
     expect(orange(await exported(15))).toBeLessThan(orange(await exported(33)));
+    // The key caps (light grey, with dark letters) are there from 0.5 s, not before.
+    const capsAt = (rgb: Buffer) => {
+      let count = 0;
+      for (let y = 0; y < Math.round(0.14 * H); y += 1) {
+        for (let x = 0; x < W; x += 1) {
+          const i = (y * W + x) * 3;
+          if (rgb[i]! > 235 && rgb[i + 1]! > 235 && rgb[i + 2]! > 235) count += 1;
+        }
+      }
+      return count;
+    };
+    expect(capsAt(await exported(10))).toBeLessThan(capsAt(await exported(20)) / 4);
   }, 120_000);
 });

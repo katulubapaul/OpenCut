@@ -21,7 +21,8 @@ function recorder() {
     drawImage: () => undefined,
     fillText: (text, x, y) =>
       calls.push(`text ${text} ${String(Math.round(x))} ${String(Math.round(y))}`),
-    measureText: () => ({ width: 0 }),
+    // Every character is 10 px wide.
+    measureText: (text) => ({ width: text.length * 10 }),
     beginPath: () => calls.push("path"),
     moveTo: (x, y) => calls.push(`move ${String(Math.round(x))} ${String(Math.round(y))}`),
     lineTo: (x, y) => calls.push(`line ${String(Math.round(x))} ${String(Math.round(y))}`),
@@ -104,5 +105,58 @@ describe("annotations in the Preview", () => {
     context.globalAlpha = 0.5;
     drawAnnotation(context, layer("box", 1, 0.5), canvas);
     expect(context.globalAlpha).toBe(0.5);
+  });
+
+  it("draws a shortcut's key caps centred in the frame, joined by plus signs", () => {
+    const { context, calls } = recorder();
+    const keys = layer("keys");
+    drawAnnotation(
+      context,
+      { ...keys, annotation: { ...keys.annotation, label: "Ctrl+C" } },
+      canvas,
+    );
+    // The frame is 270 px high: a 38 px pad around 194 px caps. "Ctrl" (40 px of text)
+    // fits a square cap; with a 80 px "+" between, the bar is 544 px wide, centred on 960.
+    expect(calls.filter((call) => call.startsWith("text"))).toEqual([
+      "text Ctrl 823 672",
+      "text + 960 675",
+      "text C 1097 672",
+    ]);
+    // The dark bar, then each cap's darker side (14 px lower) and its face.
+    expect(calls.filter((call) => call.startsWith("roundRect"))).toEqual([
+      "roundRect 688 540 544 270 59",
+      "roundRect 726 591 194 181 35",
+      "roundRect 726 578 194 181 35",
+      "roundRect 1000 591 194 181 35",
+      "roundRect 1000 578 194 181 35",
+    ]);
+    // Red caps get white letters.
+    expect(context.fillStyle).toBe("#ffffff");
+  });
+
+  it("draws nothing for a shortcut without keys, and a click as a dot and a ripple", () => {
+    const empty = recorder();
+    drawAnnotation(
+      empty.context,
+      { ...layer("keys"), annotation: { ...layer("keys").annotation, label: " " } },
+      canvas,
+    );
+    expect(empty.calls).toEqual(["save", "path", "restore"]);
+    const ripple = recorder();
+    drawAnnotation(ripple.context, layer("click", 0.5), canvas);
+    // A ring halfway out (25% + 75% x 0.5 of the 135 px radius), then the dot.
+    expect(ripple.calls.slice(1, -1)).toEqual([
+      "path",
+      "path",
+      "arc 960 675 84",
+      "stroke",
+      "path",
+      "arc 960 675 27",
+      "fill",
+      "stroke",
+    ]);
+    const done = recorder();
+    drawAnnotation(done.context, layer("click", 1), canvas);
+    expect(done.calls.filter((call) => call.startsWith("arc"))).toEqual(["arc 960 675 27"]);
   });
 });

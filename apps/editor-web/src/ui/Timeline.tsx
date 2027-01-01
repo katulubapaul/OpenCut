@@ -162,6 +162,8 @@ export const ANNOTATION_NAMES: Readonly<Record<AnnotationShape, string>> = {
   highlight: "Highlight",
   spotlight: "Spotlight",
   step: "Step",
+  keys: "Keys",
+  click: "Click",
 };
 
 const UNAVAILABLE_TEXT: Readonly<Record<UnavailableClip["reason"], string>> = {
@@ -190,7 +192,9 @@ export function clipName(snapshot: ProjectSnapshotV1, clip: ClipV1): string {
     case "annotation":
       return clip.generatedContent.shape === "step"
         ? `Step ${clip.generatedContent.label}`
-        : ANNOTATION_NAMES[clip.generatedContent.shape];
+        : clip.generatedContent.shape === "keys"
+          ? `Keys: ${clip.generatedContent.label}`
+          : ANNOTATION_NAMES[clip.generatedContent.shape];
     case undefined:
       return "Clip";
   }

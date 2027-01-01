@@ -27,7 +27,11 @@ import { reduceClipColorCommand, validateClipColorCommand } from "./color-comman
 import { reduceBlurCommand, validateBlurCommand } from "./blur-commands.js";
 import { reduceZoomCommand, validateZoomCommand } from "./zoom-commands.js";
 import { reduceReplaceAsset, validateReplaceAsset } from "./replace-asset.js";
-import { reduceAnnotationCommand, validateAnnotationCommand } from "./annotation-commands.js";
+import {
+  annotationLabelError,
+  reduceAnnotationCommand,
+  validateAnnotationCommand,
+} from "./annotation-commands.js";
 import {
   freezeSplitsClip,
   placeFreezeFrame,
@@ -116,6 +120,10 @@ function validateClipForTrack(
   }
 
   if (clip.assetId === null) {
+    if (clip.generatedContent?.type === "annotation") {
+      const labelError = annotationLabelError(clip.id, clip.generatedContent);
+      if (labelError !== null) errors.push(labelError);
+    }
     const requiredTrackKind = generatedTrackKind(clip);
     if (requiredTrackKind === null) {
       errors.push(`Clip ${clip.id} must reference an asset or generated content`);

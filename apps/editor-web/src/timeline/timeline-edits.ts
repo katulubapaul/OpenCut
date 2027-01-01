@@ -1,11 +1,12 @@
-import type {
-  AnnotationShape,
-  ClipV1,
-  EditCommandV1,
-  ProjectSnapshotV1,
-  SourceAssetV1,
-  TimelineVariantV1,
-  TrackV1,
+import {
+  MAX_KEYS_LABEL,
+  type AnnotationShape,
+  type ClipV1,
+  type EditCommandV1,
+  type ProjectSnapshotV1,
+  type SourceAssetV1,
+  type TimelineVariantV1,
+  type TrackV1,
 } from "@opencut/contracts";
 import { BASE_TEXT_STYLE, validateEditCommand } from "@opencut/timeline-core";
 
@@ -520,6 +521,16 @@ const NEW_ANNOTATION_POINTS: Readonly<
   spotlight: [0.35, 0.3, 0.65, 0.7],
   // A circle: 6% of the width is 10.7% of the height in 16:9.
   step: [0.1, 0.1, 0.16, 0.2066],
+  // A bar near the bottom, above where captions go; its height sets the size of the keys.
+  keys: [0.25, 0.72, 0.75, 0.8],
+  // A circle 8% of the width across.
+  click: [0.46, 0.4289, 0.54, 0.5711],
+};
+
+/** How long each new annotation lasts: a click is brief, a shortcut long enough to read. */
+const NEW_ANNOTATION_DURATIONS_US: Readonly<Partial<Record<AnnotationShape, number>>> = {
+  keys: 2_000_000,
+  click: 1_000_000,
 };
 
 const NEW_ANNOTATION_COLORS: Readonly<Record<AnnotationShape, string>> = {
@@ -529,18 +540,23 @@ const NEW_ANNOTATION_COLORS: Readonly<Record<AnnotationShape, string>> = {
   highlight: "#ffeb3b",
   spotlight: "#000000",
   step: "#3d5afe",
+  keys: "#f5f5f5",
+  click: "#ffeb3b",
 };
 
 /**
- * An annotation at `atUs` on a free graphics Track above the video, for 3 seconds. A step
- * badge gets the next number: one more than the steps already in the version.
+ * An annotation at `atUs` on a free graphics Track above the video, for 3 seconds (a
+ * shortcut 2 s, a click 1 s). A step badge gets the next number: one more than the steps
+ * already in the version. A shortcut shows `keys` (Ctrl + C when not given).
  */
 export function buildAddAnnotation(
   snapshot: ProjectSnapshotV1,
   shape: AnnotationShape,
   atUs: number,
   ids: { readonly clipId: string; readonly trackId: string },
+  keys = "Ctrl + C",
 ): { ok: true; commands: EditCommandV1[]; trackId: string } | { ok: false; reason: string } {
+  const durationUs = NEW_ANNOTATION_DURATIONS_US[shape] ?? NEW_ANNOTATION_DURATION_US;
   const variant = activeVariantOf(snapshot);
   const steps =
     variant?.tracks
@@ -556,9 +572,9 @@ export function buildAddAnnotation(
       id: ids.clipId,
       assetId: null,
       timelineStartUs: Math.max(0, Math.round(atUs)),
-      timelineDurationUs: NEW_ANNOTATION_DURATION_US,
+      timelineDurationUs: durationUs,
       sourceStartUs: 0,
-      sourceDurationUs: NEW_ANNOTATION_DURATION_US,
+      sourceDurationUs: durationUs,
       transform: null,
       gain: null,
       generatedContent: {
@@ -569,8 +585,13 @@ export function buildAddAnnotation(
         x2,
         y2,
         color: NEW_ANNOTATION_COLORS[shape],
-        strokeWidthPx: shape === "highlight" ? 4 : 8,
-        label: shape === "step" ? String(Math.min(999, steps + 1)) : "",
+        strokeWidthPx: shape === "highlight" ? 4 : shape === "click" ? 6 : 8,
+        label:
+          shape === "step"
+            ? String(Math.min(999, steps + 1))
+            : shape === "keys"
+              ? keys.trim().slice(0, MAX_KEYS_LABEL)
+              : "",
       },
     },
     ids.trackId,

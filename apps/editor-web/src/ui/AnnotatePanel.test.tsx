@@ -192,4 +192,48 @@ describe("annotations", () => {
     act(() => store.setPlayhead(5_000_000));
     expect(screen.queryByTestId("annotation-body")).toBeNull();
   });
+
+  it("shows a pressed shortcut as key caps, and a click briefly", async () => {
+    const { store } = await open();
+    act(() => store.setPlayhead(2_000_000));
+    add("Keys");
+    const editor = await within(panel()).findByRole("group", { name: "Keys" });
+    expect(annotations(store)[0]).toMatchObject({
+      clip: { timelineStartUs: 2_000_000, timelineDurationUs: 2_000_000 },
+      content: { shape: "keys", label: "Ctrl + C", color: "#f5f5f5" },
+    });
+    expect(within(editor).queryByLabelText("Line width (pixels)")).toBeNull();
+
+    // Pressing the keys fills them in, and the editor's own shortcuts do not run.
+    const listen = within(editor).getByRole("button", { name: "Press the keys" });
+    fireEvent.click(listen);
+    expect(listen.getAttribute("aria-pressed")).toBe("true");
+    fireEvent.keyDown(listen, { key: "Shift", shiftKey: true });
+    expect(listen.textContent).toBe("Press the shortcut now…");
+    // The right arrow would step the playhead; here it is a key of the shortcut.
+    fireEvent.keyDown(listen, { key: "ArrowRight", shiftKey: true });
+    await waitFor(() => expect(annotations(store)[0]?.content.label).toBe("Shift + →"));
+    expect(store.getState().playheadUs).toBe(2_000_000);
+    expect(listen.getAttribute("aria-pressed")).toBe("false");
+    fireEvent.click(listen);
+    fireEvent.keyDown(listen, { key: "k", ctrlKey: true, shiftKey: true });
+    await waitFor(() => expect(annotations(store)[0]?.content.label).toBe("Ctrl + Shift + K"));
+    expect((within(editor).getByLabelText("Keys") as HTMLInputElement).value).toBe(
+      "Ctrl + Shift + K",
+    );
+
+    // Or they are typed.
+    const keys = within(editor).getByLabelText("Keys");
+    fireEvent.change(keys, { target: { value: "Alt + F4" } });
+    fireEvent.blur(keys);
+    await waitFor(() => expect(annotations(store)[0]?.content.label).toBe("Alt + F4"));
+    expect(screen.getByRole("button", { name: /Keys: Alt \+ F4/ })).toBeTruthy();
+
+    add("Click");
+    await within(panel()).findByRole("group", { name: "Click" });
+    expect(annotations(store)[1]).toMatchObject({
+      clip: { timelineDurationUs: 1_000_000 },
+      content: { shape: "click", color: "#ffeb3b", strokeWidthPx: 6 },
+    });
+  });
 });

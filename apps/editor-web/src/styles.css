@@ -3248,6 +3248,20 @@ p.media-rejected {
   background: #3d5afe;
 }
 
+.annotation-icon-keys {
+  width: 26px;
+  border: 2px solid currentcolor;
+  border-bottom-width: 4px;
+  border-radius: 4px;
+}
+
+.annotation-icon-click {
+  width: 18px;
+  border: 2px solid currentcolor;
+  border-radius: 50%;
+  background: radial-gradient(circle, #ffeb3b 30%, transparent 32%);
+}
+
 .annotation-swatches {
   display: flex;
   flex-wrap: wrap;

@@ -2,6 +2,8 @@ import {
   ANNOTATION_SHAPES,
   annotationSettings,
   MAX_ANNOTATION_STROKE_PX,
+  MAX_KEYS_LABEL,
+  shortcutFromKeyboard,
   type AnnotationSettings,
   type AnnotationShape,
 } from "@opencut/contracts";
@@ -14,8 +16,8 @@ import { NumberField } from "./fields.js";
 import { ANNOTATION_NAMES } from "./Timeline.js";
 
 /*
- * The Annotate tab: arrows, boxes, circles, highlighter marks, spotlights and numbered
- * step badges, to point at things in a lesson. Add one at the playhead, then drag its two
+ * The Annotate tab: arrows, boxes, circles, highlighter marks, spotlights, numbered step
+ * badges, keyboard shortcuts and click ripples, to point at things in a lesson. Add one at the playhead, then drag its two
  * handles (or the shape itself) on the paused Preview, and choose its colour, line and
  * label, and whether it fades in and out. An arrow draws itself from its tail in a
  * moment. Each change is one undoable edit.
@@ -41,6 +43,8 @@ const ADD_LABELS: Readonly<Record<AnnotationShape, string>> = {
   highlight: "Highlight",
   spotlight: "Spotlight",
   step: "Step number",
+  keys: "Keys",
+  click: "Click",
 };
 
 const HINTS: Readonly<Record<AnnotationShape, string>> = {
@@ -50,6 +54,8 @@ const HINTS: Readonly<Record<AnnotationShape, string>> = {
   highlight: "Drag the corner handles over the words to mark.",
   spotlight: "Everything outside the oval is dimmed. Drag its corner handles.",
   step: "Drag the badge where the step happens. Its number is below.",
+  keys: "The keys are centred in the frame, and its height sets their size. Drag its corner handles, or the keys themselves.",
+  click: "A dot and a ripple show where you clicked. Drag the circle onto the button or link.",
 };
 
 /** The selected annotation, if exactly one clip is selected and it is an annotation. */
@@ -141,7 +147,13 @@ function AnnotationEditor({
             </div>
           </>
         )}
-        {settings.shape === "arrow" || settings.shape === "box" || settings.shape === "circle" ? (
+        {settings.shape === "keys" ? (
+          <KeysField keys={settings.label} onChange={(label) => apply({ label })} />
+        ) : null}
+        {settings.shape === "arrow" ||
+        settings.shape === "box" ||
+        settings.shape === "circle" ||
+        settings.shape === "click" ? (
           <NumberField
             label="Line width (pixels)"
             value={settings.strokeWidthPx}
@@ -187,6 +199,68 @@ function AnnotationEditor({
         </div>
         <p className="hint">Trim it on the Timeline to set how long it shows.</p>
       </fieldset>
+    </>
+  );
+}
+
+/**
+ * The keys of a shortcut: typed ("Ctrl + Shift + P"), or pressed while "Press the keys"
+ * listens. Listening keeps the keys from reaching the editor's own shortcuts.
+ */
+function KeysField({ keys, onChange }: { keys: string; onChange: (keys: string) => void }) {
+  const { isApple } = useEditor();
+  const [text, setText] = useState(keys);
+  const [listening, setListening] = useState(false);
+  const keysId = useId();
+  const hintId = useId();
+  const commit = (value: string) => {
+    const trimmed = value.trim();
+    if (trimmed.length > 0 && trimmed !== keys) onChange(trimmed);
+    else setText(keys);
+  };
+  return (
+    <>
+      <div className="field">
+        <label htmlFor={keysId}>Keys</label>
+        <input
+          id={keysId}
+          value={text}
+          maxLength={MAX_KEYS_LABEL}
+          spellCheck={false}
+          aria-describedby={hintId}
+          onChange={(event) => setText(event.target.value)}
+          onBlur={() => commit(text)}
+          onKeyDown={(event) => {
+            if (event.key === "Enter") event.currentTarget.blur();
+          }}
+        />
+        <p id={hintId} className="hint">
+          Put + between keys, for example Ctrl + Shift + P.
+        </p>
+      </div>
+      <button
+        type="button"
+        aria-pressed={listening}
+        className={listening ? "button-primary" : undefined}
+        onClick={() => setListening((now) => !now)}
+        onBlur={() => setListening(false)}
+        onKeyDown={(event) => {
+          if (!listening) return;
+          // Tab still moves on, so the keyboard never gets stuck here.
+          if (event.key === "Tab" && !event.ctrlKey && !event.altKey && !event.metaKey) {
+            return;
+          }
+          event.preventDefault();
+          event.stopPropagation();
+          const pressed = shortcutFromKeyboard(event, isApple);
+          if (pressed === null) return;
+          setListening(false);
+          setText(pressed);
+          if (pressed !== keys) onChange(pressed);
+        }}
+      >
+        {listening ? "Press the shortcut now…" : "Press the keys"}
+      </button>
     </>
   );
 }
@@ -237,9 +311,9 @@ export function AnnotatePanel() {
         <AnnotationEditor key={`${selected.trackId}:${selected.clip.id}`} selected={selected} />
       ) : (
         <p className="hint" data-testid="annotate-selection-hint">
-          Point at things in your lesson: add an arrow, a box, a circle, a highlight, a spotlight or
-          a numbered step at the playhead, then drag it into place on the Preview. Select an
-          annotation on the Timeline to change it.
+          Point at things in your lesson: add an arrow, a box, a circle, a highlight, a spotlight, a
+          numbered step, the keys of a shortcut or a click at the playhead, then drag it into place
+          on the Preview. Select an annotation on the Timeline to change it.
         </p>
       )}
     </section>

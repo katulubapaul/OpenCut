@@ -55,6 +55,27 @@ describe("glyph warnings", () => {
     expect(fontFilesUsed(sample)).toEqual(["Inter.ttf", "Lora-Italic.ttf", "BebasNeue.ttf"]);
   });
 
+  it("loads Inter for key caps and step badges, which are drawn in it", () => {
+    const keys = variant([["title", 0, "Title", "lora", false]]);
+    expect(fontFilesUsed(keys)).toEqual(["Lora.ttf"]);
+    keys.tracks[0]!.clips.push({
+      ...keys.tracks[0]!.clips[0]!,
+      id: "shortcut",
+      generatedContent: {
+        type: "annotation",
+        shape: "keys",
+        x1: 0.3,
+        y1: 0.7,
+        x2: 0.7,
+        y2: 0.8,
+        color: "#f5f5f5",
+        strokeWidthPx: 8,
+        label: "Ctrl + C",
+      },
+    });
+    expect(fontFilesUsed(keys)).toEqual(["Lora.ttf", "Inter.ttf"]);
+  });
+
   it("names the characters each font file lacks, in Timeline order", () => {
     const coverage = new Map<string, CodePointRanges>(
       fontFilesUsed(sample).map((file) => [file, coverageOf(file)]),
