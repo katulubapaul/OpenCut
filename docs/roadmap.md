@@ -14,8 +14,8 @@ Status: ✅ done (merged), 🔧 in progress, ⬜ planned.
 - ✅ Screen recording with webcam and microphone
 - ✅ Zoom and pan regions
 - ✅ Annotations: arrows, boxes, circles, highlighter, spotlight, step badges
-- 🔧 Caption files: export SRT and WebVTT, import them, burn captions in
-- ⬜ Cleaner sound: noise reduction and a voice equalizer
+- ✅ Caption files: export SRT and WebVTT, import them, burn captions in
+- 🔧 Cleaner sound: noise reduction and a voice equalizer
 
 ## 2. Teaching and tutorials
 

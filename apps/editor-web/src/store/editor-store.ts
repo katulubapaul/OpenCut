@@ -2,6 +2,7 @@ import { fontCoverage, type CodePointRanges } from "@opencut/fonts";
 import { removedTransitions } from "@opencut/timeline-core";
 import { transitionKind } from "@opencut/transitions";
 import type {
+  CleanAudioRequestV1,
   CommandEnvelopeV1,
   FileListingResponseV1,
   EditCommandV1,
@@ -340,6 +341,14 @@ export interface EditorStore {
    * Holds the frame at `atUs` of a video Clip for `durationUs`: saves the frame as a
    * picture, then splits the Clip there and puts the picture in between, as one edit.
    */
+  /**
+   * Makes a copy of the clip's file with cleaner sound, then plays the copy in place of
+   * the file in every clip of the active version that uses it (one undoable edit).
+   */
+  cleanClipAudio(
+    ref: ClipRef,
+    options: Omit<CleanAudioRequestV1, "schemaVersion" | "assetId">,
+  ): Promise<{ ok: true; clips: number } | { ok: false; error: StructuredError | null }>;
   insertFreezeFrame(
     ref: ClipRef,
     atUs: number,
@@ -614,6 +623,7 @@ const COMMAND_LABELS: Readonly<Record<EditCommandV1["type"], string>> = {
   update_blur: "blur change",
   update_zoom: "zoom change",
   update_annotation: "annotation change",
+  replace_clip_asset: "sound clean-up",
 };
 
 /**
@@ -1344,6 +1354,54 @@ export function createEditorStore(options: EditorStoreOptions): EditorStore {
       } finally {
         endOperation(operationId);
       }
+    },
+
+    cleanClipAudio(ref, options) {
+      return enqueueMutation(async () => {
+        const snapshot = state.project.snapshot;
+        const variant = snapshot === null ? undefined : activeVariant(snapshot);
+        const clip = variant?.tracks
+          .find((track) => track.id === ref.trackId)
+          ?.clips.find((item) => item.id === ref.clipId);
+        if (snapshot === null || variant === undefined || clip?.assetId == null) {
+          return { ok: false as const, error: null };
+        }
+        const generation = sessionGeneration;
+        const operationId = beginOperation("import_assets", "Cleaning up the sound");
+        try {
+          const result = await client.cleanAudio(snapshot.projectId, {
+            assetId: clip.assetId,
+            ...options,
+          });
+          const cleaned = result.accepted[0]?.asset;
+          if (generation !== sessionGeneration || cleaned === undefined) {
+            return { ok: false as const, error: null };
+          }
+          const latest = await client.loadProject(snapshot.projectId);
+          if (generation !== sessionGeneration) return { ok: false as const, error: null };
+          acceptSnapshot(latest);
+          return { ok: true as const, from: clip.assetId, to: cleaned.id };
+        } catch (error) {
+          return { ok: false as const, error: toServiceError(error).toStructured() };
+        } finally {
+          endOperation(operationId);
+        }
+      }).then(async (saved) => {
+        if (!saved.ok) return saved;
+        const current = state.project.snapshot;
+        const variant = activeVariant(current);
+        const clips =
+          variant?.tracks
+            .flatMap((track) => track.clips)
+            .filter((item) => item.assetId === saved.from).length ?? 0;
+        const done = await store.dispatchCommand({
+          type: "replace_clip_asset",
+          variantId: current?.activeVariantId ?? "",
+          fromAssetId: saved.from,
+          toAssetId: saved.to,
+        });
+        return done ? { ok: true as const, clips } : { ok: false as const, error: null };
+      });
     },
 
     insertFreezeFrame(ref, atUs, durationUs) {

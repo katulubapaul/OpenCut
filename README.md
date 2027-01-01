@@ -69,6 +69,9 @@ page lists each file's checksum, so you can check your download.
 **Sound**
 
 - Volume up to 400%, mute, and fades in and out for each clip.
+- Cleaner sound for laptop and classroom microphones: less background noise (fans, air
+  conditioning, hiss), no electrical hum, and a clearer voice. The original file is never
+  changed.
 - Ducking, which lowers music while someone speaks, and loudness levelling, which makes
   clips equally loud.
 
@@ -190,7 +193,11 @@ filler words" or "add chapters".
 
 ### 7. Work on sound and picture
 
-- **Audio** tab: the clip's volume, mute and fades. **Level volume** makes the clip
+- **Audio** tab: the clip's volume, mute and fades. Under **Clean up sound**, choose how
+  much to reduce **Background noise**, whether to remove **Electrical hum** (50 Hz in most
+  of the world, 60 Hz in the Americas), and **Clearer voice**, then click **Clean up
+  sound**. OpenCut makes a cleaned copy and uses it in every clip of that file; undo
+  brings back the original. **Level volume** makes the clip
   match a standard loudness. Under **Ducking**, mark a track as music and set how far it
   drops while someone speaks.
 - **Voice-over** (in the Audio tab): click **Record at …** and speak while the video
@@ -349,6 +356,10 @@ License version 3. OpenCut runs it as a separate program. Its licence and where 
 source are in the app's `resources/ffmpeg` folder (`FFMPEG-LICENSE.txt`,
 `FFMPEG-SOURCE.txt`), and each release also has the FFmpeg source code attached.
 When you run OpenCut from the source code, it uses the FFmpeg installed on your computer.
+
+Sound clean-up uses the "somnolent-hogwash" RNNoise model from
+[GregorR/rnnoise-models](https://github.com/GregorR/rnnoise-models), which its authors
+say is not subject to copyright.
 
 Speech recognition uses [whisper.cpp](https://github.com/ggml-org/whisper.cpp), OpenAI's
 Whisper base model and the Silero voice activity detector, all under the MIT License.

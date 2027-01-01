@@ -26,6 +26,7 @@ import { reduceDuckingCommand, validateDuckingCommand } from "./ducking-commands
 import { reduceClipColorCommand, validateClipColorCommand } from "./color-commands.js";
 import { reduceBlurCommand, validateBlurCommand } from "./blur-commands.js";
 import { reduceZoomCommand, validateZoomCommand } from "./zoom-commands.js";
+import { reduceReplaceAsset, validateReplaceAsset } from "./replace-asset.js";
 import { reduceAnnotationCommand, validateAnnotationCommand } from "./annotation-commands.js";
 import {
   freezeSplitsClip,
@@ -465,6 +466,9 @@ function validateVariantCommand(
       validateClipForTrack(snapshot, track, command.frame, errors);
       return;
     }
+    case "replace_clip_asset":
+      validateReplaceAsset(snapshot, variant, command, errors);
+      return;
     default:
       validateOverlayCommand(snapshot, variant, command, errors);
       return;
@@ -605,6 +609,7 @@ export function reduceEditCommand(
 
   const cloned = cloneVariantForEdit(snapshot, command.variantId);
   const variant = cloned.variant;
+  let result = cloned.snapshot;
 
   switch (command.type) {
     case "add_clip":
@@ -745,6 +750,9 @@ export function reduceEditCommand(
     case "update_annotation":
       reduceAnnotationCommand(variant, command);
       break;
+    case "replace_clip_asset":
+      result = reduceReplaceAsset(cloned.snapshot, variant, command);
+      break;
     default:
       reduceOverlayCommand(snapshot, variant, command);
       break;
@@ -754,5 +762,5 @@ export function reduceEditCommand(
   pruneClipFades(variant);
   pruneReframes(variant);
   pruneTransitions(variant, snapshot.assets);
-  return cloned.snapshot;
+  return result;
 }

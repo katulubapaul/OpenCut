@@ -24,4 +24,5 @@ export * from "./color-commands.js";
 export * from "./blur-commands.js";
 export * from "./zoom-commands.js";
 export * from "./annotation-commands.js";
+export * from "./replace-asset.js";
 export * from "./caption-files.js";

@@ -6,7 +6,7 @@ import {
   type ProjectSnapshotV1,
   type TimelineVariantV1,
 } from "@opencut/contracts";
-import { useState } from "react";
+import { useId, useState } from "react";
 
 import { LEVELLING_TARGET_LUFS, levellingGain, toDb } from "../audio/levelling.js";
 import type { MicrophoneAccess } from "../audio/microphone.js";
@@ -19,8 +19,9 @@ import { clipName, trackLabels } from "./Timeline.js";
 import { VoiceOverRecorder } from "./VoiceOverRecorder.js";
 
 /*
- * The Audio tab: a Clip's volume, mute, and fades. Each change is one undoable edit;
- * the volume slider applies when it is let go (or with each arrow key press).
+ * The Audio tab: a Clip's volume, mute, and fades, and cleaner sound for its file. Each
+ * change is one undoable edit; the volume slider applies when it is let go (or with each
+ * arrow key press).
  */
 
 const US_PER_SECOND = 1_000_000;
@@ -253,12 +254,15 @@ export function AudioPanel({ microphone }: { microphone?: MicrophoneAccess | und
       <VoiceOverRecorder microphone={microphone} />
       <DuckingEditor variant={variant} />
       {track !== undefined && clip !== undefined && withSound ? (
-        <ClipAudioEditor
-          key={`${track.id}:${clip.id}`}
-          snapshot={snapshot}
-          trackId={track.id}
-          clip={clip}
-        />
+        <>
+          <ClipAudioEditor
+            key={`${track.id}:${clip.id}`}
+            snapshot={snapshot}
+            trackId={track.id}
+            clip={clip}
+          />
+          <CleanUpSound key={`clean:${track.id}:${clip.id}`} trackId={track.id} clip={clip} />
+        </>
       ) : (
         <p className="hint" data-testid="audio-selection-hint">
           {clip !== undefined
@@ -269,5 +273,141 @@ export function AudioPanel({ microphone }: { microphone?: MicrophoneAccess | und
         </p>
       )}
     </section>
+  );
+}
+
+type NoiseReduction = "off" | "light" | "medium" | "strong";
+type Hum = "off" | "50" | "60";
+
+const CLEANUP_KEY = "opencut.audioCleanup.options";
+
+function readCleanupOptions(): { noiseReduction: NoiseReduction; hum: Hum; voiceClarity: boolean } {
+  const fallback = {
+    noiseReduction: "medium" as NoiseReduction,
+    hum: "off" as Hum,
+    voiceClarity: true,
+  };
+  try {
+    const saved = JSON.parse(localStorage.getItem(CLEANUP_KEY) ?? "{}") as Record<string, unknown>;
+    return {
+      noiseReduction: ["off", "light", "medium", "strong"].includes(String(saved["noiseReduction"]))
+        ? (saved["noiseReduction"] as NoiseReduction)
+        : fallback.noiseReduction,
+      hum: ["off", "50", "60"].includes(String(saved["hum"]))
+        ? (saved["hum"] as Hum)
+        : fallback.hum,
+      voiceClarity:
+        typeof saved["voiceClarity"] === "boolean" ? saved["voiceClarity"] : fallback.voiceClarity,
+    };
+  } catch {
+    return fallback;
+  }
+}
+
+/**
+ * Cleaner sound for the selected clip's file: less background noise and hum, and a
+ * clearer voice. OpenCut makes a cleaned copy of the file (the original is never
+ * changed) and plays it in every clip of this version that uses the file. Undo brings
+ * back the original sound.
+ */
+function CleanUpSound({ trackId, clip }: { trackId: string; clip: ClipV1 }) {
+  const { store } = useEditor();
+  const snapshot = useEditorState((state) => state.project.snapshot);
+  const [options, setOptions] = useState(readCleanupOptions);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [announcement, setAnnouncement] = useState("");
+  const noiseId = useId();
+  const humId = useId();
+  const asset = clip.assetId === null ? undefined : snapshot?.assets[clip.assetId];
+  const cleaned = asset !== undefined && /\(cleaned[,)]/.test(decodeURIComponent(asset.sourceUri));
+  const choose = (change: Partial<typeof options>) => {
+    const next = { ...options, ...change };
+    setOptions(next);
+    try {
+      localStorage.setItem(CLEANUP_KEY, JSON.stringify(next));
+    } catch {
+      // The choice is not kept; cleaning still works.
+    }
+  };
+  const nothing =
+    options.noiseReduction === "off" && options.hum === "off" && !options.voiceClarity;
+
+  async function clean(): Promise<void> {
+    setBusy(true);
+    setError(null);
+    setAnnouncement("Cleaning up the sound. A long recording takes a few minutes…");
+    const result = await store.cleanClipAudio({ trackId, clipId: clip.id }, options);
+    setBusy(false);
+    if (!result.ok) {
+      setAnnouncement("");
+      setError(`The sound was not cleaned up. ${result.error?.message ?? "Try again."}`);
+      return;
+    }
+    setAnnouncement(
+      `The sound is cleaned up in ${String(result.clips)} clip${result.clips === 1 ? "" : "s"}. Undo brings back the original.`,
+    );
+  }
+
+  return (
+    <fieldset className="text-style-group" aria-busy={busy}>
+      <legend>Clean up sound</legend>
+      {cleaned ? (
+        <p className="hint" data-testid="cleaned-note">
+          This clip already plays a cleaned copy. Cleaning it again adds to that.
+        </p>
+      ) : null}
+      <div className="field">
+        <label htmlFor={noiseId}>Background noise</label>
+        <select
+          id={noiseId}
+          value={options.noiseReduction}
+          disabled={busy}
+          onChange={(event) => choose({ noiseReduction: event.target.value as NoiseReduction })}
+        >
+          <option value="off">Keep</option>
+          <option value="light">Reduce a little</option>
+          <option value="medium">Reduce</option>
+          <option value="strong">Reduce a lot</option>
+        </select>
+      </div>
+      <div className="field">
+        <label htmlFor={humId}>Electrical hum</label>
+        <select
+          id={humId}
+          value={options.hum}
+          disabled={busy}
+          onChange={(event) => choose({ hum: event.target.value as Hum })}
+        >
+          <option value="off">No hum</option>
+          <option value="50">Remove 50 Hz hum (most of the world)</option>
+          <option value="60">Remove 60 Hz hum (the Americas, parts of Asia)</option>
+        </select>
+      </div>
+      <Toggle
+        label="Clearer voice"
+        checked={options.voiceClarity}
+        disabled={busy}
+        onChange={(voiceClarity) => choose({ voiceClarity })}
+      />
+      <div className="actions">
+        <button type="button" disabled={busy || nothing} onClick={() => void clean()}>
+          {busy ? "Cleaning up…" : "Clean up sound"}
+        </button>
+      </div>
+      <p className="hint">
+        For voices recorded on a laptop or in a classroom: fans, air conditioning and hiss are
+        lowered, and speech is easier to follow. The original file is never changed; the cleaned
+        copy is kept with this project and used by every clip of this file in this version.
+      </p>
+      {error !== null ? (
+        <p role="alert" className="inline-alert">
+          {error}
+        </p>
+      ) : null}
+      <p role="status" className="visually-hidden" data-testid="cleanup-announcement">
+        {announcement}
+      </p>
+    </fieldset>
   );
 }
