@@ -15,11 +15,11 @@ Status: ✅ done (merged), 🔧 in progress, ⬜ planned.
 - ✅ Zoom and pan regions
 - ✅ Annotations: arrows, boxes, circles, highlighter, spotlight, step badges
 - ✅ Caption files: export SRT and WebVTT, import them, burn captions in
-- 🔧 Cleaner sound: noise reduction and a voice equalizer
+- ✅ Cleaner sound: noise reduction and a voice equalizer
 
 ## 2. Teaching and tutorials
 
-- ⬜ Import slides from a PDF
+- 🔧 Import slides from a PDF
 - ⬜ Keystroke and click overlays
 - ⬜ Code callouts with syntax colours and highlighted lines
 - ⬜ Speed up dead time (no speech) automatically

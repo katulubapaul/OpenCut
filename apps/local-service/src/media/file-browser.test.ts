@@ -93,6 +93,7 @@ describe("FileBrowser", () => {
     expect(mediaKindOf("a.webm")).toBe("video");
     expect(mediaKindOf("b.FLAC")).toBe("audio");
     expect(mediaKindOf("c.jpeg")).toBe("image");
-    expect(mediaKindOf("d.pdf")).toBeNull();
+    expect(mediaKindOf("d.pdf")).toBe("slides");
+    expect(mediaKindOf("e.docx")).toBeNull();
   });
 });

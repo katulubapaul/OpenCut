@@ -91,6 +91,17 @@ export const CleanAudioRequestV1Schema = z
 
 export type CleanAudioRequestV1 = z.infer<typeof CleanAudioRequestV1Schema>;
 
+/** Draws each page of a PDF (slides exported from a presentation app) as a picture. */
+export const ImportSlidesRequestV1Schema = z
+  .object({
+    ...versionedRequest,
+    /** Absolute local path or file: URI of the PDF. */
+    sourceUri: z.string().min(1).max(32_767),
+  })
+  .strict();
+
+export type ImportSlidesRequestV1 = z.infer<typeof ImportSlidesRequestV1Schema>;
+
 /** Measures how loud part of an audio or video asset is (EBU R128), for levelling. */
 export const MeasureLoudnessRequestV1Schema = z
   .object({
@@ -194,7 +205,7 @@ export const FileEntryV1Schema = z
     sizeBytes: z.number().int().nonnegative().nullable(),
     modifiedAt: IsoDateTimeSchema.nullable(),
     /** For files: the kind of media the extension suggests, or null when it is not media. */
-    media: z.enum(["video", "audio", "image"]).nullable(),
+    media: z.enum(["video", "audio", "image", "slides"]).nullable(),
   })
   .strict();
 

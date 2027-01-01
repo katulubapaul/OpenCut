@@ -41,6 +41,21 @@ export function parseImportPaths(text: string): string[] {
     .filter((line) => line.length > 0);
 }
 
+/** Separates PDFs (imported as slides) from other files (imported as they are). */
+export function splitSlidePaths(paths: readonly string[]): {
+  slides: string[];
+  media: string[];
+} {
+  const isPdf = (path: string) => /\.pdf$/i.test(path);
+  return { slides: paths.filter(isPdf), media: paths.filter((path) => !isPdf(path)) };
+}
+
+/** Seconds each slide stays on screen, from the field; 5 s when the field is not a number. */
+export function slideSeconds(text: string): number {
+  const value = Number(text);
+  return Number.isFinite(value) && value > 0 ? Math.min(Math.max(value, 0.5), 600) : 5;
+}
+
 /** "1920×1080 · 30 fps" for video, "48 kHz · stereo" for audio. */
 function technicalSummary(asset: SourceAssetV1): string {
   const video = asset.probe.streams.find((stream) => stream.kind === "video");
@@ -241,6 +256,32 @@ export function MediaBin() {
 
   const [picking, setPicking] = useState(false);
   const browseRef = useRef<HTMLButtonElement>(null);
+  const [seconds, setSeconds] = useState("5");
+  const secondsId = useId();
+  const slidesHintId = useId();
+  const [slidesError, setSlidesError] = useState<string | null>(null);
+
+  /** Imports PDFs as slides placed at the playhead, and everything else as it is. */
+  async function importPaths(chosen: readonly string[]): Promise<boolean> {
+    const { slides, media: files } = splitSlidePaths(chosen);
+    setSlidesError(null);
+    let ok = true;
+    if (files.length > 0) {
+      const result = await store.importAssets(files);
+      ok = result !== null && result.rejected.length === 0;
+    }
+    for (const pdf of slides) {
+      const result = await store.importSlides(pdf, Math.round(slideSeconds(seconds) * 1_000_000));
+      if (!result.ok) {
+        ok = false;
+        const name = pdf.split(/[\\/]/).at(-1) ?? pdf;
+        setSlidesError(
+          `The slides from ${name} were not imported. ${result.error?.message ?? "Try again."}`,
+        );
+      }
+    }
+    return ok;
+  }
 
   function closePicker(): void {
     setPicking(false);
@@ -251,8 +292,7 @@ export function MediaBin() {
   async function onImport(event: FormEvent<HTMLFormElement>): Promise<void> {
     event.preventDefault();
     if (uris.length === 0 || media.importing) return;
-    const result = await store.importAssets(uris);
-    if (result !== null && result.rejected.length === 0) setPaths("");
+    if (await importPaths(uris)) setPaths("");
   }
 
   const lastImport = media.lastImport;
@@ -277,7 +317,7 @@ export function MediaBin() {
           onClose={closePicker}
           onImport={(chosen) => {
             closePicker();
-            void store.importAssets(chosen);
+            void importPaths(chosen);
           }}
         />
       ) : null}
@@ -299,6 +339,23 @@ export function MediaBin() {
         <p id={hintId} className="hint">
           Paste full file paths, one per line. OpenCut reads the files and never changes them.
         </p>
+        <div className="media-slides">
+          <label htmlFor={secondsId}>Seconds per slide</label>
+          <input
+            id={secondsId}
+            type="number"
+            min={0.5}
+            max={600}
+            step={0.5}
+            value={seconds}
+            aria-describedby={slidesHintId}
+            onChange={(event) => setSeconds(event.target.value)}
+          />
+        </div>
+        <p id={slidesHintId} className="hint">
+          A PDF becomes slides: export the presentation as PDF from PowerPoint, Keynote or Google
+          Slides. Its pages are placed one after another at the playhead.
+        </p>
         <button type="submit" disabled={uris.length === 0 || media.importing}>
           <Icon name="import" />
           {media.importing ? "Importing…" : "Import"}
@@ -310,6 +367,11 @@ export function MediaBin() {
           ? ""
           : `Imported ${String(lastImport.accepted.length)}, rejected ${String(lastImport.rejected.length)}.`}
       </p>
+      {slidesError === null ? null : (
+        <p role="alert" className="media-rejected">
+          {slidesError}
+        </p>
+      )}
       {lastImport !== null && lastImport.rejected.length > 0 ? (
         <ul aria-label="Rejected files" className="media-rejected">
           {lastImport.rejected.map((item) => (

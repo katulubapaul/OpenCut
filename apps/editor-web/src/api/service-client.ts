@@ -4,6 +4,7 @@ import {
   CreateProjectRequestV1Schema,
   HistoryRequestV1Schema,
   ImportAssetsRequestV1Schema,
+  ImportSlidesRequestV1Schema,
   CaptureFrameRequestV1Schema,
   CleanAudioRequestV1Schema,
   type CleanAudioRequestV1,
@@ -224,6 +225,8 @@ export interface ServiceClient {
     projectId: string,
     input: Omit<CleanAudioRequestV1, "schemaVersion">,
   ): Promise<ImportAssetsResponseV1>;
+  /** Draws each page of a PDF as a picture in the Project and imports them in page order. */
+  importSlides(projectId: string, sourceUri: string): Promise<ImportAssetsResponseV1>;
   /** Saves one frame of a video asset as a picture in the Project and imports it. */
   captureFrame(
     projectId: string,
@@ -673,6 +676,22 @@ export function createServiceClient(options: ServiceClientOptions): ServiceClien
       return request(
         "POST",
         projectPath(projectId, "/audio-cleanup"),
+        ImportAssetsResponseV1Schema,
+        body,
+        undefined,
+        Math.max(timeoutMs, RECORDING_UPLOAD_TIMEOUT_MS),
+      );
+    },
+
+    async importSlides(projectId, sourceUri) {
+      const body = validateRequest(ImportSlidesRequestV1Schema, {
+        schemaVersion: CONTRACT_SCHEMA_VERSION,
+        sourceUri,
+      });
+      // A long deck takes a while to draw, so it gets as long as an upload.
+      return request(
+        "POST",
+        projectPath(projectId, "/slides"),
         ImportAssetsResponseV1Schema,
         body,
         undefined,

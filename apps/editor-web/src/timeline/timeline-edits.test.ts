@@ -1,4 +1,4 @@
-import type { ProjectSnapshotV1 } from "@opencut/contracts";
+import type { EditCommandV1, ProjectSnapshotV1 } from "@opencut/contracts";
 import { ProjectBuilder } from "@opencut/test-fixtures/builders";
 import { MEDIA_FIXTURES } from "@opencut/test-fixtures/media";
 import { reduceEditCommand } from "@opencut/timeline-core";
@@ -6,6 +6,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   buildAddAsset,
+  buildAddSlidesCommands,
   buildDelete,
   buildDuplicate,
   buildMove,
@@ -211,5 +212,91 @@ describe("split, move, duplicate, and delete", () => {
     for (const result of results) {
       expect(reduceEditCommand(snapshot, command(result)).assets).toEqual(before);
     }
+  });
+});
+
+describe("buildAddSlidesCommands", () => {
+  function withSlides(): ProjectSnapshotV1 {
+    const builder = new ProjectBuilder("slides");
+    const video = builder.withAsset(MEDIA_FIXTURES.youtubeImage, {
+      id: "video-asset",
+      kind: "video",
+      probe: { ...MEDIA_FIXTURES.youtubeImage.expectedProbe, durationUs: 10_000_000 },
+    });
+    for (const id of ["slide-1", "slide-2", "slide-3"]) {
+      builder.withAsset(MEDIA_FIXTURES.youtubeImage, { id });
+    }
+    builder.withTrack("video", { id: "video-1" });
+    builder.withTrack("audio", { id: "audio-1" });
+    builder.withClip("video-1", video.id, {
+      id: "clip-a",
+      timelineStartUs: 0,
+      timelineDurationUs: 4_000_000,
+      sourceStartUs: 0,
+      sourceDurationUs: 4_000_000,
+    });
+    return builder.build();
+  }
+  const ids = { clipIds: ["c1", "c2", "c3"], trackId: "new-track" };
+
+  function apply(snapshot: ProjectSnapshotV1, commands: readonly EditCommandV1[]) {
+    return commands.reduce((current, next) => reduceEditCommand(current, next), snapshot);
+  }
+
+  it("places the slides one after another on a free video track", () => {
+    const snapshot = withSlides();
+    const result = buildAddSlidesCommands(
+      snapshot,
+      ["slide-1", "slide-2", "slide-3"],
+      4_000_000,
+      3_000_000,
+      ids,
+    );
+    if (!result.ok) throw new Error(result.reason);
+    expect(result.trackId).toBe("video-1");
+    expect(result.endUs).toBe(13_000_000);
+    const track = activeVariantOf(apply(snapshot, result.commands))?.tracks.find(
+      (item) => item.id === "video-1",
+    );
+    expect(
+      track?.clips
+        .filter((clip) => clip.id !== "clip-a")
+        .map((clip) => [clip.assetId, clip.timelineStartUs, clip.timelineDurationUs]),
+    ).toEqual([
+      ["slide-1", 4_000_000, 3_000_000],
+      ["slide-2", 7_000_000, 3_000_000],
+      ["slide-3", 10_000_000, 3_000_000],
+    ]);
+  });
+
+  it("adds a video track above the others when the slides would cover a clip", () => {
+    const snapshot = withSlides();
+    const result = buildAddSlidesCommands(
+      snapshot,
+      ["slide-1", "slide-2"],
+      1_000_000,
+      5_000_000,
+      ids,
+    );
+    if (!result.ok) throw new Error(result.reason);
+    expect(result.trackId).toBe("new-track");
+    expect(result.commands[0]).toMatchObject({
+      type: "add_track",
+      track: { id: "new-track", kind: "video", order: 2 },
+    });
+    const next = apply(snapshot, result.commands);
+    const track = activeVariantOf(next)?.tracks.find((item) => item.id === "new-track");
+    expect(track?.clips.map((clip) => clip.timelineStartUs)).toEqual([1_000_000, 6_000_000]);
+  });
+
+  it("refuses anything that is not a picture", () => {
+    const snapshot = withSlides();
+    expect(buildAddSlidesCommands(snapshot, ["video-asset"], 0, 5_000_000, ids)).toMatchObject({
+      ok: false,
+    });
+    expect(buildAddSlidesCommands(snapshot, ["nope"], 0, 5_000_000, ids)).toMatchObject({
+      ok: false,
+    });
+    expect(buildAddSlidesCommands(snapshot, [], 0, 5_000_000, ids)).toMatchObject({ ok: false });
   });
 });

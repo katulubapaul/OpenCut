@@ -54,6 +54,7 @@ import {
   type TranscriptRemovalProposal,
 } from "@opencut/timeline-core";
 import { MediaUrlCache } from "../preview/media-url-cache.js";
+import { buildAddSlidesCommands } from "../timeline/timeline-edits.js";
 import { clampZoomIndex, DEFAULT_ZOOM_INDEX } from "../timeline/timeline-geometry.js";
 import type { TransitionPlaceRef } from "../transitions/transition-places.js";
 
@@ -354,6 +355,15 @@ export interface EditorStore {
     atUs: number,
     durationUs: number,
   ): Promise<{ ok: true } | { ok: false; error: StructuredError | null }>;
+  /**
+   * Draws each page of a PDF (by path or file: URI) as a picture, imports them, and
+   * places them one after another at the playhead, `durationUs` each, on a free video
+   * Track (a new one when none is free). The new Clips are selected.
+   */
+  importSlides(
+    sourceUri: string,
+    durationUs: number,
+  ): Promise<{ ok: true; slides: number } | { ok: false; error: StructuredError | null }>;
   saveRecording(
     recording: Blob,
     kind?: "voice" | "screen" | "camera",
@@ -1465,6 +1475,65 @@ export function createEditorStore(options: EditorStoreOptions): EditorStore {
         if (!done) return { ok: false as const, error: null };
         store.setSelection([{ trackId: ref.trackId, clipId: frameId }]);
         return { ok: true as const };
+      });
+    },
+
+    importSlides(sourceUri, durationUs) {
+      return enqueueMutation(async () => {
+        const snapshot = state.project.snapshot;
+        const uri = sourceUri.trim();
+        if (snapshot === null || uri.length === 0) return { ok: false as const, error: null };
+        const generation = sessionGeneration;
+        setState((current) => ({ ...current, media: { ...current.media, importing: true } }));
+        const operationId = beginOperation("import_assets", "Importing slides");
+        try {
+          const result = deepFreeze(await client.importSlides(snapshot.projectId, uri));
+          if (generation !== sessionGeneration) return { ok: false as const, error: null };
+          setState((current) => ({ ...current, media: { importing: false, lastImport: result } }));
+          const latest = await client.loadProject(snapshot.projectId);
+          if (generation !== sessionGeneration) return { ok: false as const, error: null };
+          acceptSnapshot(latest);
+          return {
+            ok: true as const,
+            assetIds: result.accepted.map((entry) => entry.asset.id),
+          };
+        } catch (error) {
+          if (generation === sessionGeneration) {
+            setState((current) => ({ ...current, media: { ...current.media, importing: false } }));
+          }
+          return { ok: false as const, error: toServiceError(error).toStructured() };
+        } finally {
+          endOperation(operationId);
+        }
+      }).then(async (saved) => {
+        if (!saved.ok) return saved;
+        const current = state.project.snapshot;
+        if (current === null) return { ok: false as const, error: null };
+        const clipIds = saved.assetIds.map(() => createId());
+        const placed = buildAddSlidesCommands(
+          current,
+          saved.assetIds,
+          state.playheadUs,
+          durationUs,
+          {
+            clipIds,
+            trackId: `track-video-${createId()}`,
+          },
+        );
+        if (!placed.ok) {
+          setState((now) => ({ ...now, editAnnouncement: placed.reason }));
+          return { ok: false as const, error: null };
+        }
+        for (const command of placed.commands) {
+          if (!(await store.dispatchCommand(command))) return { ok: false as const, error: null };
+        }
+        store.setSelection(clipIds.map((clipId) => ({ trackId: placed.trackId, clipId })));
+        const count = saved.assetIds.length;
+        setState((now) => ({
+          ...now,
+          editAnnouncement: `Added ${String(count)} slide${count === 1 ? "" : "s"} to the timeline.`,
+        }));
+        return { ok: true as const, slides: count };
       });
     },
 
