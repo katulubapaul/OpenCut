@@ -3332,3 +3332,16 @@ dl {
 .blur-outline[data-shape="ellipse"] {
   border-radius: 50%;
 }
+
+/* Captions tab: caption files */
+.caption-file-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+  margin-bottom: 8px;
+}
+
+.caption-file-row span {
+  flex: 1 1 auto;
+}

@@ -77,6 +77,11 @@ export interface CompileRenderGraphOptions {
   readonly renderRoot: string;
   /** Save only the frame shown at this Timeline time, as a PNG picture (see stillGraph). */
   readonly stillAtUs?: number;
+  /**
+   * False leaves caption Tracks out of the picture, for platforms that show captions from
+   * a separate file (SRT or WebVTT). Default true: captions are burned into the video.
+   */
+  readonly burnCaptions?: boolean;
 }
 
 /**
@@ -167,7 +172,11 @@ export function compileRenderGraph(
     pendingText = [];
   };
 
-  const tracks = compositionTrackOrder(variant.tracks);
+  const tracks = compositionTrackOrder(
+    options.burnCaptions === false
+      ? variant.tracks.filter((track) => track.kind !== "caption")
+      : variant.tracks,
+  );
   const bottomTrack = bottomPictureTrackIndex(tracks);
 
   /**

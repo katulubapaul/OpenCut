@@ -820,6 +820,7 @@ export class FakeServiceClient implements ServiceClient {
               ".mp4",
             ),
             durationUs: this.snapshot.variants[input.variantId]?.durationUs ?? 0,
+            ...(input.burnCaptions === false ? { burnCaptions: false } : {}),
           }
         : {
             fileName: `${input.fileName ?? `lesson-${input.preset}-frame`}.png`.replace(

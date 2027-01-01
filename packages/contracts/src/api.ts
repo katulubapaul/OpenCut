@@ -470,6 +470,11 @@ export const CreateRenderRequestV1Schema = z
      * size, instead of a video. Times past the end save the last frame.
      */
     stillAtUs: TimeUsSchema.nullable().optional(),
+    /**
+     * False leaves caption Tracks out of the picture, for platforms that show captions from
+     * a separate file. Absent or true: captions are burned into the video.
+     */
+    burnCaptions: z.boolean().optional(),
     idempotencyKey: z.string().min(1).max(512),
   })
   .strict();

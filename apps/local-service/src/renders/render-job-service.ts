@@ -248,6 +248,7 @@ export class RenderJobService {
         outputPath,
         renderRoot: directories.renderOutputRoot,
         ...(stillAtUs === null ? {} : { stillAtUs }),
+        ...(body.burnCaptions === false ? { burnCaptions: false } : {}),
       });
     } catch (error) {
       if (!(error instanceof RenderGraphError)) throw error;
@@ -281,6 +282,7 @@ export class RenderJobService {
       fileName,
       durationUs: graph.durationUs,
       ...(stillAtUs === null ? {} : { stillAtUs }),
+      ...(body.burnCaptions === false ? { burnCaptions: false } : {}),
       outputUri: null,
       outputSizeBytes: null,
       errorCode: null,

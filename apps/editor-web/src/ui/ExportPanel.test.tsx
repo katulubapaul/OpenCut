@@ -367,6 +367,72 @@ describe("export panel", () => {
     ).toBe(true);
   });
 
+  it("can leave captions out of the picture, and offers it only when there are captions", async () => {
+    const { client } = await open();
+    const form = await within(panel()).findByRole("form", { name: "Export a video" });
+    expect(within(form).queryByLabelText("Burn captions into the video")).toBeNull();
+    cleanup();
+
+    const snapshot = lesson();
+    const variant = snapshot.variants[snapshot.activeVariantId]!;
+    snapshot.variants[variant.id] = {
+      ...variant,
+      tracks: [
+        ...variant.tracks,
+        {
+          id: "c1",
+          kind: "caption",
+          order: 9,
+          rippleEnabled: true,
+          clips: [
+            {
+              id: "cap",
+              assetId: null,
+              timelineStartUs: 0,
+              timelineDurationUs: 1_000_000,
+              sourceStartUs: 0,
+              sourceDurationUs: 1_000_000,
+              transform: null,
+              gain: null,
+              generatedContent: {
+                type: "caption",
+                text: "Halves",
+                style: {
+                  fontFamily: "sans-serif",
+                  fontSizePx: 40,
+                  color: "#fff",
+                  backgroundColor: null,
+                  align: "center",
+                },
+              },
+            },
+          ],
+        } as never,
+      ],
+    };
+    const opened = await open(snapshot);
+    const withCaptions = await within(panel()).findByRole("form", { name: "Export a video" });
+    const burn = within(withCaptions).getByLabelText("Burn captions into the video");
+    expect((burn as HTMLInputElement).checked).toBe(true);
+    fireEvent.click(within(withCaptions).getByRole("button", { name: "Export YouTube video" }));
+    await waitFor(() => expect(opened.client.callsTo("createRender")).toHaveLength(1));
+    expect(opened.client.callsTo("createRender")[0]?.args[1]).not.toHaveProperty("burnCaptions");
+    fireEvent.click(burn);
+    expect(within(withCaptions).getByText(/Upload them separately/)).toBeTruthy();
+    fireEvent.change(within(withCaptions).getByLabelText("File name"), {
+      target: { value: "no-captions" },
+    });
+    fireEvent.click(within(withCaptions).getByRole("button", { name: "Export YouTube video" }));
+    await waitFor(() => expect(opened.client.callsTo("createRender")).toHaveLength(2));
+    expect(opened.client.callsTo("createRender")[1]?.args[1]).toMatchObject({
+      burnCaptions: false,
+    });
+    expect(
+      (await within(panel()).findByTestId(`render-${opened.client.renders[1]!.id}`)).textContent,
+    ).toContain("(no captions, YouTube");
+    expect(client.callsTo("createRender")).toHaveLength(0);
+  });
+
   it("maps every render state to a label and a description", () => {
     for (const status of [
       "queued",

@@ -44,6 +44,10 @@ import type {
 import type { CreateMcpServerInput, ServiceClient } from "../api/service-client.js";
 import {
   generateCaptionClips,
+  captionClipsFromCues,
+  CaptionFileError,
+  parseCaptionFile,
+  type CaptionFileCue,
   proposeTranscriptRemoval,
   reduceEditCommand,
   type TranscriptRemovalProposal,
@@ -385,6 +389,8 @@ export interface EditorStore {
     preset: ExportPresetId;
     fileName: string | null;
     stillAtUs?: number | null;
+    /** False leaves captions out of the picture. Default true. */
+    burnCaptions?: boolean;
   }): Promise<RenderJobV1 | null>;
   cancelRender(renderId: string): Promise<boolean>;
   /** A link to a finished export, to play it or (with `download`) save it. Null on failure. */
@@ -448,6 +454,12 @@ export interface EditorStore {
    * replacing that Track's captions, as one undoable edit. Returns the Track ID.
    */
   generateCaptions(transcriptId: string, trackId: string | "new"): Promise<string | null>;
+  /**
+   * Puts the captions of an SRT or WebVTT file on a caption Track (replacing what is
+   * there) as one undoable edit. Resolves to the Track's id, or null with the reason
+   * announced.
+   */
+  importCaptionFile(contents: string, trackId: string | "new"): Promise<string | null>;
   /** Applies the proposal to the current Timeline through the command pipeline. */
   approveTranscriptProposal(): Promise<boolean>;
   setPreviewQuality(quality: PreviewQualityLevel): void;
@@ -1644,6 +1656,7 @@ export function createEditorStore(options: EditorStoreOptions): EditorStore {
           ...(input.stillAtUs === undefined || input.stillAtUs === null
             ? {}
             : { stillAtUs: input.stillAtUs }),
+          ...(input.burnCaptions === false ? { burnCaptions: false } : {}),
           idempotencyKey: createId(),
         });
         upsertRender(job);
@@ -2011,6 +2024,67 @@ export function createEditorStore(options: EditorStoreOptions): EditorStore {
         transcription: { ...current.transcription, proposal },
       }));
       return true;
+    },
+
+    async importCaptionFile(contents, trackId) {
+      const announce = (message: string) =>
+        setState((now) => ({ ...now, editAnnouncement: message }));
+      let cues: CaptionFileCue[];
+      try {
+        cues = parseCaptionFile(contents);
+      } catch (error) {
+        announce(
+          error instanceof CaptionFileError ? error.message : "The caption file could not be read.",
+        );
+        return null;
+      }
+      let targetId: string | null = trackId;
+      if (trackId === "new") {
+        const variant = activeVariant(state.project.snapshot);
+        if (variant === undefined) return null;
+        targetId = `track-caption-${createId()}`;
+        const order = Math.max(-1, ...variant.tracks.map((track) => track.order)) + 1;
+        const added = await this.dispatchCommand({
+          type: "add_track",
+          variantId: variant.id,
+          track: { id: targetId, kind: "caption", order, rippleEnabled: true },
+        });
+        if (!added) targetId = null;
+      }
+      const current = state.project.snapshot;
+      const variant = activeVariant(current);
+      if (targetId === null || current === null || variant === undefined) return null;
+      const existing = variant.tracks.find((track) => track.id === targetId);
+      const sample = existing?.clips.find((clip) => clip.generatedContent?.type === "caption");
+      const { clips, skipped } = captionClipsFromCues(cues, {
+        style:
+          sample?.generatedContent?.type === "caption"
+            ? { ...sample.generatedContent.style }
+            : { ...DEFAULT_CAPTION_STYLE },
+        idPrefix: `caption-${createId()}`,
+        durationUs: variant.durationUs,
+      });
+      if (clips.length === 0) {
+        announce(
+          "None of the captions fall within the timeline, so nothing was imported. Add the video first.",
+        );
+        return null;
+      }
+      const applied = await this.dispatchCommand({
+        type: "set_caption_clips",
+        variantId: variant.id,
+        trackId: targetId,
+        clips,
+      });
+      if (!applied) return null;
+      announce(
+        `Imported ${String(clips.length)} caption${clips.length === 1 ? "" : "s"}.${
+          skipped === 0
+            ? ""
+            : ` ${String(skipped)} ${skipped === 1 ? "was" : "were"} left out: past the end of the timeline, or overlapping the one before.`
+        }`,
+      );
+      return targetId;
     },
 
     async generateCaptions(transcriptId, trackId) {

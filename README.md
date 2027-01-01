@@ -90,6 +90,9 @@ page lists each file's checksum, so you can check your download.
 
 **AI help, only when you allow it**
 
+- Caption files: save captions as SRT or WebVTT for YouTube, Vimeo or a course platform,
+  import SRT and WebVTT files, and export with captions burned into the picture or left
+  out for a separate file.
 - Speech recognition on your computer (Whisper), in about 40 languages including
   English, French, Spanish, Swahili, Arabic and Hindi. Nothing is uploaded.
 - Transcripts that you can edit by word, captions made from them, and edit plans (cut
@@ -177,6 +180,11 @@ The transcript appears word by word. Click a word to jump there. Select words wi
 until you approve. Then open the **Captions** tab and click **Generate captions**. Click
 a caption on the timeline to edit its text, timing and style.
 
+Under **Caption files** in the same tab, click **.srt** or **.vtt** to save a caption
+track as a file, for example to upload to YouTube or a course platform. To use captions
+made elsewhere, choose the track under **Import onto** and pick a file under **Import a
+caption file**. OpenCut asks before it replaces captions already there.
+
 With a transcript, the **AI plan** tab can propose edits, for example "remove pauses and
 filler words" or "add chapters".
 
@@ -216,7 +224,9 @@ OpenCut keeps it in the frame. Switch between versions with **Edit this version*
 ### 9. Export
 
 Open the **Export** tab, choose the version and a preset, and check the size, length and
-destination. Click **Export YouTube video** (the button names the preset). You can keep
+destination. When the video has captions, **Burn captions into the video** decides whether
+they are part of the picture; turn it off when you upload a caption file separately, so
+viewers can turn captions on and off. Click **Export YouTube video** (the button names the preset). You can keep
 editing while it renders. When it is finished, **Download** saves a copy where you want
 it and **Play here** plays it. To save one frame as a picture, move the playhead and
 click **Save frame as PNG**.

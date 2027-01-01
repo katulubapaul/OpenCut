@@ -1,5 +1,11 @@
 import type { ClipV1, SourceAssetV1, TrackV1, TranscriptV1 } from "@opencut/contracts";
-import { useId, useState, type FormEvent } from "react";
+import {
+  captionCuesOfTrack,
+  formatCaptionFile,
+  MAX_CAPTION_FILE_CHARS,
+  type CaptionFileFormat,
+} from "@opencut/timeline-core";
+import { useId, useRef, useState, type FormEvent } from "react";
 
 import { activeVariant } from "../store/editor-store.js";
 import { orderedTracks } from "../timeline/timeline-geometry.js";
@@ -298,6 +304,7 @@ export function CaptionInspector() {
           })
         )}
       </div>
+      <CaptionFiles />
       <div className="panel-card">
         <h4>Selected caption</h4>
         <SelectedCaption />
@@ -366,6 +373,180 @@ function CaptionGenerator({ transcript }: { transcript: TranscriptV1 }) {
           Generate captions
         </button>
       )}
+    </div>
+  );
+}
+
+/** A file name from the project and track names, safe on every system. */
+function captionFileName(projectName: string, trackLabel: string, format: CaptionFileFormat) {
+  const slug = (text: string) =>
+    text
+      .normalize("NFKD")
+      .replace(/[^\p{L}\p{N}]+/gu, "-")
+      .replace(/^-+|-+$/g, "")
+      .toLowerCase()
+      .slice(0, 60);
+  return `${slug(projectName) || "captions"}-${slug(trackLabel) || "captions"}.${format}`;
+}
+
+/** The text of a chosen file. */
+function readText(file: Blob): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(typeof reader.result === "string" ? reader.result : "");
+    reader.onerror = () => reject(reader.error ?? new Error("The file could not be read."));
+    reader.readAsText(file);
+  });
+}
+
+/** Saves a text file through the browser's download, as the export's Download link does. */
+function download(name: string, contents: string, type: string): void {
+  const url = URL.createObjectURL(new Blob([contents], { type }));
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = name;
+  link.rel = "noopener";
+  document.body.append(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 10_000);
+}
+
+/**
+ * Caption files: download a caption Track as SRT or WebVTT, for YouTube, Vimeo or a
+ * course platform, and import an SRT or WebVTT file onto a caption Track.
+ */
+function CaptionFiles() {
+  const { store } = useEditor();
+  const snapshot = useEditorState((state) => state.project.snapshot);
+  const variant = activeVariant(snapshot);
+  const tracks = variant === undefined ? [] : orderedTracks(variant);
+  const labels = trackLabels(tracks);
+  const captionTracks = tracks.filter((track) => track.kind === "caption");
+  const withCaptions = captionTracks.filter((track) => captionCuesOfTrack(track).length > 0);
+  const [choice, setChoice] = useState("");
+  const [pending, setPending] = useState<{ name: string; contents: string } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
+  const input = useRef<HTMLInputElement>(null);
+  const fileId = useId();
+  const trackId = useId();
+  if (snapshot === null) return null;
+  const target = choice === "" ? (captionTracks[0]?.id ?? "new") : choice;
+  const existing = captionTracks.find((track) => track.id === target)?.clips.length ?? 0;
+
+  function importNow(contents: string): void {
+    setBusy(true);
+    setPending(null);
+    void store.importCaptionFile(contents, target).then(() => {
+      setBusy(false);
+      if (input.current !== null) input.current.value = "";
+    });
+  }
+
+  return (
+    <div className="panel-card" role="group" aria-label="Caption files">
+      <h4>Caption files</h4>
+      {withCaptions.length === 0 ? (
+        <p className="hint">
+          Captions on the timeline can be saved as SRT or WebVTT files, for YouTube or a course
+          platform. There are none yet.
+        </p>
+      ) : (
+        withCaptions.map((track) => {
+          const label = labels.get(track.id) ?? track.id;
+          return (
+            <div key={track.id} className="caption-file-row">
+              <span>
+                {label} ({captionCuesOfTrack(track).length} captions)
+              </span>
+              {(["srt", "vtt"] as const).map((format) => (
+                <button
+                  key={format}
+                  type="button"
+                  aria-label={`Download ${label} as ${format === "srt" ? "SRT" : "WebVTT"}`}
+                  onClick={() =>
+                    download(
+                      captionFileName(snapshot.name, label, format),
+                      formatCaptionFile(format, captionCuesOfTrack(track)),
+                      format === "srt" ? "application/x-subrip" : "text/vtt",
+                    )
+                  }
+                >
+                  {format === "srt" ? ".srt" : ".vtt"}
+                </button>
+              ))}
+            </div>
+          );
+        })
+      )}
+      <div className="field">
+        <label htmlFor={trackId}>Import onto</label>
+        <select
+          id={trackId}
+          value={target}
+          onChange={(event) => {
+            setChoice(event.target.value);
+            setPending(null);
+          }}
+        >
+          {captionTracks.map((track) => (
+            <option key={track.id} value={track.id}>
+              {labels.get(track.id)} ({track.clips.length} captions)
+            </option>
+          ))}
+          <option value="new">New caption track</option>
+        </select>
+      </div>
+      <div className="field">
+        <label htmlFor={fileId}>Import a caption file (.srt or .vtt)</label>
+        <input
+          id={fileId}
+          ref={input}
+          type="file"
+          accept=".srt,.vtt,text/vtt,application/x-subrip"
+          disabled={busy}
+          onChange={(event) => {
+            const file = event.target.files?.[0];
+            setProblem(null);
+            if (file === undefined) return;
+            if (file.size > MAX_CAPTION_FILE_CHARS * 4) {
+              setProblem("The caption file is too large.");
+              return;
+            }
+            void readText(file).then((contents) => {
+              if (existing > 0) setPending({ name: file.name, contents });
+              else importNow(contents);
+            });
+          }}
+        />
+      </div>
+      {problem !== null ? (
+        <p role="alert" className="inline-alert">
+          {problem}
+        </p>
+      ) : null}
+      {pending !== null ? (
+        <span role="alert">
+          {`Replace the ${String(existing)} caption${existing === 1 ? "" : "s"} on ${labels.get(target) ?? target} with ${pending.name}? You can undo this.`}{" "}
+          <button type="button" onClick={() => importNow(pending.contents)}>
+            Replace captions
+          </button>{" "}
+          <button
+            type="button"
+            onClick={() => {
+              setPending(null);
+              if (input.current !== null) input.current.value = "";
+            }}
+          >
+            Keep current captions
+          </button>
+        </span>
+      ) : null}
+      <p className="hint">
+        Imported captions keep their times, so the file should match the video from its start.
+        Captions keep the style of the track they go on.
+      </p>
     </div>
   );
 }
