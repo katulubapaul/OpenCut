@@ -28,7 +28,10 @@ export function validateReplaceAsset(
     .filter((clip) => clip.assetId === from.id);
   if (clips.length === 0) errors.push(`No clip in this version plays asset ${from.id}`);
   for (const clip of clips) {
-    if (clip.sourceStartUs + clip.sourceDurationUs > to.probe.durationUs + 1_000) {
+    if (
+      to.kind !== "image" &&
+      clip.sourceStartUs + clip.sourceDurationUs > to.probe.durationUs + 1_000
+    ) {
       errors.push(`Clip ${clip.id} source range exceeds asset ${to.id}`);
     }
   }

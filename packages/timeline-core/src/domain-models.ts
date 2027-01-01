@@ -248,7 +248,12 @@ function validateAssetCompatibility(
   }
 
   const sourceEndUs = clip.sourceStartUs + clip.sourceDurationUs;
-  if (Number.isSafeInteger(sourceEndUs) && sourceEndUs > asset.probe.durationUs) {
+  // A still picture can be held for any length (see validateClipForTrack).
+  if (
+    Number.isSafeInteger(sourceEndUs) &&
+    sourceEndUs > asset.probe.durationUs &&
+    asset.kind !== "image"
+  ) {
     invariant(issues, path, `Clip source interval exceeds Source Asset ${asset.id} duration`);
   }
 }
