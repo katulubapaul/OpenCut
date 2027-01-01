@@ -64,6 +64,8 @@ page lists each file's checksum, so you can check your download.
   and opacity.
 - Annotations to point at things: arrows that draw themselves, boxes, circles,
   highlighter marks, spotlights and numbered step badges, with fades.
+- Keyboard shortcuts shown as key caps (press the keys to fill them in, such as
+  Ctrl + Shift + P), and click ripples that show where you clicked in a tutorial.
 - Zoom and pan into part of the picture, so small text, code or menus in a screen
   recording can be read. It eases in and out smoothly.
 - Blur, to hide a face, a name or a screen.

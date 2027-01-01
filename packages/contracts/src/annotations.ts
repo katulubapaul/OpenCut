@@ -1,9 +1,10 @@
 /*
- * Annotations: arrows, boxes, circles, highlighter marks, spotlights and numbered step
- * badges drawn over a lesson to point at things. Each is set by two points on the canvas
- * (fractions of its width and height): an arrow runs from the first to the second; every
- * other shape fills the rectangle between them. The Preview and the export draw them
- * with the same code.
+ * Annotations: arrows, boxes, circles, highlighter marks, spotlights, numbered step
+ * badges, keyboard shortcuts (key caps such as Ctrl + Shift + P) and click ripples drawn
+ * over a lesson to point at things. Each is set by two points on the canvas (fractions of
+ * its width and height): an arrow runs from the first to the second; every other shape
+ * fills the rectangle between them. The Preview and the export draw them with the same
+ * code.
  */
 
 export const ANNOTATION_SHAPES = [
@@ -13,6 +14,8 @@ export const ANNOTATION_SHAPES = [
   "highlight",
   "spotlight",
   "step",
+  "keys",
+  "click",
 ] as const;
 export type AnnotationShape = (typeof ANNOTATION_SHAPES)[number];
 
@@ -22,12 +25,93 @@ export const MAX_ANNOTATION_STROKE_PX = 40;
 /** How long an arrow takes to draw itself from its tail to its tip. */
 export const ARROW_DRAW_US = 300_000;
 
-/** How far an arrow has drawn itself `atUs` after it appears: 0 to 1. Other shapes: 1. */
+/** How long key caps take to pop in, and a click's ripple to spread and fade. */
+export const KEYS_POP_US = 160_000;
+export const CLICK_RIPPLE_US = 600_000;
+
+/** Longest text of a step badge, and of a keyboard shortcut. */
+export const MAX_STEP_LABEL = 3;
+export const MAX_KEYS_LABEL = 60;
+
+/**
+ * How far an annotation's entrance has gone `atUs` after it appears, 0 to 1: an arrow
+ * drawing itself, key caps popping in, a click's ripple spreading. Other shapes: 1.
+ */
 export function annotationProgress(shape: AnnotationShape, atUs: number): number {
-  if (shape !== "arrow") return 1;
-  const t = Math.min(1, Math.max(0, atUs / ARROW_DRAW_US));
-  // Ease out: quick at first, settling on the tip.
+  const length =
+    shape === "arrow"
+      ? ARROW_DRAW_US
+      : shape === "keys"
+        ? KEYS_POP_US
+        : shape === "click"
+          ? CLICK_RIPPLE_US
+          : 0;
+  if (length === 0) return 1;
+  const t = Math.min(1, Math.max(0, atUs / length));
+  // Ease out: quick at first, then settling.
   return 1 - (1 - t) ** 3;
+}
+
+/**
+ * The keys of a shortcut, in order: "Ctrl+Shift+P" and "Ctrl + Shift + P" give Ctrl,
+ * Shift, P. A "+" on its own is the plus key, so "Ctrl++" gives Ctrl, +.
+ */
+export function keyCaps(label: string): string[] {
+  const keys: string[] = [];
+  for (const match of label.trim().matchAll(/\s*([^+\s][^+]*?|\+)\s*(?:\+|$)/g)) {
+    const key = match[1]?.trim() ?? "";
+    if (key.length > 0) keys.push(key);
+  }
+  return keys;
+}
+
+/**
+ * The text that means a pressed shortcut, from a keyboard event: modifiers first, in the
+ * order Windows and macOS show them, then the key. Null for a modifier pressed alone.
+ */
+export function shortcutFromKeyboard(
+  event: {
+    readonly key: string;
+    readonly ctrlKey: boolean;
+    readonly altKey: boolean;
+    readonly shiftKey: boolean;
+    readonly metaKey: boolean;
+  },
+  apple: boolean,
+): string | null {
+  if (
+    ["Control", "Alt", "Shift", "Meta", "OS", "AltGraph", "Dead", "Unidentified"].includes(
+      event.key,
+    )
+  ) {
+    return null;
+  }
+  const NAMES: Readonly<Record<string, string>> = {
+    " ": "Space",
+    ArrowUp: "↑",
+    ArrowDown: "↓",
+    ArrowLeft: "←",
+    ArrowRight: "→",
+    Escape: "Esc",
+    Delete: "Del",
+    PageUp: "Page Up",
+    PageDown: "Page Down",
+  };
+  const key = NAMES[event.key] ?? (event.key.length === 1 ? event.key.toUpperCase() : event.key);
+  const keys = apple
+    ? [
+        event.ctrlKey ? "Control" : "",
+        event.altKey ? "Option" : "",
+        event.shiftKey ? "Shift" : "",
+        event.metaKey ? "Cmd" : "",
+      ]
+    : [
+        event.ctrlKey ? "Ctrl" : "",
+        event.metaKey ? "Win" : "",
+        event.altKey ? "Alt" : "",
+        event.shiftKey ? "Shift" : "",
+      ];
+  return [...keys.filter((item) => item.length > 0), key].join(" + ");
 }
 
 /** The rectangle between the two points, as fractions of the canvas. */

@@ -2,7 +2,7 @@ import { z } from "zod";
 
 import { ClipAnimationV1Schema, TextStyleV1Schema, TransitionV1Schema } from "./overlays.js";
 import { MAX_ZOOM_RAMP_US, MAX_ZOOM_SCALE, MIN_ZOOM_SCALE } from "./zoom.js";
-import { ANNOTATION_SHAPES, MAX_ANNOTATION_STROKE_PX } from "./annotations.js";
+import { ANNOTATION_SHAPES, MAX_ANNOTATION_STROKE_PX, MAX_KEYS_LABEL } from "./annotations.js";
 
 import {
   IdSchema,
@@ -131,8 +131,11 @@ export const AnnotationFields = {
   /** #rrggbb. A spotlight dims with black whatever its colour. */
   color: z.string().regex(/^#[0-9a-fA-F]{6}$/),
   strokeWidthPx: z.number().min(1).max(MAX_ANNOTATION_STROKE_PX),
-  /** The text in a step badge, such as "1" or "A". */
-  label: z.string().max(3),
+  /**
+   * The text in a step badge, such as "1" or "A" (up to 3 characters), or the keys of a
+   * shortcut, such as "Ctrl + Shift + P" (see keyCaps).
+   */
+  label: z.string().max(MAX_KEYS_LABEL),
 };
 
 export const GeneratedContentSchema = z.discriminatedUnion("type", [
@@ -159,7 +162,7 @@ export const GeneratedContentSchema = z.discriminatedUnion("type", [
     .strict(),
   z
     .object({
-      /** An arrow, box, circle, highlight, spotlight or step badge (see annotations.ts). */
+      /** An arrow, box, circle, highlight, spotlight, step badge, shortcut or click (see annotations.ts). */
       type: z.literal("annotation"),
       ...AnnotationFields,
     })

@@ -20,7 +20,7 @@ Status: ✅ done (merged), 🔧 in progress, ⬜ planned.
 ## 2. Teaching and tutorials
 
 - ✅ Import slides from a PDF
-- ⬜ Keystroke and click overlays
+- 🔧 Keystroke and click overlays
 - ⬜ Code callouts with syntax colours and highlighted lines
 - ⬜ Speed up dead time (no speech) automatically
 - ⬜ Green screen (chroma key)
