@@ -25,8 +25,8 @@ Status: ✅ done (merged), 🔧 in progress, ⬜ planned.
 - ✅ Speed up dead time (no speech) automatically
 - ✅ Green screen (chroma key)
 - ✅ Brand kit: logo, colours, fonts, intro and outro
-- 🔧 Automatic hiding of private information on screen (emails, passwords, keys)
-- 🔧 Lesson templates, "Pause and try" cards and quiz cards
+- ✅ Automatic hiding of private information on screen (emails, passwords, keys)
+- ✅ Lesson templates, "Pause and try" cards and quiz cards
 - 🔧 Maths equations (LaTeX)
 - ⬜ Short vertical clips from the chapters of a long lecture
 - ⬜ Export for course platforms: MP4 with captions, chapters and transcript
