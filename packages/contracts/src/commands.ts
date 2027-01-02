@@ -99,6 +99,23 @@ export const EditCommandV1Schema = z.discriminatedUnion("type", [
     .strict(),
   z
     .object({
+      /**
+       * Makes room at `atUs`: on every Track, Clips that start there or later, and
+       * Markers, move later by `durationUs` (for an intro before the lesson). No Clip may
+       * run across `atUs`.
+       */
+      type: z.literal("insert_timeline_gap"),
+      ...commandTargetSchema,
+      atUs: TimeUsSchema,
+      durationUs: z
+        .number()
+        .int()
+        .positive()
+        .max(24 * 3_600_000_000),
+    })
+    .strict(),
+  z
+    .object({
       type: z.literal("remove_timeline_range"),
       ...commandTargetSchema,
       range: TimeRangeSchema,

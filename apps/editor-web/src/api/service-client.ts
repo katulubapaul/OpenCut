@@ -5,6 +5,9 @@ import {
   HistoryRequestV1Schema,
   ImportAssetsRequestV1Schema,
   ImportSlidesRequestV1Schema,
+  BrandKitResponseV1Schema,
+  SaveBrandKitRequestV1Schema,
+  type BrandKitV1,
   CaptureFrameRequestV1Schema,
   CleanAudioRequestV1Schema,
   type CleanAudioRequestV1,
@@ -225,6 +228,10 @@ export interface ServiceClient {
     projectId: string,
     input: Omit<CleanAudioRequestV1, "schemaVersion">,
   ): Promise<ImportAssetsResponseV1>;
+  /** The brand kit kept for this computer, or null before one is saved. */
+  getBrandKit(): Promise<BrandKitV1 | null>;
+  /** Replaces the brand kit (null removes it). */
+  saveBrandKit(brandKit: BrandKitV1 | null): Promise<void>;
   /** Draws each page of a PDF as a picture in the Project and imports them in page order. */
   importSlides(projectId: string, sourceUri: string): Promise<ImportAssetsResponseV1>;
   /** Saves one frame of a video asset as a picture in the Project and imports it. */
@@ -352,7 +359,7 @@ export function createServiceClient(options: ServiceClientOptions): ServiceClien
   }
 
   async function request<S extends z.ZodTypeAny>(
-    method: "GET" | "POST" | "DELETE",
+    method: "GET" | "POST" | "PUT" | "DELETE",
     path: string,
     responseSchema: S,
     body?: unknown,
@@ -681,6 +688,18 @@ export function createServiceClient(options: ServiceClientOptions): ServiceClien
         undefined,
         Math.max(timeoutMs, RECORDING_UPLOAD_TIMEOUT_MS),
       );
+    },
+
+    async getBrandKit() {
+      return (await request("GET", "/api/brand-kit", BrandKitResponseV1Schema)).brandKit;
+    },
+
+    async saveBrandKit(brandKit) {
+      const body = validateRequest(SaveBrandKitRequestV1Schema, {
+        schemaVersion: CONTRACT_SCHEMA_VERSION,
+        brandKit,
+      });
+      await request("PUT", "/api/brand-kit", BrandKitResponseV1Schema, body);
     },
 
     async importSlides(projectId, sourceUri) {

@@ -23,8 +23,8 @@ Status: ✅ done (merged), 🔧 in progress, ⬜ planned.
 - ✅ Keystroke and click overlays
 - ✅ Code callouts with syntax colours and highlighted lines
 - ✅ Speed up dead time (no speech) automatically
-- 🔧 Green screen (chroma key)
-- ⬜ Brand kit: logo, colours, fonts, intro and outro
+- ✅ Green screen (chroma key)
+- 🔧 Brand kit: logo, colours, fonts, intro and outro
 - ⬜ Automatic hiding of private information on screen (emails, passwords, keys)
 - ⬜ Lesson templates, "Pause and try" cards and quiz cards
 - ⬜ Maths equations (LaTeX)

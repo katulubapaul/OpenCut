@@ -88,6 +88,12 @@ page lists each file's checksum, so you can check your download.
 - Ducking, which lowers music while someone speaks, and loudness levelling, which makes
   clips equally loud.
 
+**Brand kit**
+
+- Keep your logo, colours, fonts, intro and outro in a brand kit on your computer, and
+  apply it to any lesson in one go: the intro before it, the outro after it, the logo in
+  a corner, and titles in your fonts and colours.
+
 **Versions for each platform**
 
 - Make horizontal (16:9), vertical (9:16), square (1:1) and portrait (4:5) versions of

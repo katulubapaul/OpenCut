@@ -610,3 +610,54 @@ export type ExportOptionsResponseV1 = z.infer<typeof ExportOptionsResponseV1Sche
 export type RenderFileUrlResponseV1 = z.infer<typeof RenderFileUrlResponseV1Schema>;
 export type RenderJobResponseV1 = z.infer<typeof RenderJobResponseV1Schema>;
 export type RenderJobListResponseV1 = z.infer<typeof RenderJobListResponseV1Schema>;
+
+/*
+ * A brand kit: the look a teacher or school gives every lesson. It is kept by the Local
+ * Service for this computer, not in a Project, and applied to a Project on request.
+ * Files are paths in the import folders, imported when the kit is applied.
+ */
+const HexColorSchema = z.string().regex(/^#[0-9a-fA-F]{6}$/);
+
+export const BRAND_LOGO_CORNERS = ["top_left", "top_right", "bottom_left", "bottom_right"] as const;
+
+export const BrandKitV1Schema = z
+  .object({
+    name: z.string().trim().min(1).max(80),
+    colors: z
+      .object({
+        /** Titles and other text. */
+        text: HexColorSchema,
+        /** Boxes behind text, and highlights. */
+        accent: HexColorSchema,
+      })
+      .strict(),
+    /** Bundled Font ids for titles and for other text. */
+    headingFontId: z.string().min(1).max(64),
+    bodyFontId: z.string().min(1).max(64),
+    logo: z
+      .object({
+        sourceUri: z.string().min(1).max(32_767),
+        corner: z.enum(BRAND_LOGO_CORNERS),
+        /** Width as a percentage of the picture's width. */
+        sizePercent: z.number().min(3).max(40),
+        opacity: z.number().min(0.1).max(1),
+      })
+      .strict()
+      .nullable(),
+    /** A video or picture played before the lesson, and one after it. */
+    introUri: z.string().min(1).max(32_767).nullable(),
+    outroUri: z.string().min(1).max(32_767).nullable(),
+  })
+  .strict();
+
+export type BrandKitV1 = z.infer<typeof BrandKitV1Schema>;
+
+export const BrandKitResponseV1Schema = z
+  .object({ brandKit: BrandKitV1Schema.nullable() })
+  .strict();
+
+export const SaveBrandKitRequestV1Schema = z
+  .object({ ...versionedRequest, brandKit: BrandKitV1Schema.nullable() })
+  .strict();
+
+export type SaveBrandKitRequestV1 = z.infer<typeof SaveBrandKitRequestV1Schema>;

@@ -1,3 +1,4 @@
+import { BrandPanel } from "./BrandPanel.js";
 import type { MicrophoneAccess } from "../audio/microphone.js";
 import type { ScreenRecorderAccess } from "../recording/screen-recorder.js";
 import { Children, useEffect, useRef, type CSSProperties, type ReactNode } from "react";
@@ -172,6 +173,7 @@ export function EditorShell({
               annotate: <AnnotatePanel />,
               transitions: <TransitionsPanel />,
               layout: <LayoutPanel />,
+              brand: <BrandPanel />,
               plan: <PlanDrawer />,
               mcp: <McpPanel />,
               export: <ExportPanel />,

@@ -2,6 +2,7 @@ import { fontCoverage, type CodePointRanges } from "@opencut/fonts";
 import { removedTransitions } from "@opencut/timeline-core";
 import { transitionKind } from "@opencut/transitions";
 import type {
+  BrandKitV1,
   CleanAudioRequestV1,
   CommandEnvelopeV1,
   FileListingResponseV1,
@@ -55,6 +56,7 @@ import {
 } from "@opencut/timeline-core";
 import { MediaUrlCache } from "../preview/media-url-cache.js";
 import { buildAddSlidesCommands } from "../timeline/timeline-edits.js";
+import type { BrandParts } from "../brand/brand-apply.js";
 import { clampZoomIndex, DEFAULT_ZOOM_INDEX } from "../timeline/timeline-geometry.js";
 import type { TransitionPlaceRef } from "../transitions/transition-places.js";
 
@@ -495,6 +497,20 @@ export interface EditorStore {
   save(): Promise<boolean>;
   resync(reason?: ResyncReason): Promise<void>;
   setSelection(clips: readonly ClipRef[]): void;
+  /** The brand kit kept for this computer. */
+  loadBrandKit(): Promise<
+    { ok: true; brandKit: BrandKitV1 | null } | { ok: false; message: string }
+  >;
+  saveBrandKit(brandKit: BrandKitV1 | null): Promise<{ ok: true } | { ok: false; message: string }>;
+  /**
+   * Applies a brand kit to the active version: imports its files, then adds the intro,
+   * outro and logo and restyles the text (see brand-apply.ts). Resolves with what was
+   * done and what could not be.
+   */
+  applyBrandKit(
+    brandKit: BrandKitV1,
+    parts: BrandParts,
+  ): Promise<{ done: string[]; problems: string[] }>;
   /** Starts (a Clip) or stops (null) picking a green screen colour from the Preview. */
   setKeyColorPick(ref: ClipRef | null): void;
   /** Plays a Clip's animation in the Preview without moving the playhead. */
@@ -613,6 +629,7 @@ const COMMAND_LABELS: Readonly<Record<EditCommandV1["type"], string>> = {
   delete_clip: "delete clip",
   remove_timeline_range: "remove range",
   speed_up_timeline_ranges: "speed-up of pauses",
+  insert_timeline_gap: "room for an intro",
   update_caption: "caption edit",
   set_caption_clips: "caption change",
   add_track: "new track",
@@ -2441,6 +2458,63 @@ export function createEditorStore(options: EditorStoreOptions): EditorStore {
 
     setTransitionTarget(target) {
       setState((current) => ({ ...current, transitionTarget: target }));
+    },
+
+    async loadBrandKit() {
+      try {
+        return { ok: true as const, brandKit: await client.getBrandKit() };
+      } catch (error) {
+        return { ok: false as const, message: toServiceError(error).message };
+      }
+    },
+
+    async saveBrandKit(brandKit) {
+      try {
+        await client.saveBrandKit(brandKit);
+        return { ok: true as const };
+      } catch (error) {
+        return { ok: false as const, message: toServiceError(error).message };
+      }
+    },
+
+    async applyBrandKit(brandKit, parts) {
+      const wanted = {
+        logo: parts.logo ? (brandKit.logo?.sourceUri ?? null) : null,
+        intro: parts.intro ? brandKit.introUri : null,
+        outro: parts.outro ? brandKit.outroUri : null,
+      };
+      const uris = Object.values(wanted).filter((uri): uri is string => uri !== null);
+      const assets: { logo?: SourceAssetV1; intro?: SourceAssetV1; outro?: SourceAssetV1 } = {};
+      const problems: string[] = [];
+      if (uris.length > 0) {
+        const unique = [...new Set(uris)];
+        const result = await store.importAssets(unique);
+        if (result === null)
+          return { done: [], problems: ["The brand files could not be imported."] };
+        for (const rejected of result.rejected) {
+          problems.push(`${rejected.displayName}: ${rejected.message}`);
+        }
+        for (const part of ["logo", "intro", "outro"] as const) {
+          const uri = wanted[part];
+          if (uri === null) continue;
+          const accepted = result.accepted.find((entry) => entry.index === unique.indexOf(uri));
+          if (accepted !== undefined) assets[part] = accepted.asset;
+        }
+      }
+      const snapshot = state.project.snapshot;
+      if (snapshot === null) return { done: [], problems };
+      // Loaded when used, so opening OpenCut does not wait for it.
+      const { buildBrandCommands } = await import("../brand/brand-apply.js");
+      const built = buildBrandCommands(snapshot, brandKit, parts, assets, createId);
+      for (const command of built.commands) {
+        if (!(await store.dispatchCommand(command))) {
+          return {
+            done: [],
+            problems: [...problems, ...built.problems, "An edit failed; the rest was not applied."],
+          };
+        }
+      }
+      return { done: built.done, problems: [...problems, ...built.problems] };
     },
 
     setKeyColorPick(ref) {

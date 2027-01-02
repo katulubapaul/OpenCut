@@ -31,6 +31,7 @@ export type InspectorTabId =
   | "zoom"
   | "transitions"
   | "layout"
+  | "brand"
   | "export"
   | "plan"
   | "mcp";
@@ -55,6 +56,7 @@ export const INSPECTOR_TABS: readonly InspectorTab[] = [
   { id: "zoom", label: "Zoom", headingId: "zoom-heading" },
   { id: "transitions", label: "Transitions", headingId: "transitions-heading" },
   { id: "layout", label: "Layout", headingId: "layout-heading" },
+  { id: "brand", label: "Brand", headingId: "brand-heading" },
   { id: "plan", label: "AI plan", headingId: "plan-heading" },
   { id: "mcp", label: "MCP", headingId: "mcp-heading" },
   { id: "export", label: "Export", headingId: "export-heading" },
