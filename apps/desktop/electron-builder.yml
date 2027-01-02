@@ -17,6 +17,13 @@ files:
   # OpenCut's own packages need only their built files (and the fonts).
   - "!**/node_modules/@opencut/*/{src,tsconfig.json,tsconfig.build.json,vite.config.ts,index.html}"
   - "!**/node_modules/@opencut/*/dist/**/*.{map,d.ts}"
+  # Tesseract (finding private information) loads its full builds from the .wasm files
+  # in Node (tesseract.js's Node loader never picks the "-lstm" ones), with the small
+  # English model: the browser copies, the "-lstm" builds and the large model are left
+  # out (about 45 MB).
+  - "!**/node_modules/tesseract.js-core/*.wasm.js"
+  - "!**/node_modules/tesseract.js-core/*-lstm.{js,wasm}"
+  - "!**/node_modules/@tesseract.js-data/eng/4.0.0/**"
 # FFmpeg and FFprobe placed in vendor/ffmpeg/<os>/ (linux or win) by scripts/fetch-ffmpeg.mjs
 # are shipped next to the app and used instead of the ones on PATH, with their licence and
 # where to get their source (FFMPEG-LICENSE.txt, FFMPEG-SOURCE.txt). See README.md.

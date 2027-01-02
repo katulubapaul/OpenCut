@@ -661,3 +661,55 @@ export const SaveBrandKitRequestV1Schema = z
   .strict();
 
 export type SaveBrandKitRequestV1 = z.infer<typeof SaveBrandKitRequestV1Schema>;
+
+/*
+ * Finding private information on screen: the Local Service reads the text in a video's
+ * frames (OCR, on this computer) and reports what looks private, so the editor can blur
+ * it. Times are in the asset's source time; regions are fractions of its frame.
+ */
+export const PRIVACY_KINDS = ["email", "api_key", "password", "card_number", "phone"] as const;
+export type PrivacyKind = (typeof PRIVACY_KINDS)[number];
+
+/** Longest stretch of a video scanned in one request. */
+export const MAX_PRIVACY_SCAN_US = 30 * 60 * 1_000_000;
+
+export const PrivacyScanRequestV1Schema = z
+  .object({
+    ...versionedRequest,
+    assetId: z.string().min(1).max(256),
+    sourceStartUs: z.number().int().nonnegative(),
+    sourceDurationUs: z.number().int().positive().max(MAX_PRIVACY_SCAN_US),
+  })
+  .strict();
+
+export type PrivacyScanRequestV1 = z.infer<typeof PrivacyScanRequestV1Schema>;
+
+export const PrivacyFindingV1Schema = z
+  .object({
+    kind: z.enum(PRIVACY_KINDS),
+    /** The text with most of it hidden, such as "sk-p…tUv", to recognise it by. */
+    preview: z.string().max(80),
+    startUs: z.number().int().nonnegative(),
+    endUs: z.number().int().positive(),
+    region: z
+      .object({
+        x: z.number().min(0).max(1),
+        y: z.number().min(0).max(1),
+        width: z.number().min(0).max(1),
+        height: z.number().min(0).max(1),
+      })
+      .strict(),
+  })
+  .strict();
+
+export type PrivacyFindingV1 = z.infer<typeof PrivacyFindingV1Schema>;
+
+export const PrivacyScanResponseV1Schema = z
+  .object({
+    findings: z.array(PrivacyFindingV1Schema),
+    /** Frames read: one per second where the picture changed. */
+    framesRead: z.number().int().nonnegative(),
+  })
+  .strict();
+
+export type PrivacyScanResponseV1 = z.infer<typeof PrivacyScanResponseV1Schema>;

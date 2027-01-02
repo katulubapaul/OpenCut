@@ -1,3 +1,4 @@
+import { MAX_PRIVACY_SCAN_US } from "@opencut/contracts";
 import { fontCoverage, type CodePointRanges } from "@opencut/fonts";
 import { removedTransitions } from "@opencut/timeline-core";
 import { transitionKind } from "@opencut/transitions";
@@ -57,6 +58,7 @@ import {
 import { MediaUrlCache } from "../preview/media-url-cache.js";
 import { buildAddSlidesCommands } from "../timeline/timeline-edits.js";
 import type { BrandParts } from "../brand/brand-apply.js";
+import type { PlacedFinding } from "../timeline/privacy-blurs.js";
 import { clampZoomIndex, DEFAULT_ZOOM_INDEX } from "../timeline/timeline-geometry.js";
 import type { TransitionPlaceRef } from "../transitions/transition-places.js";
 
@@ -497,6 +499,16 @@ export interface EditorStore {
   save(): Promise<boolean>;
   resync(reason?: ResyncReason): Promise<void>;
   setSelection(clips: readonly ClipRef[]): void;
+  /**
+   * Reads the text of a video clip (on this computer) and finds what looks private: where
+   * and when it shows in the clip. Nothing changes until the findings are blurred.
+   */
+  scanClipPrivacy(
+    ref: ClipRef,
+  ): Promise<
+    | { ok: true; placed: PlacedFinding[]; framesRead: number }
+    | { ok: false; error: StructuredError | null }
+  >;
   /** The brand kit kept for this computer. */
   loadBrandKit(): Promise<
     { ok: true; brandKit: BrandKitV1 | null } | { ok: false; message: string }
@@ -2458,6 +2470,34 @@ export function createEditorStore(options: EditorStoreOptions): EditorStore {
 
     setTransitionTarget(target) {
       setState((current) => ({ ...current, transitionTarget: target }));
+    },
+
+    async scanClipPrivacy(ref) {
+      const snapshot = state.project.snapshot;
+      const clip = activeVariant(snapshot)
+        ?.tracks.find((track) => track.id === ref.trackId)
+        ?.clips.find((item) => item.id === ref.clipId);
+      if (snapshot === null || clip?.assetId == null) return { ok: false as const, error: null };
+      const operationId = beginOperation("import_assets", "Looking for private information");
+      try {
+        const result = await client.scanPrivacy(snapshot.projectId, {
+          assetId: clip.assetId,
+          sourceStartUs: clip.sourceStartUs,
+          sourceDurationUs: Math.min(clip.sourceDurationUs, MAX_PRIVACY_SCAN_US),
+        });
+        const current = state.project.snapshot;
+        if (current === null) return { ok: false as const, error: null };
+        const { placeFindings } = await import("../timeline/privacy-blurs.js");
+        return {
+          ok: true as const,
+          placed: placeFindings(current, ref, result.findings),
+          framesRead: result.framesRead,
+        };
+      } catch (error) {
+        return { ok: false as const, error: toServiceError(error).toStructured() };
+      } finally {
+        endOperation(operationId);
+      }
     },
 
     async loadBrandKit() {

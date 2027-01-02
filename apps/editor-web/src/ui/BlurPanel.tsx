@@ -5,6 +5,7 @@ import { activeVariant } from "../store/editor-store.js";
 import { buildAddBlur } from "../timeline/timeline-edits.js";
 import { useEditor, useEditorState } from "./editor-context.js";
 import { NumberField } from "./fields.js";
+import { PrivacyScan } from "./PrivacyScan.js";
 
 /*
  * The Blur tab: add a blur at the playhead to hide a face, a name, or a screen, and set
@@ -159,6 +160,11 @@ export function BlurPanel() {
           {error}
         </p>
       ) : null}
+      {ref !== undefined &&
+      clip !== undefined &&
+      snapshot.assets[clip.assetId ?? ""]?.kind === "video" ? (
+        <PrivacyScan key={`${ref.trackId}:${ref.clipId}`} clipRef={ref} />
+      ) : null}
       {ref !== undefined && content !== null ? (
         <BlurEditor
           key={`${ref.trackId}:${ref.clipId}`}
@@ -171,7 +177,8 @@ export function BlurPanel() {
         <p className="hint" data-testid="blur-selection-hint">
           Hide a face, a name, or a screen: add a blur at the playhead, then set where it is. It
           blurs everything below it on the Timeline for 3 seconds; trim it to change that. Select a
-          blur on the Timeline to change it.
+          blur on the Timeline to change it, or a screen recording to find private information in
+          it.
         </p>
       )}
     </section>

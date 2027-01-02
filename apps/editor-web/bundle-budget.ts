@@ -20,7 +20,9 @@ export interface BundleBudget {
 }
 
 export const EDITOR_BUNDLE_BUDGET: BundleBudget = {
-  entryKb: 130,
+  // 132 from 130 for the privacy scan: the service client's request and answer checks
+  // (0.3 kB over); finding and placing blurs load only when used.
+  entryKb: 132,
   lazyChunkKb: 80,
   // 205 from 200 for code callouts: their syntax colouring (packages/contracts/src/code.ts,
   // 3.3 kB compressed) is drawn by the Preview, so it ships with the editor.
