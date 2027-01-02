@@ -109,6 +109,7 @@ export class ProjectBuilder {
       ...(overrides.fadeOutUs === undefined ? {} : { fadeOutUs: overrides.fadeOutUs }),
       ...(overrides.color === undefined ? {} : { color: overrides.color }),
       ...(overrides.chromaKey === undefined ? {} : { chromaKey: overrides.chromaKey }),
+      ...(overrides.equation === undefined ? {} : { equation: overrides.equation }),
     };
     this.assertClip(clip, asset);
     track.clips.push(clone(clip));

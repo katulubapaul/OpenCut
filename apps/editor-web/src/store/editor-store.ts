@@ -56,7 +56,7 @@ import {
   type TranscriptRemovalProposal,
 } from "@opencut/timeline-core";
 import { MediaUrlCache } from "../preview/media-url-cache.js";
-import { buildAddSlidesCommands } from "../timeline/timeline-edits.js";
+import { buildAddEquation, buildAddSlidesCommands } from "../timeline/timeline-edits.js";
 import type { BrandParts } from "../brand/brand-apply.js";
 import type { PlacedFinding } from "../timeline/privacy-blurs.js";
 import { clampZoomIndex, DEFAULT_ZOOM_INDEX } from "../timeline/timeline-geometry.js";
@@ -500,6 +500,15 @@ export interface EditorStore {
   resync(reason?: ResyncReason): Promise<void>;
   setSelection(clips: readonly ClipRef[]): void;
   /**
+   * Makes a picture of a LaTeX equation and puts it at the playhead (or, with `ref`, in
+   * place of that equation Clip's picture). Resolves with the Clip, or the mistake.
+   */
+  saveEquation(
+    latex: string,
+    color: string,
+    ref?: ClipRef,
+  ): Promise<{ ok: true; ref: ClipRef } | { ok: false; error: StructuredError | null }>;
+  /**
    * Reads the text of a video clip (on this computer) and finds what looks private: where
    * and when it shows in the clip. Nothing changes until the findings are blurred.
    */
@@ -666,6 +675,7 @@ const COMMAND_LABELS: Readonly<Record<EditCommandV1["type"], string>> = {
   set_ducking: "ducking change",
   set_clip_color: "colour change",
   set_clip_chroma_key: "green screen change",
+  set_clip_equation: "equation edit",
   update_blur: "blur change",
   update_zoom: "zoom change",
   update_annotation: "annotation change",
@@ -2470,6 +2480,55 @@ export function createEditorStore(options: EditorStoreOptions): EditorStore {
 
     setTransitionTarget(target) {
       setState((current) => ({ ...current, transitionTarget: target }));
+    },
+
+    async saveEquation(latex, color, ref) {
+      const snapshot = state.project.snapshot;
+      if (snapshot === null) return { ok: false as const, error: null };
+      const operationId = beginOperation("import_assets", "Making the equation");
+      let assetId: string;
+      try {
+        const result = await client.renderEquation(snapshot.projectId, latex, color);
+        const asset = result.accepted[0]?.asset;
+        if (asset === undefined) return { ok: false as const, error: null };
+        assetId = asset.id;
+        acceptSnapshot(await client.loadProject(snapshot.projectId));
+      } catch (error) {
+        return { ok: false as const, error: toServiceError(error).toStructured() };
+      } finally {
+        endOperation(operationId);
+      }
+      const current = state.project.snapshot;
+      if (current === null) return { ok: false as const, error: null };
+      if (ref !== undefined) {
+        const done = await store.dispatchCommand({
+          type: "set_clip_equation",
+          variantId: current.activeVariantId,
+          trackId: ref.trackId,
+          clipId: ref.clipId,
+          assetId,
+          equation: { latex, color },
+        });
+        if (done) setState((now) => ({ ...now, editAnnouncement: "The equation is changed." }));
+        return done ? { ok: true as const, ref } : { ok: false as const, error: null };
+      }
+      const clipId = createId();
+      const placed = buildAddEquation(current, assetId, { latex, color }, state.playheadUs, {
+        clipId,
+        trackId: createId(),
+      });
+      if (!placed.ok) return { ok: false as const, error: null };
+      for (const command of placed.commands) {
+        if (!(await store.dispatchCommand(command))) return { ok: false as const, error: null };
+      }
+      const added = { trackId: placed.trackId, clipId };
+      store.setSelection([added]);
+      setState((now) => ({
+        ...now,
+        editAnnouncement:
+          "Added the equation at the playhead. Drag it on the Preview to move it, or trim it on the Timeline.",
+      }));
+      return { ok: true as const, ref: added };
     },
 
     async scanClipPrivacy(ref) {

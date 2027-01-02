@@ -7,6 +7,7 @@ import {
   ImportSlidesRequestV1Schema,
   BrandKitResponseV1Schema,
   PrivacyScanRequestV1Schema,
+  RenderEquationRequestV1Schema,
   PrivacyScanResponseV1Schema,
   type PrivacyScanRequestV1,
   type PrivacyScanResponseV1,
@@ -232,6 +233,8 @@ export interface ServiceClient {
     projectId: string,
     input: Omit<CleanAudioRequestV1, "schemaVersion">,
   ): Promise<ImportAssetsResponseV1>;
+  /** Makes a picture of a LaTeX equation in the Project and imports it. */
+  renderEquation(projectId: string, latex: string, color: string): Promise<ImportAssetsResponseV1>;
   /** Reads the text in part of a video and reports what looks private. */
   scanPrivacy(
     projectId: string,
@@ -696,6 +699,20 @@ export function createServiceClient(options: ServiceClientOptions): ServiceClien
         body,
         undefined,
         Math.max(timeoutMs, RECORDING_UPLOAD_TIMEOUT_MS),
+      );
+    },
+
+    async renderEquation(projectId, latex, color) {
+      const body = validateRequest(RenderEquationRequestV1Schema, {
+        schemaVersion: CONTRACT_SCHEMA_VERSION,
+        latex,
+        color,
+      });
+      return request(
+        "POST",
+        projectPath(projectId, "/equations"),
+        ImportAssetsResponseV1Schema,
+        body,
       );
     },
 

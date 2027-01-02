@@ -295,6 +295,33 @@ export class FakeServiceClient implements ServiceClient {
     });
   }
 
+  /** Pictures renderEquation() makes, in turn; an Error is thrown instead. */
+  public equationAssets: (SourceAssetV1 | Error)[] = [];
+
+  public async renderEquation(
+    projectId: string,
+    latex: string,
+    color: string,
+  ): Promise<ImportAssetsResponseV1> {
+    this.record("renderEquation", [projectId, latex, color]);
+    const next = this.equationAssets.shift();
+    if (next === undefined) throw new Error("No equation picture is set");
+    if (next instanceof Error) throw next;
+    const revision = this.snapshot.revision + 1;
+    this.snapshot = {
+      ...this.snapshot,
+      revision,
+      assets: { ...this.snapshot.assets, [next.id]: next },
+    };
+    return structuredClone({
+      revision,
+      accepted: [
+        { index: 0, displayName: "Equation.png", status: "created" as const, asset: next },
+      ],
+      rejected: [],
+    });
+  }
+
   /** Answer of scanPrivacy(); null fails the call. */
   public privacyScan: PrivacyScanResponseV1 | null = null;
 

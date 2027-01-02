@@ -95,3 +95,39 @@ export function reduceClipChromaKeyCommand(
   if (command.chromaKey === null) delete clip.chromaKey;
   else clip.chromaKey = { ...command.chromaKey };
 }
+
+/* `set_clip_equation`: an equation Clip shows the picture of its edited LaTeX. */
+
+export type ClipEquationCommand = Extract<EditCommandV1, { type: "set_clip_equation" }>;
+
+export function validateClipEquationCommand(
+  snapshot: ProjectSnapshotV1,
+  variant: TimelineVariantV1,
+  command: ClipEquationCommand,
+  errors: string[],
+): void {
+  const clip = variant.tracks
+    .find((track) => track.id === command.trackId)
+    ?.clips.find((item) => item.id === command.clipId);
+  if (clip === undefined) {
+    errors.push(`Unknown clip ${command.clipId}`);
+    return;
+  }
+  if (clip.equation === undefined) errors.push(`Clip ${clip.id} is not an equation`);
+  const asset = snapshot.assets[command.assetId];
+  if (asset?.kind !== "image" || asset.availability !== "available") {
+    errors.push(`Asset ${command.assetId} is not an available picture`);
+  }
+}
+
+export function reduceClipEquationCommand(
+  variant: TimelineVariantV1,
+  command: ClipEquationCommand,
+): void {
+  const clip = variant.tracks
+    .find((track) => track.id === command.trackId)
+    ?.clips.find((item) => item.id === command.clipId);
+  if (clip === undefined) throw new Error(`Validated clip ${command.clipId} is missing`);
+  clip.assetId = command.assetId;
+  clip.equation = { ...command.equation };
+}

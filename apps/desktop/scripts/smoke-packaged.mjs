@@ -296,6 +296,19 @@ try {
     `Found private information: ${scan.findings.map((f) => f.kind).join(", ")} in ${String(scan.framesRead)} frame(s)`,
   );
 
+  // Maths equations: MathJax typesets LaTeX and the picture is imported.
+  const equation = await call("POST", `/api/projects/${snapshot.projectId}/equations`, {
+    latex: "x = \\frac{-b \\pm \\sqrt{b^2-4ac}}{2a} + \\mathcal{A}",
+    color: "#ffffff",
+  });
+  const equationStream = equation.accepted[0]?.asset.probe.streams[0];
+  if (equation.accepted[0]?.asset.kind !== "image" || (equationStream?.width ?? 0) < 1000) {
+    throw new Error(`the equation is not right: ${JSON.stringify(equation)}`);
+  }
+  console.log(
+    `Made an equation: ${String(equationStream?.width)}x${String(equationStream?.height)}`,
+  );
+
   if (speech !== null) {
     const { providers } = await call("GET", "/api/transcription/providers");
     const whisper = providers.find((provider) => provider.id === "whisper-local");

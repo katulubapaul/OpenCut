@@ -24,6 +24,12 @@ files:
   - "!**/node_modules/tesseract.js-core/*.wasm.js"
   - "!**/node_modules/tesseract.js-core/*-lstm.{js,wasm}"
   - "!**/node_modules/@tesseract.js-data/eng/4.0.0/**"
+  # MathJax (maths equations) is loaded from its ES modules in Node: its browser bundles,
+  # CommonJS copies, TypeScript sources and the font's HTML-output parts are left out.
+  - "!**/node_modules/@mathjax/src/{bundle,cjs,components,ts}/**"
+  - "!**/node_modules/@mathjax/mathjax-newcm-font/{cjs,chtml,svg,examples}/**"
+  - "!**/node_modules/@mathjax/mathjax-newcm-font/*.js"
+  - "!**/node_modules/@mathjax/mathjax-newcm-font/mjs/chtml/**"
 # FFmpeg and FFprobe placed in vendor/ffmpeg/<os>/ (linux or win) by scripts/fetch-ffmpeg.mjs
 # are shipped next to the app and used instead of the ones on PATH, with their licence and
 # where to get their source (FFMPEG-LICENSE.txt, FFMPEG-SOURCE.txt). See README.md.
