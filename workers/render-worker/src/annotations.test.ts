@@ -91,6 +91,9 @@ const annotation = (
     color,
     strokeWidthPx: 8,
     label: shape === "step" ? "2" : shape === "keys" ? "Ctrl + Shift + P" : "",
+    ...(shape === "card"
+      ? { card: { kind: "quiz" as const, title: "Half?", items: ["1/3", "2/4"], answer: 1 } }
+      : {}),
     ...(shape === "code"
       ? {
           code: {
@@ -131,6 +134,8 @@ function project(slideUri: string): ProjectSnapshotV1 {
     annotation("shortcut", 0.5 * S, "keys", [0.3, 0.02, 0.7, 0.12], "#f5f5f5"),
     annotation("press", S, "click", [0.44, 0.7, 0.52, 0.84], "#ffeb3b"),
     annotation("snippet", 0, "code", [0.55, 0.5, 0.98, 0.7], "#ffd54f"),
+    // A small quiz card whose answer shows in the last third (from 1.33 s).
+    annotation("quiz", 0, "card", [0.7, 0.72, 0.98, 0.98], "#43a047"),
   ];
   clips.forEach((clip, index) => {
     builder.withTrack("graphic", { id: `g${String(index)}`, order: index + 1 });
@@ -214,6 +219,7 @@ describe.skipIf(!ffmpegAvailable)("annotations drawn by the Render Worker", () =
       ["shortcut", "annotation"],
       ["press", "annotation"],
       ["snippet", "annotation"],
+      ["quiz", "annotation"],
     ]);
     const output = await runRenderJob(
       RenderWorkerJobSchema.parse({

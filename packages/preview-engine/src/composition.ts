@@ -2,6 +2,8 @@ import {
   CANVAS_SIZES,
   zoomViewAt,
   annotationProgress,
+  cardStateAt,
+  type CardState,
   annotationSettings,
   type AnnotationSettings,
   type ZoomView,
@@ -136,6 +138,8 @@ export interface AnnotationLayer extends LayerBase {
   readonly progress: number;
   /** 0 (invisible) to 1, from the clip's opacity and In and Out animations. */
   readonly opacity: number;
+  /** A lesson card's countdown and answer now (see cards.ts). */
+  readonly cardState?: CardState;
 }
 
 export type PreviewLayer =
@@ -452,6 +456,15 @@ export function composeAt(
             annotation,
             progress: annotationProgress(content.shape, at - clip.timelineStartUs),
             opacity: clipMotionAt(clip, at)?.opacity ?? clip.opacity ?? 1,
+            ...(content.card === undefined
+              ? {}
+              : {
+                  cardState: cardStateAt(
+                    content.card,
+                    at - clip.timelineStartUs,
+                    clip.timelineDurationUs,
+                  ),
+                }),
           },
           voice: null,
         };

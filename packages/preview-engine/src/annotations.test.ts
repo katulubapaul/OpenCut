@@ -205,4 +205,66 @@ describe("annotations in the Preview", () => {
     drawAnnotation(context, layer("code"), canvas);
     expect(calls).toEqual(["save", "path", "restore"]);
   });
+
+  it("draws a quiz card, lighting the right answer once it is revealed", () => {
+    const quiz = {
+      ...layer("card"),
+      annotation: {
+        ...layer("card").annotation,
+        x1: 0,
+        y1: 0,
+        x2: 1,
+        y2: 1,
+        card: { kind: "quiz" as const, title: "Which is half?", items: ["1/3", "2/4"], answer: 1 },
+      },
+    };
+    const draw = (revealed: boolean) => {
+      const { context, calls } = recorder();
+      const fills: string[] = [];
+      const spy = new Proxy(context, {
+        set(target, key, value) {
+          if (key === "fillStyle") fills.push(String(value));
+          return Reflect.set(target, key, value);
+        },
+      });
+      drawAnnotation(
+        spy,
+        { ...quiz, cardState: { secondsLeft: null, remaining: 1, revealed } },
+        canvas,
+      );
+      return { calls, fills };
+    };
+    const before = draw(false);
+    const texts = (calls: string[]) =>
+      calls.filter((call) => call.startsWith("text")).map((call) => call.split(" ")[1]);
+    expect(texts(before.calls)).toEqual(["QUIZ", "Which", "A", "1/3", "B", "2/4"]);
+    const after = draw(true);
+    // The right answer's box is filled in the card's colour, and it gets a tick.
+    const accent = (fills: string[]) => fills.filter((fill) => fill === "#ff0000").length;
+    expect(accent(after.fills)).toBe(accent(before.fills) + 1);
+    expect(after.calls.filter((call) => call === "stroke")).toHaveLength(1);
+    expect(before.calls.filter((call) => call === "stroke")).toHaveLength(0);
+  });
+
+  it("draws a pause card's countdown", () => {
+    const pause = {
+      ...layer("card"),
+      annotation: {
+        ...layer("card").annotation,
+        x1: 0,
+        y1: 0,
+        x2: 1,
+        y2: 1,
+        card: { kind: "pause" as const, title: "Try it", items: ["Simplify 4/8"], answer: null },
+      },
+      cardState: { secondsLeft: 7, remaining: 0.7, revealed: false },
+    };
+    const { context, calls } = recorder();
+    drawAnnotation(context, pause, canvas);
+    expect(
+      calls.filter((call) => call.startsWith("text")).map((call) => call.split(" ")[1]),
+    ).toEqual(["PAUSE", "Try", "Simplify", "7"]);
+    // The ring's track, then the part left.
+    expect(calls.filter((call) => call.startsWith("arc"))).toHaveLength(2);
+  });
 });

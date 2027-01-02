@@ -1,4 +1,11 @@
 import {
+  answerLetter,
+  MAX_CARD_ITEM,
+  MAX_CARD_ITEMS,
+  MAX_CARD_TITLE,
+  type CardSettings,
+  type EditCommandV1,
+  type ProjectSnapshotV1,
   ANNOTATION_SHAPES,
   annotationSettings,
   MAX_ANNOTATION_STROKE_PX,
@@ -23,11 +30,11 @@ import {
   type PointerEvent as ReactPointerEvent,
 } from "react";
 
-import { activeVariant } from "../store/editor-store.js";
+import { activeVariant, type ClipRef } from "../store/editor-store.js";
 import { buildAddAnnotation } from "../timeline/timeline-edits.js";
 import { useEditor, useEditorState } from "./editor-context.js";
 import { NumberField } from "./fields.js";
-import { ANNOTATION_NAMES } from "./Timeline.js";
+import { ANNOTATION_NAMES, CARD_NAMES } from "./Timeline.js";
 
 /*
  * The Annotate tab: arrows, boxes, circles, highlighter marks, spotlights, numbered step
@@ -61,6 +68,7 @@ const ADD_LABELS: Readonly<Record<AnnotationShape, string>> = {
   keys: "Keys",
   click: "Click",
   code: "Code",
+  card: "Card",
 };
 
 const HINTS: Readonly<Record<AnnotationShape, string>> = {
@@ -72,6 +80,7 @@ const HINTS: Readonly<Record<AnnotationShape, string>> = {
   step: "Drag the badge where the step happens. Its number is below.",
   keys: "The keys are centred in the frame, and its height sets their size. Drag its corner handles, or the keys themselves.",
   click: "A dot and a ripple show where you clicked. Drag the circle onto the button or link.",
+  card: "The card fills the picture and pauses the lesson while it shows. Trim it on the Timeline to change how long.",
   code: "The code is drawn as large as fits in the frame, and the panel is as tall as the code. Drag the corner handles to size the frame, or the frame to move it.",
 };
 
@@ -134,7 +143,11 @@ function AnnotationEditor({
   return (
     <>
       <fieldset className="text-style-group">
-        <legend>{ANNOTATION_NAMES[settings.shape]}</legend>
+        <legend>
+          {settings.card === undefined
+            ? ANNOTATION_NAMES[settings.shape]
+            : CARD_NAMES[settings.card.kind]}
+        </legend>
         <p className="hint" data-testid="annotation-hint">
           {HINTS[settings.shape]}
         </p>
@@ -166,6 +179,9 @@ function AnnotationEditor({
         )}
         {settings.shape === "keys" ? (
           <KeysField keys={settings.label} onChange={(label) => apply({ label })} />
+        ) : null}
+        {settings.card !== undefined ? (
+          <CardFields card={settings.card} onChange={(card) => apply({ card })} />
         ) : null}
         {settings.code !== undefined ? (
           <CodeFields code={settings.code} onChange={(code) => apply({ code })} />
@@ -420,6 +436,156 @@ function KeysField({ keys, onChange }: { keys: string; onChange: (keys: string) 
   );
 }
 
+/** A card's title, its lines, and a quiz's right answer. Text applies when it loses focus. */
+function CardFields({
+  card,
+  onChange,
+}: {
+  card: CardSettings;
+  onChange: (card: CardSettings) => void;
+}) {
+  const [title, setTitle] = useState(card.title);
+  const [items, setItems] = useState(card.items.join("\n"));
+  const titleId = useId();
+  const itemsId = useId();
+  const answerId = useId();
+  const itemsLabel = card.kind === "quiz" ? "Answers" : card.kind === "pause" ? "Task" : "Points";
+  const lines = (text: string) =>
+    text
+      .split(/\r?\n/)
+      .map((line) => line.trim().slice(0, MAX_CARD_ITEM))
+      .filter((line) => line !== "")
+      .slice(0, MAX_CARD_ITEMS);
+  return (
+    <>
+      <div className="field">
+        <label htmlFor={titleId}>{card.kind === "quiz" ? "Question" : "Title"}</label>
+        <input
+          id={titleId}
+          value={title}
+          maxLength={MAX_CARD_TITLE}
+          onChange={(event) => setTitle(event.target.value)}
+          onBlur={() => {
+            if (title.trim() !== card.title) onChange({ ...card, title: title.trim() });
+          }}
+          onKeyDown={(event) => {
+            if (event.key === "Enter") event.currentTarget.blur();
+          }}
+        />
+      </div>
+      <div className="field">
+        <label htmlFor={itemsId}>{itemsLabel}</label>
+        <textarea
+          id={itemsId}
+          rows={Math.max(3, card.items.length + 1)}
+          value={items}
+          onChange={(event) => setItems(event.target.value)}
+          onBlur={() => {
+            const next = lines(items);
+            setItems(next.join("\n"));
+            if (next.join("\n") === card.items.join("\n")) return;
+            const answer =
+              card.kind === "quiz"
+                ? Math.min(card.answer ?? 0, Math.max(0, next.length - 1))
+                : null;
+            if (card.kind === "quiz" && next.length === 0) return;
+            onChange({ ...card, items: next, answer });
+          }}
+        />
+        <p className="hint">One per line, up to {MAX_CARD_ITEMS}.</p>
+      </div>
+      {card.kind === "quiz" ? (
+        <div className="field">
+          <label htmlFor={answerId}>Right answer</label>
+          <select
+            id={answerId}
+            value={card.answer ?? 0}
+            onChange={(event) => onChange({ ...card, answer: Number(event.target.value) })}
+          >
+            {card.items.map((item, index) => (
+              <option key={`${String(index)}-${item}`} value={index}>
+                {answerLetter(index)}: {item}
+              </option>
+            ))}
+          </select>
+          <p className="hint">It is shown in the card&rsquo;s last seconds.</p>
+        </div>
+      ) : null}
+    </>
+  );
+}
+
+/**
+ * Cards that pause the lesson at the playhead, and a lesson template: goals before the
+ * lesson, a recap and a quiz after it. Each is one or a few undoable edits.
+ */
+function LessonCards({ onError }: { onError: (message: string | null) => void }) {
+  const { store } = useEditor();
+  async function run(
+    build: (
+      snapshot: ProjectSnapshotV1,
+      atUs: number,
+      newId: () => string,
+    ) => Promise<
+      { ok: true; commands: EditCommandV1[]; cards: ClipRef[] } | { ok: false; reason: string }
+    >,
+  ): Promise<void> {
+    onError(null);
+    const snapshot = store.getState().project.snapshot;
+    if (snapshot === null) return;
+    const result = await build(snapshot, store.getState().playheadUs, () => store.newId());
+    if (!result.ok) {
+      onError(result.reason);
+      return;
+    }
+    for (const command of result.commands) {
+      if (!(await store.dispatchCommand(command))) return;
+    }
+    const first = result.cards[0];
+    if (first !== undefined) {
+      store.setSelection([first]);
+      const clip = activeVariant(store.getState().project.snapshot)
+        ?.tracks.find((track) => track.id === first.trackId)
+        ?.clips.find((item) => item.id === first.clipId);
+      if (clip !== undefined) store.setPlayhead(clip.timelineStartUs);
+    }
+  }
+  const insert = (kind: "pause" | "quiz" | "goals" | "recap") =>
+    void run(async (snapshot, atUs, newId) => {
+      const cards = await import("../timeline/lesson-cards.js");
+      return cards.buildInsertCard(snapshot, cards.NEW_CARDS[kind], atUs, newId);
+    });
+  return (
+    <div className="lesson-cards" role="group" aria-label="Lesson cards">
+      <p className="hint">
+        Cards fill the picture and pause the lesson at the playhead: everything after moves later.
+        The lesson template adds learning goals before the lesson, and a recap and a quiz after it.
+      </p>
+      <div className="actions">
+        <button type="button" onClick={() => insert("pause")}>
+          Pause and try
+        </button>
+        <button type="button" onClick={() => insert("quiz")}>
+          Quiz
+        </button>
+        <button type="button" onClick={() => insert("goals")}>
+          List
+        </button>
+        <button
+          type="button"
+          onClick={() =>
+            void run(async (snapshot, _atUs, newId) =>
+              (await import("../timeline/lesson-cards.js")).buildLessonTemplate(snapshot, newId),
+            )
+          }
+        >
+          Lesson template
+        </button>
+      </div>
+    </div>
+  );
+}
+
 export function AnnotatePanel() {
   const { store } = useEditor();
   const selected = useSelectedAnnotation();
@@ -450,13 +616,14 @@ export function AnnotatePanel() {
     <section aria-labelledby="annotate-heading" className="annotate-panel">
       <h3 id="annotate-heading">Annotate</h3>
       <div className="annotation-shapes" role="group" aria-label="Add at the playhead">
-        {ANNOTATION_SHAPES.map((shape) => (
+        {ANNOTATION_SHAPES.filter((shape) => shape !== "card").map((shape) => (
           <button key={shape} type="button" onClick={() => void add(shape)}>
             <span className={`annotation-icon annotation-icon-${shape}`} aria-hidden="true" />
             {ADD_LABELS[shape]}
           </button>
         ))}
       </div>
+      <LessonCards onError={setError} />
       {error !== null ? (
         <p role="alert" className="inline-alert">
           {error}

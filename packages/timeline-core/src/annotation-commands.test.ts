@@ -167,4 +167,36 @@ describe("annotation clips", () => {
       back.variants[back.activeVariantId]?.tracks[0]?.clips[0]?.generatedContent,
     ).not.toHaveProperty("code");
   });
+
+  it("gives card text only to cards, and a quiz its right answer", () => {
+    const snapshot = project();
+    const card = { kind: "quiz" as const, title: "Q", items: ["a", "b"], answer: 1 };
+    const update = (
+      shape: "card" | "box",
+      withCard:
+        | typeof card
+        | { kind: "list"; title: string; items: string[]; answer: number | null }
+        | undefined,
+    ) =>
+      validateEditCommand(snapshot, {
+        type: "update_annotation",
+        variantId: snapshot.activeVariantId,
+        trackId: "g",
+        clipId: "a",
+        ...ARROW,
+        shape,
+        ...(withCard === undefined ? {} : { card: withCard }),
+      });
+    expect(update("card", card)).toEqual({ valid: true });
+    expect(update("card", undefined)).toMatchObject({ errors: ["Card a has no text"] });
+    expect(update("box", card)).toMatchObject({
+      errors: ["Annotation a is not a card, so it cannot have card text"],
+    });
+    expect(update("card", { ...card, answer: 2 })).toMatchObject({
+      errors: ["Quiz a needs its right answer among its answers"],
+    });
+    expect(update("card", { kind: "list", title: "L", items: [], answer: 0 })).toMatchObject({
+      errors: ["Only a quiz has a right answer"],
+    });
+  });
 });

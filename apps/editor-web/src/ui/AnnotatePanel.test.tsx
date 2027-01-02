@@ -288,4 +288,58 @@ describe("annotations", () => {
     fireEvent.blur(code);
     expect(annotations(store)[0]?.content.code?.text).toBe(before);
   });
+
+  it("puts a quiz card at the playhead, pausing the lesson, and edits its answers", async () => {
+    const { store } = await open();
+    act(() => store.setPlayhead(4_000_000));
+    const cards = within(panel()).getByRole("group", { name: "Lesson cards" });
+    fireEvent.click(within(cards).getByRole("button", { name: "Quiz" }));
+    const editor = await within(panel()).findByRole("group", { name: "Quiz" });
+    const clips = activeVariant(store.getState().project.snapshot)!.tracks[0]!.clips;
+    // The recording was cut at 4 s and carries on after the 8 s card.
+    expect(clips.map((clip) => [clip.timelineStartUs, clip.timelineDurationUs])).toEqual([
+      [0, 4_000_000],
+      [12_000_000, 6_000_000],
+    ]);
+    expect(annotations(store)[0]?.clip).toMatchObject({
+      timelineStartUs: 4_000_000,
+      timelineDurationUs: 8_000_000,
+    });
+    expect(store.getState().playheadUs).toBe(4_000_000);
+
+    const question = within(editor).getByLabelText("Question");
+    fireEvent.change(question, { target: { value: "Which is half?" } });
+    fireEvent.blur(question);
+    const answers = within(editor).getByLabelText("Answers");
+    fireEvent.change(answers, { target: { value: "1/3\n 2/4 \n\n3/4" } });
+    fireEvent.blur(answers);
+    await waitFor(() =>
+      expect(annotations(store)[0]?.content.card).toEqual({
+        kind: "quiz",
+        title: "Which is half?",
+        items: ["1/3", "2/4", "3/4"],
+        answer: 0,
+      }),
+    );
+    fireEvent.change(within(editor).getByLabelText("Right answer"), { target: { value: "1" } });
+    await waitFor(() => expect(annotations(store)[0]?.content.card?.answer).toBe(1));
+    expect(screen.getByRole("button", { name: /^Quiz,/ })).toBeTruthy();
+  });
+
+  it("adds a lesson template: goals, the lesson, a recap and a quiz", async () => {
+    const { store } = await open();
+    const cards = within(panel()).getByRole("group", { name: "Lesson cards" });
+    fireEvent.click(within(cards).getByRole("button", { name: "Lesson template" }));
+    await waitFor(() => expect(annotations(store)).toHaveLength(3));
+    expect(
+      annotations(store)
+        .map(({ clip, content }) => [content.card?.kind, clip.timelineStartUs])
+        .sort((a, b) => Number(a[1]) - Number(b[1])),
+    ).toEqual([
+      ["list", 0],
+      ["list", 16_000_000],
+      ["quiz", 22_000_000],
+    ]);
+    expect(await within(panel()).findByRole("group", { name: "List card" })).toBeTruthy();
+  });
 });

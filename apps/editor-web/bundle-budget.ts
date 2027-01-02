@@ -30,7 +30,9 @@ export const EDITOR_BUNDLE_BUDGET: BundleBudget = {
   // filters (2.3 kB compressed).
   // 215 from 210 for the brand kit: its tab and the code that applies it (3.7 kB
   // compressed; applying is loaded only when used).
-  totalKb: 215,
+  // 220 from 215 for lesson cards: the Preview draws them, and their panel (2.3 kB
+  // compressed; placing them loads only when used).
+  totalKb: 220,
   cssKb: 12,
 };
 

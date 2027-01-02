@@ -17,6 +17,7 @@ export * from "./zoom.js";
 export * from "./annotations.js";
 export * from "./code.js";
 export * from "./chroma-key.js";
+export * from "./cards.js";
 
 export {
   SourceAssetV1Schema as SourceAssetSchema,
