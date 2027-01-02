@@ -1,5 +1,7 @@
 import type {
   BrandKitV1,
+  PrivacyScanRequestV1,
+  PrivacyScanResponseV1,
   CleanAudioRequestV1,
   FileListingResponseV1,
   CommandEnvelopeV1,
@@ -291,6 +293,18 @@ export class FakeServiceClient implements ServiceClient {
       accepted: [{ index: 0, displayName: "cleaned.mkv", status: "created" as const, asset }],
       rejected: [],
     });
+  }
+
+  /** Answer of scanPrivacy(); null fails the call. */
+  public privacyScan: PrivacyScanResponseV1 | null = null;
+
+  public async scanPrivacy(
+    projectId: string,
+    input: Omit<PrivacyScanRequestV1, "schemaVersion">,
+  ): Promise<PrivacyScanResponseV1> {
+    this.record("scanPrivacy", [projectId, input]);
+    if (this.privacyScan === null) throw new Error("No privacy scan is set");
+    return structuredClone(this.privacyScan);
   }
 
   /** The brand kit the service keeps. */

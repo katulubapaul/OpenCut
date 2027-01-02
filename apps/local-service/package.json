@@ -27,7 +27,9 @@
     "@opencut/render-graph": "0.0.0",
     "@opencut/render-worker": "0.0.0",
     "@opencut/timeline-core": "0.0.0",
+    "@tesseract.js-data/eng": "1.0.0",
     "pdfjs-dist": "6.5.438",
+    "tesseract.js": "7.0.0",
     "ws": "^8.23.4",
     "zod": "^3.24.1"
   },

@@ -3,8 +3,8 @@
  * Checks a packaged OpenCut before it is released: runs the Local Service from the
  * unpacked app on the app's own Electron (as the app does), then, through its HTTP API,
  * creates a project, imports a short video, exports it as an MP4, saves one frame as
- * a PNG, cleans up the sound, and imports a one-page PDF as a slide (pdf.js on the
- * @napi-rs/canvas native module). This proves the packaged files, the native modules, the workers, and FFmpeg
+ * a PNG, cleans up the sound, imports a one-page PDF as a slide (pdf.js on the
+ * @napi-rs/canvas native module), and finds an email address on screen (Tesseract). This proves the packaged files, the native modules, the workers, and FFmpeg
  * (the bundled copy when there is one) work on this system.
  *
  * With a WAV file of speech as the second argument (whisper.cpp's samples/jfk.wav), it
@@ -260,6 +260,41 @@ try {
     throw new Error(`the slide is not right: ${JSON.stringify(slides)}`);
   }
   console.log(`Imported a slide from a PDF: ${slideSummary}`);
+
+  // Finding private information: Tesseract (tesseract.js and its model) reads a frame.
+  // Escaped for a filter option inside a filter graph, as render-graph's escapeFilterValue
+  // does (Windows paths have a colon).
+  const font = join(modules, "fonts", "files", "Inter.ttf")
+    .replace(/\\/g, "/")
+    .replace(/[\\':]/g, "\\$&")
+    .replace(/[\\'[\],;]/g, "\\$&");
+  const screen = join(media, "screen.mp4");
+  execFileSync(tool("ffmpeg"), [
+    ...["-hide_banner", "-loglevel", "error", "-y", "-f", "lavfi"],
+    ...["-i", "color=c=0x1e1f29:s=1280x720:r=30:d=2"],
+    ...[
+      "-vf",
+      `drawtext=fontfile=${font}:text='Signed in as maria.lopez@hillschool.org':fontsize=32:fontcolor=white:x=40:y=300`,
+    ],
+    ...["-c:v", "libx264", "-pix_fmt", "yuv420p", screen],
+  ]);
+  const screenImport = await call("POST", `/api/projects/${snapshot.projectId}/assets`, {
+    sourceUris: [screen],
+    idempotencyKey: "import-screen",
+  });
+  const screenAsset = screenImport.accepted[0]?.asset;
+  if (screenAsset === undefined) throw new Error("the screen recording was rejected");
+  const scan = await call("POST", `/api/projects/${snapshot.projectId}/privacy-scan`, {
+    assetId: screenAsset.id,
+    sourceStartUs: 0,
+    sourceDurationUs: 2_000_000,
+  });
+  if (!scan.findings.some((finding) => finding.kind === "email")) {
+    throw new Error(`the email was not found: ${JSON.stringify(scan)}`);
+  }
+  console.log(
+    `Found private information: ${scan.findings.map((f) => f.kind).join(", ")} in ${String(scan.framesRead)} frame(s)`,
+  );
 
   if (speech !== null) {
     const { providers } = await call("GET", "/api/transcription/providers");

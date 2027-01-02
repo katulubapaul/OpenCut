@@ -5,6 +5,8 @@ import { frameRoutes } from "../frames/frame-routes.js";
 import { AudioCleanupService } from "../audio-cleanup/audio-cleanup-service.js";
 import { audioCleanupRoutes } from "../audio-cleanup/audio-cleanup-routes.js";
 import { SlidesService } from "../slides/slides-service.js";
+import { PrivacyScanService, type TextReader } from "../privacy/privacy-scan-service.js";
+import { privacyRoutes } from "../privacy/privacy-routes.js";
 import { slidesRoutes } from "../slides/slides-routes.js";
 import { RecordingService, type RecordingMedia } from "../recordings/recording-service.js";
 import { recordingRoutes } from "../recordings/recording-routes.js";
@@ -68,6 +70,8 @@ export interface ProjectApiOptions {
   readonly createId?: () => string;
   readonly idempotencyRetentionMs?: number;
   readonly autosave?: ProjectAutosaveOptions;
+  /** Reads text for the privacy scan; Tesseract by default (tests substitute one). */
+  readonly privacyReader?: () => Promise<TextReader>;
   /** FFprobe adapter and importable directories for Source Asset import. */
   readonly assetImport?: AssetImportOptions;
   /**
@@ -380,6 +384,15 @@ export function createProjectApi(options: ProjectApiOptions = {}): ProjectApi {
             storagePaths: context.storage.paths,
             projects: projectService,
             mediaRoots: options.assetImport?.mediaRoots ?? [],
+          }),
+        ),
+        ...privacyRoutes(
+          new PrivacyScanService({
+            storagePaths: context.storage.paths,
+            projects: projectService,
+            media: options.recordings?.media ?? createMediaProcessAdapters(),
+            mediaRoots: options.assetImport?.mediaRoots ?? [],
+            ...(options.privacyReader === undefined ? {} : { createReader: options.privacyReader }),
           }),
         ),
         ...audioCleanupRoutes(

@@ -155,6 +155,7 @@ describe("Audio tab", () => {
     expect(audioCommands(client)[0]).toMatchObject({ gain: 0.65 });
   });
 
+  // About 2.5 s alone; longer while other tests (speech and text recognition) run.
   it("puts a voice-over on a new audio track when the audio track is busy", async () => {
     const { client, store } = await open();
     act(() => store.setPlayhead(1_000_000));
@@ -171,7 +172,7 @@ describe("Audio tab", () => {
     expect(commands[1]).toMatchObject({ clip: { timelineStartUs: 1_000_000, gain: 1 } });
     // The new clip is selected, so the Audio tab edits it straight away.
     expect(within(panel()).getByText("voice-over.wav")).toBeTruthy();
-  });
+  }, 20_000);
 });
 
 describe("Audio tab levelling", () => {

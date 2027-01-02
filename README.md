@@ -73,7 +73,9 @@ page lists each file's checksum, so you can check your download.
   JSON), line numbers, and the lines you are talking about highlighted.
 - Zoom and pan into part of the picture, so small text, code or menus in a screen
   recording can be read. It eases in and out smoothly.
-- Blur, to hide a face, a name or a screen.
+- Blur, to hide a face, a name or a screen, and **find private information** in a screen
+  recording: OpenCut reads the text on screen on your computer and finds email addresses,
+  API keys and tokens, passwords, and card and phone numbers, then blurs the ones you pick.
 - Colour correction: brightness, contrast, saturation and temperature.
 - Green screen: the green or blue backdrop behind you becomes see-through, so a slide or
   any video on the track below shows behind you. Pick the backdrop colour straight from
@@ -379,6 +381,11 @@ When you run OpenCut from the source code, it uses the FFmpeg installed on your 
 Sound clean-up uses the "conjoined-burgers" RNNoise model from
 [GregorR/rnnoise-models](https://github.com/GregorR/rnnoise-models), which its authors
 say is not subject to copyright.
+
+Finding private information on screen uses [tesseract.js](https://github.com/naptha/tesseract.js)
+(Tesseract OCR built for WebAssembly) and Tesseract's English model from
+[@tesseract.js-data/eng](https://www.npmjs.com/package/@tesseract.js-data/eng), under the
+Apache License 2.0.
 
 Speech recognition uses [whisper.cpp](https://github.com/ggml-org/whisper.cpp), OpenAI's
 Whisper base model and the Silero voice activity detector, all under the MIT License.

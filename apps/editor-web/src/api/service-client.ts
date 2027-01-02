@@ -6,6 +6,10 @@ import {
   ImportAssetsRequestV1Schema,
   ImportSlidesRequestV1Schema,
   BrandKitResponseV1Schema,
+  PrivacyScanRequestV1Schema,
+  PrivacyScanResponseV1Schema,
+  type PrivacyScanRequestV1,
+  type PrivacyScanResponseV1,
   SaveBrandKitRequestV1Schema,
   type BrandKitV1,
   CaptureFrameRequestV1Schema,
@@ -228,6 +232,11 @@ export interface ServiceClient {
     projectId: string,
     input: Omit<CleanAudioRequestV1, "schemaVersion">,
   ): Promise<ImportAssetsResponseV1>;
+  /** Reads the text in part of a video and reports what looks private. */
+  scanPrivacy(
+    projectId: string,
+    input: Omit<PrivacyScanRequestV1, "schemaVersion">,
+  ): Promise<PrivacyScanResponseV1>;
   /** The brand kit kept for this computer, or null before one is saved. */
   getBrandKit(): Promise<BrandKitV1 | null>;
   /** Replaces the brand kit (null removes it). */
@@ -687,6 +696,22 @@ export function createServiceClient(options: ServiceClientOptions): ServiceClien
         body,
         undefined,
         Math.max(timeoutMs, RECORDING_UPLOAD_TIMEOUT_MS),
+      );
+    },
+
+    async scanPrivacy(projectId, input) {
+      const body = validateRequest(PrivacyScanRequestV1Schema, {
+        schemaVersion: CONTRACT_SCHEMA_VERSION,
+        ...input,
+      });
+      // Reading a long recording's text takes a while: about a second per changed frame.
+      return request(
+        "POST",
+        projectPath(projectId, "/privacy-scan"),
+        PrivacyScanResponseV1Schema,
+        body,
+        undefined,
+        Math.max(timeoutMs, 60 * 60 * 1000),
       );
     },
 
