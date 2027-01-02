@@ -26,7 +26,9 @@ export const EDITOR_BUNDLE_BUDGET: BundleBudget = {
   // 3.3 kB compressed) is drawn by the Preview, so it ships with the editor.
   // 210 from 205 for green screen: its panel, colour picking and the Preview's key
   // filters (2.3 kB compressed).
-  totalKb: 210,
+  // 215 from 210 for the brand kit: its tab and the code that applies it (3.7 kB
+  // compressed; applying is loaded only when used).
+  totalKb: 215,
   cssKb: 12,
 };
 

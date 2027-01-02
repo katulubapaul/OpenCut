@@ -3428,3 +3428,9 @@ p.media-rejected {
   font-size: 12.5px;
   pointer-events: none;
 }
+
+.brand-file-name {
+  margin: 2px 0 6px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}

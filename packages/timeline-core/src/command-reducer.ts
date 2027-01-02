@@ -32,6 +32,7 @@ import {
 import { reduceBlurCommand, validateBlurCommand } from "./blur-commands.js";
 import { reduceZoomCommand, validateZoomCommand } from "./zoom-commands.js";
 import { reduceSpeedUpCommand, validateSpeedUpCommand } from "./dead-time.js";
+import { reduceGapCommand, validateGapCommand } from "./gap-commands.js";
 import { reduceReplaceAsset, validateReplaceAsset } from "./replace-asset.js";
 import {
   annotationLabelError,
@@ -356,6 +357,9 @@ function validateVariantCommand(
     }
     case "remove_timeline_range":
       validateRangeRemoval(variant, command.range, errors);
+      return;
+    case "insert_timeline_gap":
+      validateGapCommand(variant, command, errors);
       return;
     case "apply_layout_template": {
       const selectedIds = new Set(command.clipIds);
@@ -707,6 +711,9 @@ export function reduceEditCommand(
       clip.generatedContent = { type: "caption", text: command.text, style: command.style };
       break;
     }
+    case "insert_timeline_gap":
+      reduceGapCommand(variant, command);
+      break;
     case "remove_timeline_range":
       for (const track of variant.tracks) {
         if (track.rippleEnabled) {

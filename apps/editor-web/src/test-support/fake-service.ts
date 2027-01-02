@@ -1,4 +1,5 @@
 import type {
+  BrandKitV1,
   CleanAudioRequestV1,
   FileListingResponseV1,
   CommandEnvelopeV1,
@@ -290,6 +291,19 @@ export class FakeServiceClient implements ServiceClient {
       accepted: [{ index: 0, displayName: "cleaned.mkv", status: "created" as const, asset }],
       rejected: [],
     });
+  }
+
+  /** The brand kit the service keeps. */
+  public brandKit: BrandKitV1 | null = null;
+
+  public async getBrandKit(): Promise<BrandKitV1 | null> {
+    this.record("getBrandKit", []);
+    return structuredClone(this.brandKit);
+  }
+
+  public async saveBrandKit(brandKit: BrandKitV1 | null): Promise<void> {
+    this.record("saveBrandKit", [brandKit]);
+    this.brandKit = structuredClone(brandKit);
   }
 
   /** Pictures returned by importSlides(); added to the snapshot. Null fails the call. */

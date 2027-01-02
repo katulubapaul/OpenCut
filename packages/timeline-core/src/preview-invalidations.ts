@@ -113,6 +113,20 @@ export function createPreviewInvalidations(
           : fromClip(command.variantId, clip, targetsForTrack(track), command.type),
       ];
     }
+    case "insert_timeline_gap": {
+      const targets = mergeTargets(
+        ...(variant?.tracks.map((track) => targetsForTrack(track)) ?? [["composition"]]),
+      );
+      return [
+        invalidation(
+          command.variantId,
+          command.atUs,
+          fullEndUs + command.durationUs,
+          targets,
+          command.type,
+        ),
+      ];
+    }
     case "speed_up_timeline_ranges": {
       const targets = mergeTargets(
         ...(variant?.tracks.map((track) => targetsForTrack(track)) ?? [["composition"]]),
