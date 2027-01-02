@@ -201,6 +201,18 @@ export const ColorAdjustmentsV1Schema = z
 
 export type ColorAdjustmentsV1 = z.infer<typeof ColorAdjustmentsV1Schema>;
 
+/** Green screen: the backdrop colour made see-through (see chroma-key.ts). */
+export const ChromaKeyV1Schema = z
+  .object({
+    color: z.string().regex(/^#[0-9a-fA-F]{6}$/),
+    similarity: z.number().min(0).max(100),
+    softness: z.number().min(0).max(100),
+    spill: z.number().min(0).max(100),
+  })
+  .strict();
+
+export type ChromaKeyV1 = z.infer<typeof ChromaKeyV1Schema>;
+
 export const ClipV1Schema = z
   .object({
     id: IdSchema,
@@ -223,6 +235,8 @@ export const ClipV1Schema = z
     opacity: z.number().min(0).max(1).optional(),
     /** Colour correction of a video or picture. None: its own colours. */
     color: ColorAdjustmentsV1Schema.optional(),
+    /** Green screen: the backdrop colour of a video or picture made see-through. None: off. */
+    chromaKey: ChromaKeyV1Schema.optional(),
     /** In, Out, Emphasis and Keyframes of an overlay. None when absent. */
     animation: ClipAnimationV1Schema.nullable().optional(),
   })

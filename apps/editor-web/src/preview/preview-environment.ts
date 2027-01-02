@@ -1,4 +1,4 @@
-import type { ColorMatrix } from "@opencut/contracts";
+import { CHROMA_KEY_LUMA, type ChromaKeyCoefficients, type ColorMatrix } from "@opencut/contracts";
 import { fontRegistrations } from "@opencut/fonts";
 import {
   chooseDecodePath,
@@ -38,6 +38,8 @@ export interface PreviewEnvironment {
   getContext(canvas: HTMLCanvasElement): Canvas2DLike | null;
   /** Applies a colour matrix while drawing; without it, colour correction is not shown. */
   readonly colorFilter?: (matrix: ColorMatrix) => string | null;
+  /** SVG filters for green screen (see createKeyFilters). */
+  readonly keyFilter?: (coefficients: ChromaKeyCoefficients) => string | null;
   /** Draws Transitions with WebGL; without it the Preview shows them as dissolves. */
   readonly transitions?: TransitionDrawing;
   /**
@@ -234,6 +236,148 @@ export function createColorFilters(scope: Window & typeof globalThis) {
   };
 }
 
+/**
+ * Green screen as SVG filters, with the formulas of chroma-key.ts on gamma-encoded values:
+ *
+ *   w     = clamp(spillWeight · p)              feColorMatrix (clamped by SVG)
+ *   p'    = p - spill · w · (p - L(p))          two products and two sums (feComposite)
+ *   alpha = clamp(alpha · p)                    feColorMatrix
+ *   out   = p' with alpha                       feComposite "in"
+ *
+ * Each distinct setting becomes one `<filter>`, kept for reuse up to a limit.
+ */
+export function createKeyFilters(scope: Window & typeof globalThis) {
+  const NS = "http://www.w3.org/2000/svg";
+  const ids = new Map<string, string>();
+  let svg: SVGSVGElement | null = null;
+  const fixed = (values: readonly number[]) => values.map((value) => value.toFixed(5)).join(" ");
+  return (key: ChromaKeyCoefficients): string | null => {
+    const signature = fixed([...key.alpha, ...key.spillWeight, key.spill]);
+    const existing = ids.get(signature);
+    if (existing !== undefined) return `url(#${existing})`;
+    try {
+      if (svg === null) {
+        svg = scope.document.createElementNS(NS, "svg");
+        svg.setAttribute("width", "0");
+        svg.setAttribute("height", "0");
+        svg.setAttribute("aria-hidden", "true");
+        svg.style.position = "absolute";
+        scope.document.body.appendChild(svg);
+      }
+      if (ids.size >= 64) {
+        ids.clear();
+        svg.replaceChildren();
+      }
+      const id = `opencut-key-${String(ids.size)}`;
+      const filter = scope.document.createElementNS(NS, "filter");
+      filter.id = id;
+      filter.setAttribute("color-interpolation-filters", "sRGB");
+      filter.setAttribute("x", "0");
+      filter.setAttribute("y", "0");
+      filter.setAttribute("width", "1");
+      filter.setAttribute("height", "1");
+      const add = (name: string, attributes: Record<string, string>) => {
+        const element = scope.document.createElementNS(NS, name);
+        for (const [attribute, value] of Object.entries(attributes)) {
+          element.setAttribute(attribute, value);
+        }
+        filter.appendChild(element);
+      };
+      const rows = (
+        r: readonly number[],
+        g: readonly number[],
+        b: readonly number[],
+        a: readonly number[],
+      ) =>
+        fixed(
+          [r, g, b, a].flatMap((row) => [
+            row[0] ?? 0,
+            row[1] ?? 0,
+            row[2] ?? 0,
+            row[3] ?? 0,
+            row[4] ?? 0,
+          ]),
+        );
+      const [lr, lg, lb] = CHROMA_KEY_LUMA;
+      const opaque = [0, 0, 0, 0, 1];
+      if (key.spill > 0) {
+        const [wr, wg, wb, wc] = key.spillWeight;
+        const weight = [wr, wg, wb, 0, wc];
+        add("feColorMatrix", {
+          in: "SourceGraphic",
+          type: "matrix",
+          values: rows(weight, weight, weight, opaque),
+          result: "weight",
+        });
+        const luma = [lr, lg, lb, 0, 0];
+        add("feColorMatrix", {
+          in: "SourceGraphic",
+          type: "matrix",
+          values: rows(luma, luma, luma, opaque),
+          result: "luma",
+        });
+        add("feComposite", {
+          in: "SourceGraphic",
+          in2: "weight",
+          operator: "arithmetic",
+          k1: "1",
+          k2: "0",
+          k3: "0",
+          k4: "0",
+          result: "pw",
+        });
+        add("feComposite", {
+          in: "luma",
+          in2: "weight",
+          operator: "arithmetic",
+          k1: "1",
+          k2: "0",
+          k3: "0",
+          k4: "0",
+          result: "lw",
+        });
+        add("feComposite", {
+          in: "SourceGraphic",
+          in2: "pw",
+          operator: "arithmetic",
+          k1: "0",
+          k2: "1",
+          k3: (-key.spill).toFixed(5),
+          k4: "0",
+          result: "less",
+        });
+        add("feComposite", {
+          in: "less",
+          in2: "lw",
+          operator: "arithmetic",
+          k1: "0",
+          k2: "1",
+          k3: key.spill.toFixed(5),
+          k4: "0",
+          result: "despilled",
+        });
+      }
+      const [ar, ag, ab, ac] = key.alpha;
+      add("feColorMatrix", {
+        in: "SourceGraphic",
+        type: "matrix",
+        values: rows([0, 0, 0, 0, 0], [0, 0, 0, 0, 0], [0, 0, 0, 0, 0], [ar, ag, ab, 0, ac]),
+        result: "alpha",
+      });
+      add("feComposite", {
+        in: key.spill > 0 ? "despilled" : "SourceGraphic",
+        in2: "alpha",
+        operator: "in",
+      });
+      svg.appendChild(filter);
+      ids.set(signature, id);
+      return `url(#${id})`;
+    } catch {
+      return null;
+    }
+  };
+}
+
 export function browserPreviewEnvironment(
   scope: Window & typeof globalThis = window,
 ): PreviewEnvironment {
@@ -241,10 +385,12 @@ export function browserPreviewEnvironment(
   const clock = new SwitchableClock(performanceClock(scope.performance));
   const boost = createVolumeBoost(scope);
   const colorFilter = createColorFilters(scope);
+  const keyFilter = createKeyFilters(scope);
   return {
     decodePath: chooseDecodePath(capabilities, { preferWebCodecs: false }),
     clock,
     colorFilter,
+    keyFilter,
     getContext(canvas) {
       return canvas.getContext("2d") as unknown as Canvas2DLike | null;
     },

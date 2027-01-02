@@ -9,6 +9,7 @@ import {
   duckingGainAt,
   isClipAudible,
   isNeutralColor,
+  type ChromaKeySettings,
   speechRanges,
 } from "@opencut/contracts";
 import { ease, evaluateMotion, type MotionState } from "@opencut/motion";
@@ -76,6 +77,8 @@ export interface MediaLayer extends LayerBase {
   readonly motion: MotionState | null;
   /** Colour correction, or null for the media's own colours. */
   readonly color: ColorAdjustmentsV1 | null;
+  /** Green screen, or null when the backdrop is kept. */
+  readonly chromaKey: ChromaKeySettings | null;
 }
 
 export interface TextLayer extends LayerBase {
@@ -353,6 +356,7 @@ export function composeAt(
           available,
           motion: clipMotionAt(clip, at),
           color: isNeutralColor(clip.color) ? null : (clip.color ?? null),
+          chromaKey: clip.chromaKey ?? null,
         };
       } else if (track.kind !== "audio" && asset === undefined) {
         // Unknown asset: keep a placeholder so the gap is visible.
@@ -366,6 +370,7 @@ export function composeAt(
           available: false,
           motion: clipMotionAt(clip, at),
           color: isNeutralColor(clip.color) ? null : (clip.color ?? null),
+          chromaKey: clip.chromaKey ?? null,
         };
       }
       // A muted Clip is silent; during a fade it keeps playing at a lower level, so its

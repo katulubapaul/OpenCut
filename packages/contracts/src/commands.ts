@@ -23,6 +23,7 @@ import {
   ClipV1Schema,
   MarkerV1Schema,
   ColorAdjustmentsV1Schema,
+  ChromaKeyV1Schema,
   CanvasRegionSchema,
   ZoomFields,
   AnnotationFields,
@@ -229,6 +230,16 @@ export const EditCommandV1Schema = z.discriminatedUnion("type", [
       trackId: IdSchema,
       clipId: IdSchema,
       color: ColorAdjustmentsV1Schema.nullable(),
+    })
+    .strict(),
+  z
+    .object({
+      /** Turns green screen on for a video or picture Clip, or changes it; null turns it off. */
+      type: z.literal("set_clip_chroma_key"),
+      ...commandTargetSchema,
+      trackId: IdSchema,
+      clipId: IdSchema,
+      chromaKey: ChromaKeyV1Schema.nullable(),
     })
     .strict(),
   z

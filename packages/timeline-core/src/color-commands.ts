@@ -1,5 +1,7 @@
 import {
   isNeutralColor,
+  keyColorStrength,
+  MIN_KEY_COLOR_STRENGTH,
   type EditCommandV1,
   type ProjectSnapshotV1,
   type TimelineVariantV1,
@@ -51,4 +53,45 @@ export function reduceClipColorCommand(
   // Neutral settings are left out, so a reset clip is as it was before.
   if (command.color === null || isNeutralColor(command.color)) delete clip.color;
   else clip.color = { ...command.color };
+}
+
+/* `set_clip_chroma_key`: green screen on a video or picture Clip. */
+
+export type ClipChromaKeyCommand = Extract<EditCommandV1, { type: "set_clip_chroma_key" }>;
+
+export function validateClipChromaKeyCommand(
+  snapshot: ProjectSnapshotV1,
+  variant: TimelineVariantV1,
+  command: ClipChromaKeyCommand,
+  errors: string[],
+): void {
+  const clip = variant.tracks
+    .find((track) => track.id === command.trackId)
+    ?.clips.find((item) => item.id === command.clipId);
+  if (clip === undefined) {
+    errors.push(`Unknown clip ${command.clipId}`);
+    return;
+  }
+  const asset = clip.assetId === null ? undefined : snapshot.assets[clip.assetId];
+  if (asset?.kind !== "video" && asset?.kind !== "image") {
+    errors.push(`Clip ${clip.id} is not a video or picture, so it has no backdrop to remove`);
+  }
+  if (
+    command.chromaKey !== null &&
+    keyColorStrength(command.chromaKey.color) < MIN_KEY_COLOR_STRENGTH
+  ) {
+    errors.push("The backdrop colour is too close to grey: choose a clear green or blue");
+  }
+}
+
+export function reduceClipChromaKeyCommand(
+  variant: TimelineVariantV1,
+  command: ClipChromaKeyCommand,
+): void {
+  const clip = variant.tracks
+    .find((track) => track.id === command.trackId)
+    ?.clips.find((item) => item.id === command.clipId);
+  if (clip === undefined) throw new Error(`Validated clip ${command.clipId} is missing`);
+  if (command.chromaKey === null) delete clip.chromaKey;
+  else clip.chromaKey = { ...command.chromaKey };
 }

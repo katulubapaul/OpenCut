@@ -1,4 +1,4 @@
-import type { ColorMatrix } from "@opencut/contracts";
+import type { ColorMatrix, ChromaKeyCoefficients } from "@opencut/contracts";
 import type { CaptionStyleV1, ClipV1, TransitionV1, VisualTransformV1 } from "./contract-types.js";
 import type { ExportPreset } from "./presets.js";
 
@@ -86,6 +86,8 @@ export interface PlaceNode {
   readonly opacity?: number;
   /** Colour correction as rows of [r, g, b, offset], when the Clip has one. */
   readonly color?: ColorMatrix;
+  /** Green screen, when the Clip has it (see chroma-key.ts), applied after the colour. */
+  readonly key?: ChromaKeyCoefficients;
 }
 
 export interface CanvasNode {

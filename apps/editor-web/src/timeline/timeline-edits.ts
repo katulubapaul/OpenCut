@@ -122,8 +122,9 @@ export function buildAddAsset(
  * Adds a Source Asset at `atUs` like `buildAddAsset`, except that an audio file goes on
  * the first audio Track that is free for its whole length, or on a new audio Track when
  * none is, so it plays over the video and the other sound (music under a lesson, a
- * voice-over) without covering another Clip. Returns the commands in order (a new Track
- * first, when one is needed).
+ * voice-over) without covering another Clip. A video or picture likewise goes on the
+ * first video Track free for its whole length, or on a new video Track above. Returns the commands in order (a new
+ * Track first, when one is needed).
  */
 export function buildAddAssetCommands(
   snapshot: ProjectSnapshotV1,
@@ -132,9 +133,46 @@ export function buildAddAssetCommands(
   ids: { readonly clipId: string; readonly trackId: string },
 ): { ok: true; commands: EditCommandV1[]; trackId: string } | { ok: false; reason: string } {
   const placed = buildAddAsset(snapshot, assetId, atUs, ids.clipId);
-  if (!placed.ok) return placed;
   const variant = activeVariantOf(snapshot);
   const asset = snapshot.assets[assetId];
+  const durationUs = asset === undefined ? null : assetClipDurationUs(asset);
+  // A video or picture goes on the first video Track free for its whole length, or on a
+  // new video Track above the others (a green screen presenter over a slide, picture in
+  // picture), so it never covers or hides under another Clip.
+  if (
+    placed.ok &&
+    placed.command.type === "add_clip" &&
+    variant !== undefined &&
+    (asset?.kind === "video" || asset?.kind === "image") &&
+    durationUs !== null
+  ) {
+    const clip = placed.command.clip;
+    const endUs = clip.timelineStartUs + clip.timelineDurationUs;
+    const free = orderedTracks(variant).find(
+      (track) =>
+        track.kind === "video" &&
+        track.clips.every(
+          (other) => other.timelineStartUs >= endUs || clipEndUs(other) <= clip.timelineStartUs,
+        ),
+    );
+    if (free !== undefined) {
+      return { ok: true, trackId: free.id, commands: [{ ...placed.command, trackId: free.id }] };
+    }
+    const order = variant.tracks.reduce((highest, track) => Math.max(highest, track.order), -1) + 1;
+    return {
+      ok: true,
+      trackId: ids.trackId,
+      commands: [
+        {
+          type: "add_track",
+          variantId: variant.id,
+          track: { id: ids.trackId, kind: "video", order, rippleEnabled: false },
+        },
+        { ...placed.command, trackId: ids.trackId },
+      ],
+    };
+  }
+  if (!placed.ok) return placed;
   const command = placed.command;
   if (variant === undefined || asset?.kind !== "audio" || command.type !== "add_clip") {
     return {

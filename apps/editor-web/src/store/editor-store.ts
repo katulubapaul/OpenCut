@@ -253,6 +253,8 @@ export interface EditorState {
   readonly pendingEdits: number;
   /** Outcome of the latest undo, redo, or rolled-back edit, for assistive technology. */
   readonly editAnnouncement: string | null;
+  /** The Clip whose backdrop colour is being picked from the Preview, if any. */
+  readonly keyColorPick: ClipRef | null;
   readonly playheadUs: number;
   /** Timeline zoom (an index into ZOOM_LEVELS_PX_PER_SECOND) and snapping. */
   readonly timelineView: { readonly zoomIndex: number; readonly snapping: boolean };
@@ -493,6 +495,8 @@ export interface EditorStore {
   save(): Promise<boolean>;
   resync(reason?: ResyncReason): Promise<void>;
   setSelection(clips: readonly ClipRef[]): void;
+  /** Starts (a Clip) or stops (null) picking a green screen colour from the Preview. */
+  setKeyColorPick(ref: ClipRef | null): void;
   /** Plays a Clip's animation in the Preview without moving the playhead. */
   previewAnimation(ref: ClipRef): void;
   stopAnimationPreview(): void;
@@ -525,6 +529,7 @@ export const INITIAL_EDITOR_STATE: EditorState = {
   selection: { clips: [] },
   pendingEdits: 0,
   editAnnouncement: null,
+  keyColorPick: null,
   transitionTarget: null,
   overlayDraft: null,
   animationPreview: null,
@@ -631,6 +636,7 @@ const COMMAND_LABELS: Readonly<Record<EditCommandV1["type"], string>> = {
   remove_marker: "marker removal",
   set_ducking: "ducking change",
   set_clip_color: "colour change",
+  set_clip_chroma_key: "green screen change",
   update_blur: "blur change",
   update_zoom: "zoom change",
   update_annotation: "annotation change",
@@ -2435,6 +2441,18 @@ export function createEditorStore(options: EditorStoreOptions): EditorStore {
 
     setTransitionTarget(target) {
       setState((current) => ({ ...current, transitionTarget: target }));
+    },
+
+    setKeyColorPick(ref) {
+      // Picking needs a still frame: the backdrop shows only while paused.
+      setState((current) => ({
+        ...current,
+        keyColorPick: ref,
+        preview:
+          ref === null || current.preview.status !== "playing"
+            ? current.preview
+            : { ...current.preview, status: "paused" },
+      }));
     },
 
     setSelection(clips) {

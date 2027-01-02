@@ -19,6 +19,8 @@ const ColorRow = z.tuple([
 const Id = z.string().min(1).max(512);
 const Us = z.number().int().nonnegative().safe();
 const Finite = z.number().finite();
+/** A green screen row (see chroma-key.ts): a narrow soft edge gives large numbers. */
+const KeyRow = z.tuple([Finite, Finite, Finite, Finite]);
 
 const Style = z
   .object({
@@ -131,6 +133,10 @@ const Node = z.discriminatedUnion("type", [
       rotationDeg: Finite,
       opacity: z.number().min(0).max(1).optional(),
       color: z.tuple([ColorRow, ColorRow, ColorRow]).optional(),
+      key: z
+        .object({ alpha: KeyRow, spillWeight: KeyRow, spill: z.number().min(0).max(1) })
+        .strict()
+        .optional(),
     })
     .strict(),
   z

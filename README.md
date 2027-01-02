@@ -75,6 +75,9 @@ page lists each file's checksum, so you can check your download.
   recording can be read. It eases in and out smoothly.
 - Blur, to hide a face, a name or a screen.
 - Colour correction: brightness, contrast, saturation and temperature.
+- Green screen: the green or blue backdrop behind you becomes see-through, so a slide or
+  any video on the track below shows behind you. Pick the backdrop colour straight from
+  the Preview, and the green glow on hair and shoulders is taken out.
 
 **Sound**
 

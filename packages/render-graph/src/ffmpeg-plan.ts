@@ -4,7 +4,12 @@ import { PREVIEW_CANVAS_SIZES, transitionProgress } from "@opencut/preview-engin
 
 import { assScript } from "./ass.js";
 
-import { zoomViewAt, type ColorMatrix } from "@opencut/contracts";
+import {
+  chromaKeyLuts,
+  zoomViewAt,
+  type ChromaKeyCoefficients,
+  type ColorMatrix,
+} from "@opencut/contracts";
 import type {
   AudioDucking,
   PlaceNode,
@@ -45,6 +50,11 @@ export interface FfmpegPlanOptions {
   readonly scriptPath: (index: number) => string;
   /** Extra font directory for libass. */
   readonly fontsDir?: string;
+  /**
+   * Where to write green screen lookup table `index` (`rgb` or `alpha`). Defaults to next
+   * to the caption scripts.
+   */
+  readonly keyLutPath?: (index: number, table: "rgb" | "alpha") => string;
   /**
    * The file the Render Worker drew for a drawn node: a lossless video of the canvas, or a
    * single picture (`still`) when no frame changes. Required when the graph has drawn nodes.
@@ -123,6 +133,26 @@ export function buildFfmpegPlan(graph: RenderGraph, options: FfmpegPlanOptions):
   const inputIndex = new Map<string, number>();
   const filters: string[] = [];
   const scripts: { path: string; content: string }[] = [];
+  // Green screen tables, one pair per distinct setting, written with the scripts.
+  const luts = new Map<string, { rgb: string; alpha: string }>();
+  let keyCount = 0;
+  const lutPath =
+    options.keyLutPath ??
+    ((index: number, table: "rgb" | "alpha") =>
+      `${options.scriptPath(0).replace(/[^/\\]*$/, "")}key-${String(index)}-${table}.cube`);
+  const keyLuts = (key: ChromaKeyCoefficients): { rgb: string; alpha: string } => {
+    const signature = JSON.stringify(key);
+    const existing = luts.get(signature);
+    if (existing !== undefined) return existing;
+    const paths = { rgb: lutPath(luts.size, "rgb"), alpha: lutPath(luts.size, "alpha") };
+    const tables = chromaKeyLuts(key);
+    scripts.push(
+      { path: paths.rgb, content: tables.rgb },
+      { path: paths.alpha, content: tables.alpha },
+    );
+    luts.set(signature, paths);
+    return paths;
+  };
   const label = (id: string) => `[${id.replace(/[^A-Za-z0-9_]/g, "_")}]`;
 
   /** A source as the plan reads it: a file, and whether it is one picture. */
@@ -184,16 +214,33 @@ export function buildFfmpegPlan(graph: RenderGraph, options: FfmpegPlanOptions):
       `fps=${fps}`,
     ];
     const color = node.color === undefined ? [] : [colorMixer(node.color)];
+    const keyed = (chain: readonly string[], after: readonly string[]): string => {
+      const key = node.key === undefined ? null : keyLuts(node.key);
+      const head = `[${String(index)}:v]${chain.join(",")}`;
+      if (key === null) return [head, ...after].join(",");
+      // Green screen: the colour and the alpha looked up from the pixel's colour, the
+      // alpha multiplied by the layer's own (drawn overlays are see-through around).
+      const t = `k${String(keyCount++)}`;
+      const lut = (path: string) => `lut3d=file=${escapeFilterValue(path)}:interp=tetrahedral`;
+      return [
+        `${head},split=3[${t}a][${t}b][${t}c]`,
+        `[${t}a]format=rgb24,${lut(key.rgb)}[${t}rgb]`,
+        `[${t}b]format=rgb24,${lut(key.alpha)},format=gray[${t}key]`,
+        `[${t}c]alphaextract[${t}own]`,
+        `[${t}key][${t}own]blend=all_mode=multiply[${t}alpha]`,
+        `[${t}rgb][${t}alpha]alphamerge${["format=rgba", ...after].map((f) => `,${f}`).join("")}`,
+      ].join(";");
+    };
     // Drawn overlays are already the whole canvas, in place.
-    if (source.drawn) {
-      return `[${String(index)}:v]${[...timing, "format=rgba", ...color].join(",")}`;
-    }
+    if (source.drawn) return keyed([...timing, "format=rgba", ...color], []);
     const chain = [
       ...timing,
       `crop=${String(node.crop.width)}:${String(node.crop.height)}:${String(node.crop.x)}:${String(node.crop.y)}`,
       `scale=${String(node.width)}:${String(node.height)}:flags=bicubic`,
       "format=rgba",
       ...color,
+    ];
+    const after = [
       ...(node.opacity === undefined ? [] : [`colorchannelmixer=aa=${node.opacity.toFixed(6)}`]),
       ...(node.rotationDeg === 0
         ? []
@@ -201,7 +248,7 @@ export function buildFfmpegPlan(graph: RenderGraph, options: FfmpegPlanOptions):
             `rotate=a=${radians.toFixed(6)}:ow=rotw(${radians.toFixed(6)}):oh=roth(${radians.toFixed(6)}):c=none`,
           ]),
     ];
-    return `[${String(index)}:v]${chain.join(",")}`;
+    return keyed(chain, after);
   };
 
   /**

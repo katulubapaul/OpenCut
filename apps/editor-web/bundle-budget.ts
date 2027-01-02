@@ -24,7 +24,9 @@ export const EDITOR_BUNDLE_BUDGET: BundleBudget = {
   lazyChunkKb: 80,
   // 205 from 200 for code callouts: their syntax colouring (packages/contracts/src/code.ts,
   // 3.3 kB compressed) is drawn by the Preview, so it ships with the editor.
-  totalKb: 205,
+  // 210 from 205 for green screen: its panel, colour picking and the Preview's key
+  // filters (2.3 kB compressed).
+  totalKb: 210,
   cssKb: 12,
 };
 
