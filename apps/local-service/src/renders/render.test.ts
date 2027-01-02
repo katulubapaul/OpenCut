@@ -171,6 +171,7 @@ function create(
     idempotencyKey: string;
     stillAtUs: number;
     burnCaptions: boolean;
+    range: { startUs: number; endUs: number };
   }> = {},
 ) {
   return api.renders.create(snapshot.projectId, {
@@ -386,6 +387,57 @@ describe("Render Jobs", () => {
     expect(captionsIn(1)).toBe(false);
     // The title on its graphics track is still drawn.
     expect(launcher.runs[1]!.job.graph.nodes.some((node) => node.type === "text")).toBe(true);
+  });
+
+  it("exports a part of the version as a video of its own, from 0", async () => {
+    const launcher = new ScriptedLauncher();
+    const api = await start(launcher);
+    let snapshot = await titled(api);
+    // A second title at 3-6 s, so the version is 6 s long.
+    snapshot = apply(api, snapshot, {
+      type: "add_clip",
+      variantId: snapshot.activeVariantId,
+      trackId: "track-graphic-1",
+      clip: {
+        id: "second",
+        assetId: null,
+        timelineStartUs: 3 * S,
+        timelineDurationUs: 3 * S,
+        sourceStartUs: 0,
+        sourceDurationUs: 3 * S,
+        transform: null,
+        gain: null,
+        generatedContent: {
+          type: "text",
+          text: "Halves",
+          style: {
+            fontFamily: "sans-serif",
+            fontSizePx: 64,
+            color: "#ffffff",
+            backgroundColor: null,
+            align: "center",
+          },
+        },
+      },
+    });
+    const part = create(api, snapshot, {
+      fileName: "halves",
+      range: { startUs: 4 * S, endUs: 6 * S },
+    }).body.render;
+    expect(part).toMatchObject({ range: { startUs: 4 * S, endUs: 6 * S }, durationUs: 2 * S });
+    const texts = launcher.runs[0]!.job.graph.nodes.flatMap((node) =>
+      node.type === "text" ? node.items.map((item) => [item.text, item.startUs, item.endUs]) : [],
+    );
+    // Only the second title, cut to the part, from 0.
+    expect(texts).toEqual([["Halves", 0, 2 * S]]);
+    // The project is not changed.
+    expect(api.service.loadProject(snapshot.projectId).revision).toBe(snapshot.revision);
+    expect(
+      refusal(() => create(api, snapshot, { range: { startUs: 6 * S, endUs: 9 * S } })).status,
+    ).toBe(422);
+    expect(
+      refusal(() => create(api, snapshot, { range: { startUs: S, endUs: 1_500_000 } })).status,
+    ).toBe(422);
   });
 
   it("puts interrupted jobs back in the queue after a restart", async () => {

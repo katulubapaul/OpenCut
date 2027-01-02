@@ -116,6 +116,8 @@ page lists each file's checksum, so you can check your download.
   all MP4 (H.264 video, AAC audio). Exports run in the background while you keep
   editing.
 - Save the frame at the playhead as a PNG picture, for a thumbnail or a slide.
+- Chapters as shorts: each chapter of a long lecture (from its markers) exported as a video
+  of its own, for TikTok, Reels and YouTube Shorts from a vertical version.
 
 **AI help, only when you allow it**
 

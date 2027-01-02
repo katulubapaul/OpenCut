@@ -1,3 +1,4 @@
+import { ChapterShorts } from "./ChapterShorts.js";
 import type { AspectRatio, ExportPresetId } from "@opencut/contracts";
 import {
   defaultRenderFileName,
@@ -103,6 +104,9 @@ function RenderItem({
       aria-describedby={statusId}
     >
       <strong>{job.fileName}</strong> ({still ? `frame at ${formatTimecode(stillAtUs)}, ` : ""}
+      {job.range === undefined
+        ? ""
+        : `${formatTimecode(job.range.startUs)} to ${formatTimecode(job.range.endUs)}, `}
       {job.burnCaptions === false ? "no captions, " : ""}
       {PRESET_NAMES[job.preset]}
       {variant === undefined ? "" : `, ${variantLabel(variant)}`}, revision {job.projectRevision})
@@ -185,6 +189,8 @@ function RenderItem({
                 preset: job.preset,
                 fileName: null,
                 stillAtUs,
+                ...(job.range === undefined ? {} : { range: job.range }),
+                ...(job.burnCaptions === false ? { burnCaptions: false } : {}),
               })
             }
           >
@@ -481,6 +487,14 @@ export function ExportPanel() {
             Save frame as PNG
           </button>
         </section>
+      )}
+      {preset === undefined ? null : (
+        <ChapterShorts
+          variant={variant}
+          preset={preset}
+          disabled={mismatch || pendingEdits > 0 || variant.durationUs === 0}
+          burnCaptions={!hasCaptions || burnCaptions}
+        />
       )}
       {jobs.length === 0 ? null : (
         <ul aria-label="Exports" className="render-jobs">

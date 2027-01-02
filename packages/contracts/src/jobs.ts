@@ -8,6 +8,7 @@ import {
   NonNegativeIntegerSchema,
   PositiveIntegerSchema,
   ProjectRevisionSchema,
+  TimeRangeSchema,
   TimeUsSchema,
 } from "./common.js";
 
@@ -109,6 +110,8 @@ export const RenderJobV1Schema = z
     stillAtUs: TimeUsSchema.nullable().optional(),
     /** False when captions were left out of the picture. Absent: they are burned in. */
     burnCaptions: z.boolean().optional(),
+    /** For a part of the version (a chapter exported as a short): its Timeline range. */
+    range: TimeRangeSchema.optional(),
     /** file: URI of the finished file; set only when completed. */
     outputUri: z.string().min(1).nullable(),
     outputSizeBytes: NonNegativeIntegerSchema.nullable(),

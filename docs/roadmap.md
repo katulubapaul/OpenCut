@@ -28,7 +28,7 @@ Status: ✅ done (merged), 🔧 in progress, ⬜ planned.
 - ✅ Automatic hiding of private information on screen (emails, passwords, keys)
 - ✅ Lesson templates, "Pause and try" cards and quiz cards
 - 🔧 Maths equations (LaTeX)
-- ⬜ Short vertical clips from the chapters of a long lecture
+- 🔧 Short vertical clips from the chapters of a long lecture
 - ⬜ Export for course platforms: MP4 with captions, chapters and transcript
 - ⬜ Slide-change detection in recorded lectures
 - ⬜ Simple mode and a first-video guide

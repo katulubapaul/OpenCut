@@ -416,6 +416,10 @@ export interface EditorStore {
     stillAtUs?: number | null;
     /** False leaves captions out of the picture. Default true. */
     burnCaptions?: boolean;
+    /** Only this part of the version, as a video of its own (a chapter as a short). */
+    range?: TimeRange;
+    /** Start it without its own announcement (several exports at once announce once). */
+    quiet?: boolean;
   }): Promise<RenderJobV1 | null>;
   cancelRender(renderId: string): Promise<boolean>;
   /** A link to a finished export, to play it or (with `download`) save it. Null on failure. */
@@ -1830,9 +1834,11 @@ export function createEditorStore(options: EditorStoreOptions): EditorStore {
             ? {}
             : { stillAtUs: input.stillAtUs }),
           ...(input.burnCaptions === false ? { burnCaptions: false } : {}),
+          ...(input.range === undefined ? {} : { range: input.range }),
           idempotencyKey: createId(),
         });
         upsertRender(job);
+        if (input.quiet === true) return job;
         setState((current) => ({
           ...current,
           editAnnouncement:
