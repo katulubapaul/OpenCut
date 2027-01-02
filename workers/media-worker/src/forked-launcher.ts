@@ -44,6 +44,10 @@ export interface ForkedMediaWorkerOptions {
 
 const DEFAULT_CANCEL_GRACE_MS = 15_000;
 const DEFAULT_EXIT_GRACE_MS = 5_000;
+/** How much of a crashed worker's error output is kept, to say why it stopped. */
+const STDERR_TAIL_CHARS = 2_000;
+/** How long to wait for that output after a crash. */
+const STDERR_WAIT_MS = 500;
 
 function failure(code: string, message: string, details: MediaWorkerError["details"] = null) {
   return { status: "failed", error: { code, message, details } } as const;
@@ -102,7 +106,8 @@ export function createForkedMediaWorkerLauncher(
           execArgv: [],
           // The allowlist, plus what the worker needs to run on this same Node.js.
           env: { ...environment, ...nodeRuntimeVariables() },
-          stdio: ["ignore", "ignore", "ignore", "ipc"],
+          // Error output is kept (the end of it) so a crash can say why it happened.
+          stdio: ["ignore", "ignore", "pipe", "ipc"],
           serialization: "json",
           windowsHide: true,
         });
@@ -115,6 +120,12 @@ export function createForkedMediaWorkerLauncher(
         );
         return { outcome, cancel: () => undefined };
       }
+
+      let stderrTail = "";
+      child.stderr?.setEncoding("utf8");
+      child.stderr?.on("data", (chunk: string) => {
+        stderrTail = (stderrTail + chunk).slice(-STDERR_TAIL_CHARS);
+      });
 
       const killLater = (delayMs: number): void => {
         if (killTimer !== null) return;
@@ -181,16 +192,30 @@ export function createForkedMediaWorkerLauncher(
 
       child.once("exit", (code, signal) => {
         if (killTimer !== null) clearTimeout(killTimer);
-        if (result === null) {
-          result = cancelRequested
-            ? { status: "cancelled" }
-            : failure(
-                MEDIA_WORKER_ERROR_CODES.crashed,
-                "The media worker stopped unexpectedly before finishing the job.",
-                { exitCode: code, signal },
-              );
+        if (result !== null || cancelRequested) {
+          result ??= { status: "cancelled" };
+          resolveOutcome(result);
+          return;
         }
-        resolveOutcome(result);
+        // A crash: let the last of its error output arrive, then say why it stopped.
+        const report = (): void => {
+          result ??= failure(
+            MEDIA_WORKER_ERROR_CODES.crashed,
+            "The media worker stopped unexpectedly before finishing the job.",
+            { exitCode: code, signal, stderr: stderrTail.trim() },
+          );
+          resolveOutcome(result);
+        };
+        const stderr = child.stderr;
+        if (stderr === null || stderr.readableEnded) {
+          report();
+          return;
+        }
+        const waited = setTimeout(report, STDERR_WAIT_MS);
+        stderr.once("close", () => {
+          clearTimeout(waited);
+          report();
+        });
       });
 
       send({ type: "run", job, tools });
