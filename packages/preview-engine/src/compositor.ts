@@ -1,4 +1,5 @@
 import {
+  answerLetter,
   chromaKeyCoefficients,
   type ChromaKeyCoefficients,
   CODE_THEME_COLORS,
@@ -726,11 +727,174 @@ function drawCode(
   });
 }
 
+/** Wrapped lines of `text`, at most `max` (the last cut with …). */
+function wrapLines(
+  context: Pick<Canvas2DLike, "measureText">,
+  text: string,
+  width: number,
+  max: number,
+): string[] {
+  const lines = wrapText(context, text, width).filter((line) => line !== "");
+  if (lines.length <= max) return lines;
+  const kept = lines.slice(0, max);
+  kept[max - 1] = `${kept[max - 1] ?? ""}…`;
+  return kept;
+}
+
+/** The labels cards show above their title. */
+const CARD_LABELS = { pause: "PAUSE AND TRY", quiz: "QUIZ", list: "" } as const;
+const CARD_BACKGROUND = "#151a2d";
+
+/**
+ * A lesson card (see cards.ts) filling the rectangle between the points: a dark panel,
+ * a label in the annotation's colour, the title, then the task with a countdown ring
+ * (pause), the answers in boxes with the right one lit near the end (quiz), or points
+ * with bullets (list). Sizes follow the panel's height, so a smaller card looks the same.
+ */
+function drawCard(
+  context: Canvas2DLike,
+  layer: AnnotationLayer,
+  box: { left: number; top: number; width: number; height: number },
+  baseAlpha: number,
+): void {
+  const card = layer.annotation.card;
+  if (card === undefined || box.width < 20 || box.height < 20) return;
+  const state = layer.cardState ?? { secondsLeft: null, remaining: 1, revealed: false };
+  const accent = layer.annotation.color;
+  const u = Math.min(box.width / 1920, box.height / 1080);
+  const pad = 110 * u;
+  const inner = box.width - 2 * pad;
+  const font = (weight: number, size: number) =>
+    `${String(weight)} ${(size * u).toFixed(2)}px ${ANNOTATION_FONT_FAMILY}`;
+  context.globalAlpha = baseAlpha;
+  context.fillStyle = CARD_BACKGROUND;
+  roundedRect(
+    context,
+    box.left,
+    box.top,
+    box.width,
+    box.height,
+    box.width >= 1900 * u ? 0 : 28 * u,
+  );
+  context.fill?.();
+  context.textAlign = "left";
+  context.textBaseline = "middle";
+  let y = box.top + pad;
+  const label = CARD_LABELS[card.kind];
+  if (label !== "") {
+    context.font = font(700, 30);
+    const labelWidth = context.measureText(label).width + 44 * u;
+    context.fillStyle = accent;
+    roundedRect(context, box.left + pad, y, labelWidth, 54 * u, 27 * u);
+    context.fill?.();
+    context.fillStyle = isLight(accent) ? "#111111" : "#ffffff";
+    context.fillText(label, box.left + pad + 22 * u, y + 28 * u);
+    y += 54 * u + 46 * u;
+  }
+  context.font = font(700, 76);
+  context.fillStyle = "#ffffff";
+  // Room for the countdown at the right of a pause card's title.
+  const titleWidth = card.kind === "pause" ? inner - 260 * u : inner;
+  for (const line of wrapLines(context, card.title, titleWidth, 2)) {
+    context.fillText(line, box.left + pad, y + 44 * u);
+    y += 96 * u;
+  }
+  y += 34 * u;
+  const bottom = box.top + box.height - pad;
+  if (card.kind === "quiz") {
+    const rows = Math.max(1, card.items.length);
+    const gap = 22 * u;
+    const rowHeight = Math.min(112 * u, (bottom - y - gap * (rows - 1)) / rows);
+    context.font = font(500, Math.min(44, rowHeight / u / 2.2));
+    card.items.forEach((item, index) => {
+      const top = y + index * (rowHeight + gap);
+      const right = state.revealed && index === card.answer;
+      const dim = state.revealed && !right;
+      context.globalAlpha = baseAlpha * (dim ? 0.4 : 1);
+      context.fillStyle = right ? accent : "#262d47";
+      roundedRect(context, box.left + pad, top, inner, rowHeight, 18 * u);
+      context.fill?.();
+      const circle = rowHeight * 0.32;
+      const cx = box.left + pad + 28 * u + circle;
+      const cy = top + rowHeight / 2;
+      context.beginPath?.();
+      context.arc?.(cx, cy, circle, 0, Math.PI * 2);
+      context.fillStyle = right ? CARD_BACKGROUND : accent;
+      context.fill?.();
+      context.fillStyle = right ? accent : isLight(accent) ? "#111111" : "#ffffff";
+      context.textAlign = "center";
+      context.fillText(answerLetter(index), cx, cy + 2 * u);
+      context.textAlign = "left";
+      context.fillStyle = right && isLight(accent) ? "#111111" : "#ffffff";
+      const textLeft = cx + circle + 26 * u;
+      const [text] = wrapLines(context, item, box.left + pad + inner - textLeft - 90 * u, 1);
+      context.fillText(text ?? "", textLeft, cy + 2 * u);
+      if (right) {
+        // A tick at the right end of the right answer.
+        const tx = box.left + pad + inner - 60 * u;
+        context.strokeStyle = isLight(accent) ? "#111111" : "#ffffff";
+        context.lineWidth = 8 * u;
+        context.lineCap = "round";
+        context.lineJoin = "round";
+        context.beginPath?.();
+        context.moveTo?.(tx - 22 * u, cy);
+        context.lineTo?.(tx - 6 * u, cy + 16 * u);
+        context.lineTo?.(tx + 22 * u, cy - 16 * u);
+        context.stroke?.();
+      }
+    });
+    context.globalAlpha = baseAlpha;
+    return;
+  }
+  context.font = font(400, 46);
+  const lineHeight = 66 * u;
+  for (const item of card.items) {
+    if (y + lineHeight > bottom) break;
+    const left = box.left + pad + (card.kind === "list" ? 56 * u : 0);
+    const lines = wrapLines(context, item, box.left + pad + inner - left, 3);
+    if (card.kind === "list") {
+      context.beginPath?.();
+      context.arc?.(box.left + pad + 14 * u, y + lineHeight / 2, 12 * u, 0, Math.PI * 2);
+      context.fillStyle = accent;
+      context.fill?.();
+    }
+    context.fillStyle = "#e6e8f2";
+    for (const line of lines) {
+      if (y + lineHeight > bottom) break;
+      context.fillText(line, left, y + lineHeight / 2);
+      y += lineHeight;
+    }
+    y += 18 * u;
+  }
+  if (card.kind === "pause" && state.secondsLeft !== null) {
+    const radius = 92 * u;
+    const cx = box.left + box.width - pad - radius;
+    const cy = box.top + pad + radius;
+    context.lineWidth = 16 * u;
+    context.lineCap = "round";
+    context.strokeStyle = "#2c3350";
+    context.beginPath?.();
+    context.arc?.(cx, cy, radius, 0, Math.PI * 2);
+    context.stroke?.();
+    if (state.remaining > 0) {
+      context.strokeStyle = accent;
+      context.beginPath?.();
+      context.arc?.(cx, cy, radius, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * state.remaining);
+      context.stroke?.();
+    }
+    context.fillStyle = "#ffffff";
+    context.font = font(700, 76);
+    context.textAlign = "center";
+    context.fillText(String(state.secondsLeft), cx, cy + 4 * u);
+  }
+}
+
 /**
  * Draws an annotation in canvas units (the context is already scaled): an arrow from the
  * first point to the second, drawn up to `progress`; a rounded box, an oval, a highlighter
  * mark, a spotlight (everything outside an oval dimmed), a numbered badge, the key caps of
- * a shortcut, a click ripple, or a code callout in the rectangle between the points. Sizes are in pixels of the Timeline's canvas, so the
+ * a shortcut, a click ripple, a code callout, or a lesson card in the rectangle between
+ * the points. Sizes are in pixels of the Timeline's canvas, so the
  * export draws them the same at any resolution.
  */
 export function drawAnnotation(
@@ -861,6 +1025,9 @@ export function drawAnnotation(
       break;
     case "code":
       drawCode(context, layer, { left, top, width, height }, previousAlpha * layer.opacity);
+      break;
+    case "card":
+      drawCard(context, layer, { left, top, width, height }, previousAlpha * layer.opacity);
       break;
   }
   context.restore();

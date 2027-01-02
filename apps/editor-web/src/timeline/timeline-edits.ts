@@ -575,6 +575,8 @@ const NEW_ANNOTATION_POINTS: Readonly<
   click: [0.46, 0.4289, 0.54, 0.5711],
   // A panel over most of the picture, leaving room for a title above and captions below.
   code: [0.1, 0.2, 0.9, 0.78],
+  // Cards fill the picture (see lesson-cards.ts).
+  card: [0, 0, 1, 1],
 };
 
 /** How long each new annotation lasts: a click is brief, a shortcut long enough to read. */
@@ -604,6 +606,7 @@ const NEW_ANNOTATION_COLORS: Readonly<Record<AnnotationShape, string>> = {
   keys: "#f5f5f5",
   click: "#ffeb3b",
   code: "#ffd54f",
+  card: "#ffc83d",
 };
 
 /**

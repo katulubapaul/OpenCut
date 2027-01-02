@@ -68,6 +68,9 @@ page lists each file's checksum, so you can check your download.
   highlighter marks, spotlights and numbered step badges, with fades.
 - Keyboard shortcuts shown as key caps (press the keys to fill them in, such as
   Ctrl + Shift + P), and click ripples that show where you clicked in a tutorial.
+- Lesson cards that pause the lesson: "Pause and try" with a countdown, quizzes that show
+  the right answer at the end, and lists of learning goals or a recap. A lesson template
+  adds goals before the lesson, and a recap and a quiz after it.
 - Code callouts for programming lessons: paste code and it is shown with syntax colours
   (Python, JavaScript, TypeScript, Java, C, C++, C#, Go, Rust, HTML, CSS, SQL, shell and
   JSON), line numbers, and the lines you are talking about highlighted.

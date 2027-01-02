@@ -156,6 +156,8 @@ export function unavailableClips(snapshot: ProjectSnapshotV1): UnavailableClip[]
   );
 }
 
+export const CARD_NAMES = { pause: "Pause and try", quiz: "Quiz", list: "List card" } as const;
+
 export const ANNOTATION_NAMES: Readonly<Record<AnnotationShape, string>> = {
   arrow: "Arrow",
   box: "Box",
@@ -166,6 +168,7 @@ export const ANNOTATION_NAMES: Readonly<Record<AnnotationShape, string>> = {
   keys: "Keys",
   click: "Click",
   code: "Code",
+  card: "Card",
 };
 
 const UNAVAILABLE_TEXT: Readonly<Record<UnavailableClip["reason"], string>> = {
@@ -196,9 +199,11 @@ export function clipName(snapshot: ProjectSnapshotV1, clip: ClipV1): string {
         ? `Step ${clip.generatedContent.label}`
         : clip.generatedContent.shape === "keys"
           ? `Keys: ${clip.generatedContent.label}`
-          : clip.generatedContent.code !== undefined
-            ? `Code (${CODE_LANGUAGE_NAMES[clip.generatedContent.code.language]})`
-            : ANNOTATION_NAMES[clip.generatedContent.shape];
+          : clip.generatedContent.card !== undefined
+            ? CARD_NAMES[clip.generatedContent.card.kind]
+            : clip.generatedContent.code !== undefined
+              ? `Code (${CODE_LANGUAGE_NAMES[clip.generatedContent.code.language]})`
+              : ANNOTATION_NAMES[clip.generatedContent.shape];
     case undefined:
       return "Clip";
   }

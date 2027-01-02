@@ -28,8 +28,23 @@ export function annotationLabelError(
     readonly shape: string;
     readonly label: string;
     readonly code?: { readonly text: string } | undefined;
+    readonly card?:
+      | { readonly kind: string; readonly items: readonly string[]; readonly answer: number | null }
+      | undefined;
   },
 ): string | null {
+  if ((content.shape === "card") !== (content.card !== undefined)) {
+    return content.shape === "card"
+      ? `Card ${clipId} has no text`
+      : `Annotation ${clipId} is not a card, so it cannot have card text`;
+  }
+  if (content.card !== undefined) {
+    const { kind, items, answer } = content.card;
+    if (kind === "quiz" && (answer === null || answer >= items.length)) {
+      return `Quiz ${clipId} needs its right answer among its answers`;
+    }
+    if (kind !== "quiz" && answer !== null) return `Only a quiz has a right answer`;
+  }
   if (content.shape === "step" && content.label.length > MAX_STEP_LABEL) {
     return `Step badge ${clipId} may show up to ${String(MAX_STEP_LABEL)} characters`;
   }
@@ -79,5 +94,6 @@ export function reduceAnnotationCommand(
     strokeWidthPx: command.strokeWidthPx,
     label: command.label,
     ...(command.code === undefined ? {} : { code: structuredClone(command.code) }),
+    ...(command.card === undefined ? {} : { card: structuredClone(command.card) }),
   };
 }

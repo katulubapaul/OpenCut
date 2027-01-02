@@ -21,7 +21,7 @@ import {
   type TextLayer,
 } from "@opencut/preview-engine";
 import type { DrawnNode, RenderGraph } from "@opencut/render-graph";
-import { annotationProgress, annotationSettings } from "@opencut/contracts";
+import { annotationProgress, annotationSettings, cardStateAt } from "@opencut/contracts";
 
 import { RENDER_ERROR_CODES, RenderJobError } from "./errors.js";
 
@@ -76,6 +76,15 @@ export function drawnLayerAt(
       annotation: annotationSettings(content),
       progress: annotationProgress(content.shape, timeUs - clip.timelineStartUs),
       opacity: clipMotionAt(clip, timeUs)?.opacity ?? clip.opacity ?? 1,
+      ...(content.card === undefined
+        ? {}
+        : {
+            cardState: cardStateAt(
+              content.card,
+              timeUs - clip.timelineStartUs,
+              clip.timelineDurationUs,
+            ),
+          }),
     };
   }
   const base = { trackId: "overlay", clipId: clip.id, index: 0, transform: clip.transform };
@@ -182,13 +191,13 @@ async function drawOverlay(
   };
   /**
    * What decides a frame's pixels: the motion state (text and picture are fixed), or an
-   * annotation's progress and opacity.
+   * annotation's progress, opacity and (for a card) countdown and answer.
    */
   const keyAt = (k: number) => {
     const layer = drawnLayerAt(node, drawnFrameTimeUs(node, fps, k), image);
     return JSON.stringify(
       layer?.kind === "annotation"
-        ? [layer.progress, layer.opacity]
+        ? [layer.progress, layer.opacity, layer.cardState ?? null]
         : layer === null
           ? null
           : layer.motion,

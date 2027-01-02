@@ -4,6 +4,7 @@ import { ClipAnimationV1Schema, TextStyleV1Schema, TransitionV1Schema } from "./
 import { MAX_ZOOM_RAMP_US, MAX_ZOOM_SCALE, MIN_ZOOM_SCALE } from "./zoom.js";
 import { ANNOTATION_SHAPES, MAX_ANNOTATION_STROKE_PX, MAX_KEYS_LABEL } from "./annotations.js";
 import { CODE_LANGUAGES, CODE_THEMES, MAX_CODE_CHARS, MAX_CODE_LINES } from "./code.js";
+import { CARD_KINDS, MAX_CARD_ITEM, MAX_CARD_ITEMS, MAX_CARD_TITLE } from "./cards.js";
 
 import {
   IdSchema,
@@ -145,6 +146,21 @@ export const AnnotationFields = {
       highlightLines: z.array(z.number().int().min(1).max(MAX_CODE_LINES)).max(MAX_CODE_LINES),
       theme: z.enum(CODE_THEMES),
       lineNumbers: z.boolean(),
+    })
+    .strict()
+    .optional(),
+  /** A lesson card's kind and text (see cards.ts). */
+  card: z
+    .object({
+      kind: z.enum(CARD_KINDS),
+      title: z.string().max(MAX_CARD_TITLE),
+      items: z.array(z.string().max(MAX_CARD_ITEM)).max(MAX_CARD_ITEMS),
+      answer: z
+        .number()
+        .int()
+        .min(0)
+        .max(MAX_CARD_ITEMS - 1)
+        .nullable(),
     })
     .strict()
     .optional(),
