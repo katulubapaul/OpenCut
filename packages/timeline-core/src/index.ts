@@ -19,6 +19,7 @@ export * from "./audio-commands.js";
 export * from "./speed-commands.js";
 export * from "./dead-time.js";
 export * from "./gap-commands.js";
+export * from "./crop.js";
 export * from "./freeze-frame.js";
 export * from "./marker-commands.js";
 export * from "./ducking-commands.js";

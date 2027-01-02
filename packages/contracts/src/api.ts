@@ -509,9 +509,18 @@ export const CreateRenderRequestV1Schema = z
      * a separate file. Absent or true: captions are burned into the video.
      */
     burnCaptions: z.boolean().optional(),
+    /**
+     * Export only this part of the version (a chapter, as a short), as a video of its own
+     * starting at 0. Absent: the whole version. Not with `stillAtUs`.
+     */
+    range: TimeRangeSchema.optional(),
     idempotencyKey: z.string().min(1).max(512),
   })
-  .strict();
+  .strict()
+  .refine((body) => body.range === undefined || body.stillAtUs == null, {
+    message: "A still is one frame; it has no range.",
+    path: ["range"],
+  });
 
 /** An Export Preset as shown before rendering (Requirement 8.1). */
 export const ExportPresetInfoV1Schema = z

@@ -1,3 +1,4 @@
+import { cropVariantToRange } from "@opencut/timeline-core";
 import { createHash, randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
 import { rm } from "node:fs/promises";
@@ -240,9 +241,29 @@ export class RenderJobService {
       );
     }
 
+    // A chapter as a short: the version cut to the range, as a video of its own.
+    const range = body.range ?? null;
+    const variant = snapshot.variants[body.variantId];
+    if (range !== null && variant !== undefined) {
+      if (range.startUs >= variant.durationUs || range.endUs - range.startUs < 1_000_000) {
+        throw new ServiceError(
+          422,
+          SERVICE_ERROR_CODES.invalidRequest,
+          "That part of the version is empty or shorter than a second.",
+        );
+      }
+    }
+    const source =
+      range === null || variant === undefined
+        ? snapshot
+        : cropVariantToRange(snapshot, body.variantId, {
+            startUs: range.startUs,
+            endUs: Math.min(range.endUs, variant.durationUs),
+          });
+
     let graph: RenderGraph;
     try {
-      graph = compileRenderGraph(snapshot, {
+      graph = compileRenderGraph(source, {
         variantId: body.variantId,
         preset: body.preset,
         outputPath,
@@ -283,6 +304,7 @@ export class RenderJobService {
       durationUs: graph.durationUs,
       ...(stillAtUs === null ? {} : { stillAtUs }),
       ...(body.burnCaptions === false ? { burnCaptions: false } : {}),
+      ...(range === null ? {} : { range }),
       outputUri: null,
       outputSizeBytes: null,
       errorCode: null,

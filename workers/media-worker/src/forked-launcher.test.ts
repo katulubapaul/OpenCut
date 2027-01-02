@@ -87,7 +87,9 @@ describe("createForkedMediaWorkerLauncher", () => {
   });
 
   it("reports a worker that exits without a result as crashed", async () => {
-    const entryPath = await script("  process.exit(3);");
+    const entryPath = await script(
+      '  process.stderr.write("out of memory\\n");\n  process.exit(3);',
+    );
 
     const outcome = await createForkedMediaWorkerLauncher({ entryPath }).launch(
       jobSpec(),
@@ -99,7 +101,7 @@ describe("createForkedMediaWorkerLauncher", () => {
       error: {
         code: MEDIA_WORKER_ERROR_CODES.crashed,
         message: expect.any(String) as string,
-        details: { exitCode: 3, signal: null },
+        details: { exitCode: 3, signal: null, stderr: "out of memory" },
       },
     });
   });

@@ -51,3 +51,49 @@ export function youtubeChapters(markers: readonly MarkerV1[], durationUs: number
   }
   return { text: lines.join("\n"), problems };
 }
+
+/** The longest short YouTube Shorts and Instagram Reels take. */
+export const MAX_SHORT_US = 3 * 60 * 1_000_000;
+
+export interface Chapter {
+  readonly index: number;
+  readonly title: string;
+  readonly startUs: number;
+  readonly endUs: number;
+}
+
+/** A short must last at least this long (two markers closer than this are one chapter). */
+export const MIN_SHORT_US = 1_000_000;
+
+/**
+ * The chapters of a version from its Markers (in time order): each runs from its Marker to
+ * the next, the last to the end. Markers at or after the end make no chapter, and a Marker
+ * less than a second before the next one starts no chapter of its own.
+ */
+export function chaptersOf(markers: readonly MarkerV1[], durationUs: number): Chapter[] {
+  const inside = markers.filter((marker) => marker.atUs < durationUs);
+  const starts = inside.filter(
+    (marker, index) => (inside[index + 1]?.atUs ?? durationUs) - marker.atUs >= MIN_SHORT_US,
+  );
+  return starts.map((marker, index) => ({
+    index,
+    title: marker.label.trim() === "" ? `Chapter ${String(index + 1)}` : marker.label.trim(),
+    startUs: marker.atUs,
+    endUs: starts[index + 1]?.atUs ?? durationUs,
+  }));
+}
+
+/**
+ * The file name of a chapter's short: "Fractions - 02 Halves", without characters file
+ * names cannot have, at most 120 characters, and not starting with a dot.
+ */
+export function shortFileName(project: string, chapter: Chapter): string {
+  const clean = (text: string) =>
+    text
+      .replace(/[/\\\0:*?"<>|]+/g, " ")
+      .replace(/\s+/g, " ")
+      .trim();
+  const number = String(chapter.index + 1).padStart(2, "0");
+  const name = `${clean(project)} - ${number} ${clean(chapter.title)}`.slice(0, 116).trim();
+  return name.replace(/^\.+/, "").trim() || `Short ${number}`;
+}

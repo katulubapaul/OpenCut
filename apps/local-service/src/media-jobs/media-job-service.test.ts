@@ -21,7 +21,7 @@ import {
   type ProjectStoreDatabase,
 } from "@opencut/project-store/database";
 import { ProjectRepository } from "@opencut/project-store/repository";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { createFakeSpawn } from "../../../../packages/media-process/src/testing/fake-spawn.js";
 import { FakeClock } from "../../../../packages/test-fixtures/src/fake-clock.js";
@@ -355,6 +355,30 @@ describe("queueing and running", () => {
 });
 
 describe("retry and failure", () => {
+  it("logs why a media worker stopped unexpectedly", async () => {
+    const warn = vi.fn();
+    const logger = { info: vi.fn(), warn, error: vi.fn() };
+    const service = createJobService({ concurrency: 1, logger });
+    await service.start();
+    await createProjectWithVideos("1920x1080");
+
+    launcher.last().finish({
+      status: "failed",
+      error: {
+        code: "MEDIA_WORKER_CRASHED",
+        message: "The media worker stopped unexpectedly before finishing the job.",
+        details: { exitCode: 3, signal: null, stderr: "out of memory" },
+      },
+    });
+    await settle();
+
+    expect(warn).toHaveBeenCalledWith("A media worker stopped unexpectedly", {
+      operation: "proxy",
+      attempt: 1,
+      details: { exitCode: 3, signal: null, stderr: "out of memory" },
+    });
+  });
+
   it("retries transient failures with exponential backoff, then records a failed proxy", async () => {
     const service = createJobService({ concurrency: 1, retryBaseDelayMs: 2_000 });
     await service.start();

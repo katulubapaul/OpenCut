@@ -14,6 +14,7 @@ import {
 } from "@opencut/contracts";
 import {
   isTransientMediaJobError,
+  MEDIA_WORKER_ERROR_CODES,
   MEDIA_WORKER_PROTOCOL_VERSION,
   MediaJobSettingsSchema,
   type MediaJobSettings,
@@ -706,6 +707,13 @@ export class MediaJobService {
     }
 
     const error = outcome.error;
+    if (error.code === MEDIA_WORKER_ERROR_CODES.crashed) {
+      this.#logger?.warn("A media worker stopped unexpectedly", {
+        operation: record.operation,
+        attempt: record.attempt,
+        details: error.details,
+      });
+    }
     if (isTransientMediaJobError(error.code) && record.attempt < record.maxAttempts) {
       const delayMs = Math.min(
         this.#retryMaxDelayMs,
