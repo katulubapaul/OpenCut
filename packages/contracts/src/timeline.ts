@@ -229,6 +229,19 @@ export const ChromaKeyV1Schema = z
 
 export type ChromaKeyV1 = z.infer<typeof ChromaKeyV1Schema>;
 
+/** Longest LaTeX of one equation. */
+export const MAX_EQUATION_LATEX = 2_000;
+
+/** The LaTeX a picture of an equation was made from, so it can be edited. */
+export const EquationV1Schema = z
+  .object({
+    latex: z.string().min(1).max(MAX_EQUATION_LATEX),
+    color: z.string().regex(/^#[0-9a-fA-F]{6}$/),
+  })
+  .strict();
+
+export type EquationV1 = z.infer<typeof EquationV1Schema>;
+
 export const ClipV1Schema = z
   .object({
     id: IdSchema,
@@ -253,6 +266,8 @@ export const ClipV1Schema = z
     color: ColorAdjustmentsV1Schema.optional(),
     /** Green screen: the backdrop colour of a video or picture made see-through. None: off. */
     chromaKey: ChromaKeyV1Schema.optional(),
+    /** For a picture of a maths equation: the LaTeX it was made from. */
+    equation: EquationV1Schema.optional(),
     /** In, Out, Emphasis and Keyframes of an overlay. None when absent. */
     animation: ClipAnimationV1Schema.nullable().optional(),
   })

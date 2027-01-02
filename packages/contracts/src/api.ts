@@ -713,3 +713,14 @@ export const PrivacyScanResponseV1Schema = z
   .strict();
 
 export type PrivacyScanResponseV1 = z.infer<typeof PrivacyScanResponseV1Schema>;
+
+/** Makes a picture of a maths equation from LaTeX, in the Project, and imports it. */
+export const RenderEquationRequestV1Schema = z
+  .object({
+    ...versionedRequest,
+    latex: z.string().trim().min(1).max(2_000),
+    color: z.string().regex(/^#[0-9a-fA-F]{6}$/),
+  })
+  .strict();
+
+export type RenderEquationRequestV1 = z.infer<typeof RenderEquationRequestV1Schema>;

@@ -25,6 +25,8 @@ import { reduceMarkerCommand, validateMarkerCommand } from "./marker-commands.js
 import { reduceDuckingCommand, validateDuckingCommand } from "./ducking-commands.js";
 import {
   reduceClipChromaKeyCommand,
+  reduceClipEquationCommand,
+  validateClipEquationCommand,
   reduceClipColorCommand,
   validateClipChromaKeyCommand,
   validateClipColorCommand,
@@ -472,6 +474,9 @@ function validateVariantCommand(
     case "set_clip_chroma_key":
       validateClipChromaKeyCommand(snapshot, variant, command, errors);
       return;
+    case "set_clip_equation":
+      validateClipEquationCommand(snapshot, variant, command, errors);
+      return;
     case "update_blur":
       validateBlurCommand(variant, command, errors);
       return;
@@ -775,6 +780,9 @@ export function reduceEditCommand(
       break;
     case "set_clip_chroma_key":
       reduceClipChromaKeyCommand(variant, command);
+      break;
+    case "set_clip_equation":
+      reduceClipEquationCommand(variant, command);
       break;
     case "update_blur":
       reduceBlurCommand(variant, command);

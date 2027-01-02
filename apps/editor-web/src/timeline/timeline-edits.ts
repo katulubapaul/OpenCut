@@ -1,4 +1,5 @@
 import {
+  CANVAS_SIZES,
   MAX_KEYS_LABEL,
   type AnnotationShape,
   type ClipV1,
@@ -759,6 +760,61 @@ export function buildAddBlur(
         region: { x: 0.35, y: 0.35, width: 0.3, height: 0.3 },
         strengthPx: 24,
       },
+    },
+    ids.trackId,
+  );
+}
+
+/** How long a new equation shows. */
+export const NEW_EQUATION_DURATION_US = 5_000_000;
+
+/**
+ * A picture of an equation (made at 192 px per em) at `atUs` for 5 s, centred on a free
+ * graphics Track above the video, at 96 px per em of the canvas (the size of a heading),
+ * smaller when it would not fit. It keeps its LaTeX, so it can be edited.
+ */
+export function buildAddEquation(
+  snapshot: ProjectSnapshotV1,
+  assetId: string,
+  equation: NonNullable<ClipV1["equation"]>,
+  atUs: number,
+  ids: { readonly clipId: string; readonly trackId: string },
+): { ok: true; commands: EditCommandV1[]; trackId: string } | { ok: false; reason: string } {
+  const variant = activeVariantOf(snapshot);
+  const asset = snapshot.assets[assetId];
+  const stream = asset?.probe.streams.find((item) => item.kind === "video" && item.width !== null);
+  if (variant === undefined || stream?.width == null || stream.height == null) {
+    return { ok: false, reason: "The equation picture is not in the project." };
+  }
+  const canvas = CANVAS_SIZES[variant.aspectRatio];
+  const fit = Math.min(canvas.width / stream.width, canvas.height / stream.height);
+  const shown = Math.min(
+    stream.width / 2,
+    canvas.width * 0.9,
+    (canvas.height * 0.8 * stream.width) / stream.height,
+  );
+  return placeOverlay(
+    snapshot,
+    {
+      id: ids.clipId,
+      assetId,
+      timelineStartUs: Math.max(0, Math.round(atUs)),
+      timelineDurationUs: NEW_EQUATION_DURATION_US,
+      sourceStartUs: 0,
+      sourceDurationUs: NEW_EQUATION_DURATION_US,
+      transform: {
+        x: 0,
+        y: 0,
+        scale: Math.round((shown / (stream.width * fit)) * 10_000) / 10_000,
+        rotationDeg: 0,
+        cropTop: 0,
+        cropRight: 0,
+        cropBottom: 0,
+        cropLeft: 0,
+      },
+      gain: null,
+      generatedContent: null,
+      equation: { ...equation },
     },
     ids.trackId,
   );

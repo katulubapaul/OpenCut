@@ -7,6 +7,8 @@ import { audioCleanupRoutes } from "../audio-cleanup/audio-cleanup-routes.js";
 import { SlidesService } from "../slides/slides-service.js";
 import { PrivacyScanService, type TextReader } from "../privacy/privacy-scan-service.js";
 import { privacyRoutes } from "../privacy/privacy-routes.js";
+import { EquationService } from "../equations/equation-service.js";
+import { equationRoutes } from "../equations/equation-routes.js";
 import { slidesRoutes } from "../slides/slides-routes.js";
 import { RecordingService, type RecordingMedia } from "../recordings/recording-service.js";
 import { recordingRoutes } from "../recordings/recording-routes.js";
@@ -385,6 +387,9 @@ export function createProjectApi(options: ProjectApiOptions = {}): ProjectApi {
             projects: projectService,
             mediaRoots: options.assetImport?.mediaRoots ?? [],
           }),
+        ),
+        ...equationRoutes(
+          new EquationService({ storagePaths: context.storage.paths, projects: projectService }),
         ),
         ...privacyRoutes(
           new PrivacyScanService({

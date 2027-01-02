@@ -28,6 +28,7 @@ export const SERVICE_ERROR_CODES = {
   cleanupUnavailable: "AUDIO_CLEANUP_UNAVAILABLE",
   slidesUnreadable: "SLIDES_UNREADABLE",
   privacyScanUnavailable: "PRIVACY_SCAN_UNAVAILABLE",
+  equationInvalid: "EQUATION_INVALID",
   projectDataInvalid: "PROJECT_DATA_INVALID",
   idempotencyKeyRequired: "IDEMPOTENCY_KEY_REQUIRED",
   idempotencyKeyInvalid: "IDEMPOTENCY_KEY_INVALID",

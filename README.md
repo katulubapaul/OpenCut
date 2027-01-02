@@ -71,6 +71,8 @@ page lists each file's checksum, so you can check your download.
 - Lesson cards that pause the lesson: "Pause and try" with a countdown, quizzes that show
   the right answer at the end, and lists of learning goals or a recap. A lesson template
   adds goals before the lesson, and a recap and a quiz after it.
+- Maths equations written in LaTeX (fractions, roots, sums, integrals, aligned steps),
+  typeset on your computer into a sharp picture at the playhead, and editable later.
 - Code callouts for programming lessons: paste code and it is shown with syntax colours
   (Python, JavaScript, TypeScript, Java, C, C++, C#, Go, Rust, HTML, CSS, SQL, shell and
   JSON), line numbers, and the lines you are talking about highlighted.
@@ -389,6 +391,9 @@ Finding private information on screen uses [tesseract.js](https://github.com/nap
 (Tesseract OCR built for WebAssembly) and Tesseract's English model from
 [@tesseract.js-data/eng](https://www.npmjs.com/package/@tesseract.js-data/eng), under the
 Apache License 2.0.
+
+Maths equations are typeset by [MathJax](https://www.mathjax.org/) with its New Computer
+Modern font, under the Apache License 2.0.
 
 Speech recognition uses [whisper.cpp](https://github.com/ggml-org/whisper.cpp), OpenAI's
 Whisper base model and the Silero voice activity detector, all under the MIT License.

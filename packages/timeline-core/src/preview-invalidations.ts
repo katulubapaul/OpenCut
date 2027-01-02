@@ -258,6 +258,7 @@ export function createPreviewInvalidations(
     }
     case "set_clip_color":
     case "set_clip_chroma_key":
+    case "set_clip_equation":
     case "update_blur":
     case "update_zoom":
     case "update_annotation":

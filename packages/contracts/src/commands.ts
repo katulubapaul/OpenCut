@@ -24,6 +24,7 @@ import {
   MarkerV1Schema,
   ColorAdjustmentsV1Schema,
   ChromaKeyV1Schema,
+  EquationV1Schema,
   CanvasRegionSchema,
   ZoomFields,
   AnnotationFields,
@@ -247,6 +248,20 @@ export const EditCommandV1Schema = z.discriminatedUnion("type", [
       trackId: IdSchema,
       clipId: IdSchema,
       color: ColorAdjustmentsV1Schema.nullable(),
+    })
+    .strict(),
+  z
+    .object({
+      /**
+       * Shows a new picture of an edited equation in an equation Clip: the Clip plays
+       * `assetId` and keeps `equation` as its LaTeX. Its timing and placement are kept.
+       */
+      type: z.literal("set_clip_equation"),
+      ...commandTargetSchema,
+      trackId: IdSchema,
+      clipId: IdSchema,
+      assetId: IdSchema,
+      equation: EquationV1Schema,
     })
     .strict(),
   z

@@ -1,3 +1,4 @@
+import { EquationEditor } from "./EquationEditor.js";
 import type { TextStyleV1, TimelineVariantV1 } from "@opencut/contracts";
 import { BUNDLED_FONTS, bundledFont, clampWeight, DEFAULT_FONT_ID } from "@opencut/fonts";
 import { TITLE_PRESETS } from "@opencut/timeline-core";
@@ -551,6 +552,12 @@ export function TextPanel() {
           text lasts 3 seconds on a graphics track above the video.
         </p>
       )}
+      <EquationEditor
+        key={
+          ref !== undefined && clip?.equation !== undefined ? `${ref.trackId}:${ref.clipId}` : "new"
+        }
+        target={ref !== undefined && clip?.equation !== undefined ? { ref, clip } : null}
+      />
     </section>
   );
 }
