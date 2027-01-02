@@ -103,6 +103,8 @@ export function drawnLayerAt(
     // Colour correction is applied by FFmpeg to the drawn overlay (its placed layer), so
     // it is not drawn here as well.
     color: null,
+    // Applied by FFmpeg to the drawn overlay, as colour correction is.
+    chromaKey: null,
   };
 }
 

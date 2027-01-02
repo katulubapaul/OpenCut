@@ -1,4 +1,6 @@
 import {
+  chromaKeyCoefficients,
+  type ChromaKeyCoefficients,
   CODE_THEME_COLORS,
   codeLines,
   colorMatrix,
@@ -263,6 +265,11 @@ export interface DrawOptions {
    * null when it cannot. Without it, colour correction is not shown.
    */
   readonly colorFilter?: (matrix: ColorMatrix) => string | null;
+  /**
+   * A canvas `filter` value that applies green screen (see chroma-key.ts), or null when
+   * the environment has none; the backdrop is then drawn.
+   */
+  readonly keyFilter?: (coefficients: ChromaKeyCoefficients) => string | null;
   /** What is under the layers: black (the default), or transparent (export overlays). */
   readonly background?: "black" | "transparent";
 }
@@ -319,6 +326,14 @@ function drawMedia(
   if (colorFilter !== null && context.filter !== undefined) {
     // After a motion blur, if any: canvas filters apply in order.
     context.filter = context.filter === "none" ? colorFilter : `${context.filter} ${colorFilter}`;
+  }
+  // Green screen after colour correction, as the export does.
+  const keyFilter =
+    layer.chromaKey === null
+      ? null
+      : (options.keyFilter?.(chromaKeyCoefficients(layer.chromaKey)) ?? null);
+  if (keyFilter !== null && context.filter !== undefined) {
+    context.filter = context.filter === "none" ? keyFilter : `${context.filter} ${keyFilter}`;
   }
   try {
     context.drawImage(

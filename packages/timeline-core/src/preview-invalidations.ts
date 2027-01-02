@@ -243,6 +243,7 @@ export function createPreviewInvalidations(
       return clip === undefined ? [] : [fromClip(command.variantId, clip, ["audio"], command.type)];
     }
     case "set_clip_color":
+    case "set_clip_chroma_key":
     case "update_blur":
     case "update_zoom":
     case "update_annotation":

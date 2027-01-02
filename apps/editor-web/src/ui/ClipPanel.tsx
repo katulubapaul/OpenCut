@@ -14,6 +14,7 @@ import {
 import { useId, useState } from "react";
 
 import { activeVariant } from "../store/editor-store.js";
+import { GreenScreenEditor } from "./GreenScreen.js";
 import { useEditor, useEditorState } from "./editor-context.js";
 import { NumberField, SettledSlider } from "./fields.js";
 import { clipName } from "./Timeline.js";
@@ -298,6 +299,14 @@ export function ClipPanel() {
       {track !== undefined && clip !== undefined && colorable ? (
         <ColorEditor
           key={`color:${track.id}:${clip.id}`}
+          variantId={variant.id}
+          trackId={track.id}
+          clip={clip}
+        />
+      ) : null}
+      {track !== undefined && clip !== undefined && colorable ? (
+        <GreenScreenEditor
+          key={`key:${track.id}:${clip.id}`}
           variantId={variant.id}
           trackId={track.id}
           clip={clip}

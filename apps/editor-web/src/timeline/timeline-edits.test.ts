@@ -6,6 +6,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   buildAddAsset,
+  buildAddAssetCommands,
   buildAddSlidesCommands,
   buildDelete,
   buildDuplicate,
@@ -340,5 +341,35 @@ describe("buildAddSlidesCommands", () => {
       ok: false,
     });
     expect(buildAddSlidesCommands(snapshot, [], 0, 5_000_000, ids)).toMatchObject({ ok: false });
+  });
+});
+
+describe("buildAddAssetCommands", () => {
+  it("puts a video over another on a new video track, not on an audio track", () => {
+    const snapshot = fixture();
+    const result = buildAddAssetCommands(snapshot, "video-asset", 2_000_000, {
+      clipId: "over",
+      trackId: "video-2",
+    });
+    if (!result.ok) throw new Error(result.reason);
+    expect(result.trackId).toBe("video-2");
+    expect(result.commands.map((command) => command.type)).toEqual(["add_track", "add_clip"]);
+    expect(result.commands[0]).toMatchObject({ track: { kind: "video", order: 3 } });
+    const next = result.commands.reduce(
+      (current, command) => reduceEditCommand(current, command),
+      snapshot,
+    );
+    expect(
+      locateClip(activeVariantOf(next), { trackId: "video-2", clipId: "over" })?.clip,
+    ).toMatchObject({
+      timelineStartUs: 2_000_000,
+      gain: 1,
+    });
+    // Where the video track is free, it goes there as before.
+    const free = buildAddAssetCommands(snapshot, "video-asset", 6_000_000, {
+      clipId: "c",
+      trackId: "t",
+    });
+    expect(free).toMatchObject({ ok: true, trackId: "video-1" });
   });
 });

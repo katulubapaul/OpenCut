@@ -11,6 +11,7 @@ import { fontFilesUsed } from "../export/glyph-warnings.js";
 import { BlurOutline } from "./BlurPanel.js";
 import { ZoomOutline } from "./ZoomPanel.js";
 import { AnnotationHandles } from "./AnnotatePanel.js";
+import { KeyColorPicker } from "./GreenScreen.js";
 import { OverlayHandles } from "./OverlayHandles.js";
 import {
   activeVariant,
@@ -88,6 +89,7 @@ export function PreviewMonitor({ environment }: { environment?: PreviewEnvironme
       quality: store.getState().preview.quality,
       ...(env.transitions === undefined ? {} : { transitions: env.transitions }),
       ...(env.colorFilter === undefined ? {} : { colorFilter: env.colorFilter }),
+      ...(env.keyFilter === undefined ? {} : { keyFilter: env.keyFilter }),
       onTimeUpdate: (timeUs, playbackState) => {
         // The time of the frame on screen, for diagnostics and browser tests.
         canvas.dataset["timeUs"] = String(Math.round(timeUs));
@@ -165,6 +167,10 @@ export function PreviewMonitor({ environment }: { environment?: PreviewEnvironme
       return clip?.generatedContent?.type === "zoom" ? [clip.id] : [];
     };
     engine.setZoomsHiddenWhilePaused(selectedZooms(store.getState()));
+    // While a backdrop colour is picked, that clip shows its backdrop.
+    const unkeyed = (state: ReturnType<typeof store.getState>) =>
+      state.keyColorPick === null ? [] : [state.keyColorPick.clipId];
+    engine.setKeyOffWhilePaused(unkeyed(store.getState()));
 
     let previous = store.getState();
     if (previous.project.snapshot !== null) {
@@ -190,6 +196,7 @@ export function PreviewMonitor({ environment }: { environment?: PreviewEnvironme
       ) {
         engine.setZoomsHiddenWhilePaused(selectedZooms(current));
       }
+      if (current.keyColorPick !== last.keyColorPick) engine.setKeyOffWhilePaused(unkeyed(current));
       const nextSnapshot = current.project.snapshot;
       if (
         nextSnapshot !== null &&
@@ -295,6 +302,7 @@ export function PreviewMonitor({ environment }: { environment?: PreviewEnvironme
           <ZoomOutline />
           <AnnotationHandles />
           <OverlayHandles />
+          <KeyColorPicker canvas={canvasRef} />
         </div>
       ) : (
         <p role="alert">

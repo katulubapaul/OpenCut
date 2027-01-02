@@ -75,6 +75,7 @@ export interface PreviewEngineOptions {
   readonly transitions?: TransitionDrawing;
   /** Applies colour correction; without it, it is not shown. */
   readonly colorFilter?: DrawOptions["colorFilter"];
+  readonly keyFilter?: DrawOptions["keyFilter"];
   /** Called when the frame on screen starts or stops showing a Transition as a dissolve. */
   readonly onSimplified?: (simplified: boolean) => void;
 }
@@ -94,6 +95,7 @@ export class PreviewEngine {
   #simplified = false;
   #lastComposition: PreviewComposition | null = null;
   #hiddenZooms: ReadonlySet<string> = new Set();
+  #unkeyed: ReadonlySet<string> = new Set();
 
   public constructor(options: PreviewEngineOptions) {
     this.#options = options;
@@ -143,6 +145,17 @@ export class PreviewEngine {
         }
       }
     }
+    this.#queueRedraw();
+  }
+
+  /**
+   * Clips drawn with their green screen off while paused, so the backdrop colour can be
+   * picked from the Preview. Playing always keys them.
+   */
+  public setKeyOffWhilePaused(clipIds: readonly string[]): void {
+    const next = new Set(clipIds);
+    if (next.size === this.#unkeyed.size && [...next].every((id) => this.#unkeyed.has(id))) return;
+    this.#unkeyed = next;
     this.#queueRedraw();
   }
 
@@ -237,13 +250,18 @@ export class PreviewEngine {
     const playing = this.#controller.state === "playing";
     const composed = composeAt(snapshot, timeUs);
     const composition =
-      playing || this.#hiddenZooms.size === 0
+      playing || (this.#hiddenZooms.size === 0 && this.#unkeyed.size === 0)
         ? composed
         : {
             ...composed,
-            layers: composed.layers.filter(
-              (layer) => layer.kind !== "zoom" || !this.#hiddenZooms.has(layer.clipId),
-            ),
+            layers: composed.layers
+              .filter((layer) => layer.kind !== "zoom" || !this.#hiddenZooms.has(layer.clipId))
+              .map((layer) =>
+                (layer.kind === "video" || layer.kind === "image") &&
+                this.#unkeyed.has(layer.clipId)
+                  ? { ...layer, chromaKey: null }
+                  : layer,
+              ),
           };
     this.#lastComposition = composition;
 
@@ -274,6 +292,7 @@ export class PreviewEngine {
       ...(this.#options.colorFilter === undefined
         ? {}
         : { colorFilter: this.#options.colorFilter }),
+      ...(this.#options.keyFilter === undefined ? {} : { keyFilter: this.#options.keyFilter }),
       ...(this.#options.transitions === undefined
         ? {}
         : { transitions: this.#options.transitions }),

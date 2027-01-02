@@ -1,4 +1,5 @@
 import {
+  chromaKeyCoefficients,
   colorMatrix,
   isClipAudible,
   isNeutralColor,
@@ -250,6 +251,7 @@ export function compileRenderGraph(
       ...(isNeutralColor(clip.color) || clip.color === undefined
         ? {}
         : { color: colorMatrix(clip.color) }),
+      ...(clip.chromaKey === undefined ? {} : { key: chromaKeyCoefficients(clip.chromaKey) }),
     };
   };
 

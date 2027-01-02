@@ -3400,3 +3400,31 @@ p.media-rejected {
   overflow-y: auto;
   font-variant-numeric: tabular-nums;
 }
+
+.key-swatch {
+  width: 18px;
+  height: 18px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+}
+
+.key-picker {
+  position: absolute;
+  inset: 0;
+  cursor: crosshair;
+  outline: 2px dashed var(--accent-text);
+  outline-offset: -2px;
+}
+
+.key-picker-hint {
+  position: absolute;
+  top: 8px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 4px 10px;
+  border-radius: var(--radius);
+  background: rgb(0 0 0 / 70%);
+  color: #fff;
+  font-size: 12.5px;
+  pointer-events: none;
+}
